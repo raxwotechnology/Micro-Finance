@@ -12,7 +12,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "home" },
   { label: "Collect", href: "/employee/collections", icon: "collections" },
-  { label: "Cash", href: "/employee/cash", icon: "handshake" },
+  { label: "Loans", href: "/employee/loans", icon: "loans" },
   { label: "Expenses", href: "/employee/expenses", icon: "receipt" },
 ];
 
@@ -68,13 +68,6 @@ const quickActions = [
     href: "/employee/collections",
     icon: "collections",
     accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
-  },
-  {
-    title: "Cash Handover",
-    desc: "Submit daily collections",
-    href: "/employee/cash",
-    icon: "handshake",
-    accent: "bg-violet-50 text-violet-700 border-violet-200/70",
   },
 ];
 
@@ -203,7 +196,7 @@ export default function EmployeeDashboardPage() {
         <h3 className="text-base font-bold text-slate-900 mb-3 tracking-tight">
           Quick Actions
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {quickActions.map((act) => (
             <Link
               key={act.title}
@@ -335,7 +328,6 @@ export default function EmployeeDashboardPage() {
           <p className="text-slate-600">
             • Customer visit completed (Customer A)
           </p>
-          <p className="text-slate-600">• Cash handover submitted</p>
         </div>
       </section>
     </DashboardShell>
