@@ -5,7 +5,6 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/customer", icon: "🏠" },
-  { label: "Apply Loan", href: "/customer/apply", icon: "📝" },
   { label: "Schedule", href: "/customer#upcoming-payments", icon: "📅" },
   { label: "Receipts", href: "/customer#payment-history", icon: "📄" },
 ];

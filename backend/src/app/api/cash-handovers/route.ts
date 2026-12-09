@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { CashHandover } from "@/models/CashHandover";
+import { User } from "@/models/User";
 
 export async function GET(req: NextRequest) {
   try {
@@ -9,9 +10,11 @@ export async function GET(req: NextRequest) {
     const employeeId = searchParams.get("employeeId");
     const filter = employeeId ? { employeeId } : {};
 
-    const handovers = await CashHandover.find(filter).sort({
-      handoverDate: -1,
-    });
+    const handovers = await CashHandover.find(filter)
+      .populate("employeeId", "name email phone")
+      .sort({
+        handoverDate: -1,
+      });
     return NextResponse.json({ handovers });
   } catch (error) {
     console.error("GET /api/cash-handovers error:", error);
@@ -25,7 +28,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { employeeId, totalCollected, totalExpenses, cashHandedOver, remarks } =
+    const { employeeId, totalCollected, totalExpenses, cashHandedOver, remarks, handoverDate } =
       body;
 
     if (cashHandedOver === undefined) {
@@ -46,6 +49,7 @@ export async function POST(req: NextRequest) {
       totalExpenses: Number(totalExpenses || 0),
       cashHandedOver: Number(cashHandedOver),
       remarks,
+      handoverDate: handoverDate ? new Date(handoverDate) : new Date(),
     });
 
     return NextResponse.json({ handover }, { status: 201 });

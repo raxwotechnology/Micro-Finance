@@ -8,13 +8,10 @@ const loanBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
   { label: "Loan Hub", href: "/admin/modules/loan-management", icon: "💳" },
   { label: "Applications", href: "/admin/loans/applications", icon: "📝" },
-  { label: "Approvals", href: "/admin/loans/approvals", icon: "✅" },
-  { label: "Active Loans", href: "/admin/loans", icon: "📊" },
 ];
 
 const loanStats = [
   { label: "Total Applications", value: "320", icon: "📝", accent: "bg-sky-50 text-sky-700" },
-  { label: "Pending Approvals", value: "28", icon: "⏳", accent: "bg-amber-50 text-amber-700" },
   { label: "Active Loans", value: "245", icon: "💳", accent: "bg-emerald-50 text-primary-green" },
   { label: "Completed Loans", value: "175", icon: "✅", accent: "bg-light-green text-deep-green" },
   { label: "Total Disbursed", value: "Rs. 8.5M", icon: "💰", accent: "bg-violet-50 text-violet-700" },
@@ -30,11 +27,11 @@ const loanModules = [
     accent: "bg-sky-50 text-sky-700 border-sky-200",
   },
   {
-    title: "Loan Approvals",
-    description: "Review and approve loan requests",
-    href: "/admin/loans/approvals",
-    icon: "✅",
-    accent: "bg-amber-50 text-amber-700 border-amber-200",
+    title: "Active Loans",
+    description: "Manage currently running loans",
+    href: "/admin/loans",
+    icon: "💳",
+    accent: "bg-indigo-50 text-indigo-700 border-indigo-200",
   },
   {
     title: "Loan Disbursement",
@@ -43,48 +40,13 @@ const loanModules = [
     icon: "💸",
     accent: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
-  {
-    title: "Active Loans",
-    description: "Manage currently running loans",
-    href: "/admin/loans",
-    icon: "💳",
-    accent: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  },
-  {
-    title: "Loan Types & Products",
-    description: "Configure available loan products",
-    href: "/admin/loan-products",
-    icon: "📦",
-    accent: "bg-cyan-50 text-cyan-700 border-cyan-200",
-  },
-  {
-    title: "Loan Settlement",
-    description: "Manage completed and early settlements",
-    href: "/admin/loans/settlement",
-    icon: "🏁",
-    accent: "bg-teal-50 text-teal-700 border-teal-200",
-  },
-  {
-    title: "Loan Rescheduling",
-    description: "Manage approved repayment changes",
-    href: "/admin/loans/rescheduling",
-    icon: "📅",
-    accent: "bg-violet-50 text-violet-700 border-violet-200",
-  },
-  {
-    title: "Loan Reports",
-    description: "Loan portfolio and performance reports",
-    href: "/admin/reports",
-    icon: "📑",
-    accent: "bg-rose-50 text-rose-700 border-rose-200",
-  },
 ];
 
 export default function LoanManagementHubPage() {
   return (
     <DashboardShell
       title="Loan Management"
-      subtitle="Applications, approvals, disbursement, active loans & settlements"
+      subtitle="Applications, active loans & disbursement"
       roleLabel="Admin"
       homeHref="/admin"
       bottomNavItems={loanBottomNav}
@@ -97,7 +59,7 @@ export default function LoanManagementHubPage() {
     >
       {/* Loan Statistics Cards */}
       <section className="mb-8">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {loanStats.map((stat) => (
             <div
               key={stat.label}
@@ -119,7 +81,7 @@ export default function LoanManagementHubPage() {
         </div>
       </section>
 
-      {/* Loan Management Modules (8 Modules) */}
+      {/* Loan Management Modules (3 Modules) */}
       <section>
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -127,11 +89,11 @@ export default function LoanManagementHubPage() {
               Loan Management Modules
             </h2>
             <p className="text-xs text-slate-500">
-              Select a module to manage the end-to-end loan lifecycle
+              Select a module to manage loan operations
             </p>
           </div>
           <span className="px-3 py-1 rounded-full bg-emerald-50 text-deep-green border border-emerald-200 text-xs font-semibold">
-            8 Modules
+            3 Modules
           </span>
         </div>
 

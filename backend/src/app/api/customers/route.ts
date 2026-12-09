@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
+import { User } from "@/models/User";
+import { hashPassword } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
   try {
@@ -27,9 +29,16 @@ export async function GET(req: NextRequest) {
 
     const customers = await Customer.find(filter)
       .populate("assignedEmployeeId", "name email")
+      .lean()
       .sort({ createdAt: -1 });
 
-    return NextResponse.json({ customers });
+    // Ensure assignedEmployeeId is always present in response
+    const customersWithEmployee = customers.map(c => ({
+      ...c,
+      assignedEmployeeId: c.assignedEmployeeId || null
+    }));
+
+    return NextResponse.json({ customers: customersWithEmployee });
   } catch (error) {
     console.error("GET /api/customers error:", error);
     return NextResponse.json(
@@ -42,7 +51,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { fullName, nic, phone, address } = body;
+    const { fullName, nic, phone, address, email, password } = body;
 
     if (!fullName || !nic || !phone || !address) {
       return NextResponse.json(
@@ -52,6 +61,8 @@ export async function POST(req: NextRequest) {
     }
 
     await connectDB();
+    
+    // Check for duplicate NIC or phone
     const existingDuplicate = await Customer.findOne({
       $or: [{ nic: nic.trim() }, { phone: phone.trim() }],
     });
@@ -64,12 +75,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // If email and password provided, create User account
+    let userId;
+    if (email && password) {
+      // Check if email already exists in User collection
+      const existingUser = await User.findOne({ email: email.toLowerCase() });
+      if (existingUser) {
+        return NextResponse.json(
+          { error: "Email already registered" },
+          { status: 409 }
+        );
+      }
+
+      const hashedPassword = await hashPassword(password);
+      const user = await User.create({
+        name: fullName,
+        email: email.toLowerCase(),
+        phone,
+        password: hashedPassword,
+        role: "customer",
+        isActive: true,
+      });
+      userId = user._id;
+    }
+
     const count = await Customer.countDocuments();
     const customerId = `CUST-${String(count + 1).padStart(4, "0")}`;
 
     const customer = await Customer.create({
       ...body,
       customerId,
+      userId,
       monthlyIncome: Number(body.monthlyIncome) || 0,
       otherIncome: Number(body.otherIncome) || 0,
       monthlyExpenses: Number(body.monthlyExpenses) || 0,

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
@@ -8,13 +8,146 @@ const loanBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
   { label: "Loan Hub", href: "/admin/modules/loan-management", icon: "💳" },
   { label: "Applications", href: "/admin/loans/applications", icon: "📝" },
-  { label: "Approvals", href: "/admin/loans/approvals", icon: "✅" },
   { label: "Active Loans", href: "/admin/loans", icon: "📊" },
 ];
 
 export default function LoanApplicationsPage() {
   const [slide, setSlide] = useState<1 | 2>(1);
   const [submitted, setSubmitted] = useState(false);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+  const [createdLoanId, setCreatedLoanId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const [customerForm, setCustomerForm] = useState({
+    fullName: "",
+    nic: "",
+    phone: "",
+    address: "",
+    occupation: "",
+    monthlyIncome: "",
+  });
+
+  const [loanForm, setLoanForm] = useState({
+    requestedAmount: "",
+    loanDuration: "60",
+    repaymentFrequency: "Daily",
+    interestRate: "",
+    loanPurpose: "",
+    professionalNotes: "",
+  });
+
+  const [guarantorForm, setGuarantorForm] = useState({
+    fullName: "",
+    nic: "",
+    phone: "",
+    address: "",
+    occupation: "",
+    relationship: "",
+  });
+
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+  useEffect(() => {
+    fetch(`${apiUrl}/customers`)
+      .then((r) => r.json())
+      .then((d) => setCustomers(d.customers || []))
+      .catch(() => {});
+  }, []);
+
+  const filteredCustomers = customers.filter((c) =>
+    c.customerId?.toLowerCase().includes(customerSearch.toLowerCase()) ||
+    c.fullName?.toLowerCase().includes(customerSearch.toLowerCase()) ||
+    c.nic?.toLowerCase().includes(customerSearch.toLowerCase())
+  );
+
+  function handleCustomerSelect(customer: any) {
+    setSelectedCustomer(customer);
+    setCustomerSearch(customer.customerId);
+    setShowCustomerDropdown(false);
+
+    // Auto-fill customer information fields
+    setCustomerForm({
+      fullName: customer.fullName || "",
+      nic: customer.nic || "",
+      phone: customer.phone || "",
+      address: customer.address || "",
+      occupation: customer.occupation || customer.businessName || "",
+      monthlyIncome: customer.monthlyIncome ? String(customer.monthlyIncome) : "",
+    });
+  }
+
+  function SearchableCustomerDropdown() {
+    return (
+      <div className="relative">
+        <input
+          type="text"
+          required
+          placeholder="Search Customer ID or Name..."
+          value={customerSearch || ""}
+          onChange={(e) => {
+            setCustomerSearch(e.target.value);
+            setShowCustomerDropdown(true);
+          }}
+          onFocus={() => setShowCustomerDropdown(true)}
+          onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
+          className="w-full px-3 py-2 rounded-xl border border-slate-200"
+        />
+        {showCustomerDropdown && filteredCustomers.length > 0 && (
+          <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
+            {filteredCustomers.map((c) => (
+              <div
+                key={c._id}
+                onClick={() => handleCustomerSelect(c)}
+                className="px-3 py-2 hover:bg-slate-50 cursor-pointer text-xs border-b border-slate-100 last:border-b-0"
+              >
+                <div className="font-semibold text-deep-green">{c.customerId}</div>
+                <div className="text-slate-600">{c.fullName}</div>
+                <div className="text-slate-400 text-[10px]">{c.nic}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+
+    try {
+      const res = await fetch(`${apiUrl}/loans`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerId: selectedCustomer?._id,
+          principalAmount: Number(loanForm.requestedAmount),
+          notes: `${loanForm.loanPurpose} | ${loanForm.professionalNotes}`,
+          autoApprove: true,
+          durationDays: Number(loanForm.loanDuration),
+          dailyInterestRate: Number(loanForm.interestRate) || 1,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to submit application");
+        return;
+      }
+
+      setCreatedLoanId(data.loan.loanId);
+      setSubmitted(true);
+    } catch {
+      setError("Network error");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <DashboardShell
@@ -35,24 +168,50 @@ export default function LoanApplicationsPage() {
         <div className="bg-white border border-emerald-200 rounded-3xl p-8 text-center shadow-xs max-w-xl mx-auto">
           <div className="text-4xl mb-3">✅</div>
           <h2 className="text-xl font-extrabold text-deep-green">
-            Loan Application Submitted!
+            Loan Approved Successfully!
           </h2>
           <p className="text-sm text-slate-600 mt-1">
-            Application <strong>APP-2026-0321</strong> has been sent to{" "}
-            <strong>Pending Approvals</strong> for Admin authorization.
+            Loan <strong>{createdLoanId}</strong> has been created and automatically approved.
           </p>
           <div className="mt-6 flex justify-center gap-3">
             <Link
-              href="/admin/loans/approvals"
+              href="/admin/loans"
               className="px-4 py-2 rounded-xl bg-primary-green text-white text-sm font-semibold"
             >
-              Go to Pending Approvals
+              Go to Active Loans
             </Link>
             <button
               type="button"
               onClick={() => {
                 setSubmitted(false);
                 setSlide(1);
+                setSelectedCustomer(null);
+                setCustomerSearch("");
+                setCreatedLoanId("");
+                setCustomerForm({
+                  fullName: "",
+                  nic: "",
+                  phone: "",
+                  address: "",
+                  occupation: "",
+                  monthlyIncome: "",
+                });
+                setLoanForm({
+                  requestedAmount: "",
+                  loanDuration: "60",
+                  repaymentFrequency: "Daily",
+                  interestRate: "",
+                  loanPurpose: "",
+                  professionalNotes: "",
+                });
+                setGuarantorForm({
+                  fullName: "",
+                  nic: "",
+                  phone: "",
+                  address: "",
+                  occupation: "",
+                  relationship: "",
+                });
               }}
               className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"
             >
@@ -88,11 +247,14 @@ export default function LoanApplicationsPage() {
             </button>
           </div>
 
+          {error && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+              {error}
+            </div>
+          )}
+
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSubmitted(true);
-            }}
+            onSubmit={handleSubmit}
             className="space-y-6"
           >
             {slide === 1 ? (
@@ -109,31 +271,70 @@ export default function LoanApplicationsPage() {
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Customer ID *</label>
-                      <input type="text" required placeholder="CUS-1001" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <SearchableCustomerDropdown />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Full Name *</label>
-                      <input type="text" required placeholder="Nimal Perera" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        required
+                        placeholder="Nimal Perera"
+                        value={customerForm.fullName || ""}
+                        onChange={(e) => setCustomerForm({ ...customerForm, fullName: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">NIC Number *</label>
-                      <input type="text" required placeholder="198812345678" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        required
+                        placeholder="198812345678"
+                        value={customerForm.nic || ""}
+                        onChange={(e) => setCustomerForm({ ...customerForm, nic: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Contact Number *</label>
-                      <input type="tel" required placeholder="0771234567" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="tel"
+                        required
+                        placeholder="0771234567"
+                        value={customerForm.phone || ""}
+                        onChange={(e) => setCustomerForm({ ...customerForm, phone: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Address</label>
-                      <input type="text" placeholder="No. 12, Galle Road" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        placeholder="No. 12, Galle Road"
+                        value={customerForm.address || ""}
+                        onChange={(e) => setCustomerForm({ ...customerForm, address: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Occupation</label>
-                      <input type="text" placeholder="Shop Owner" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        placeholder="Shop Owner"
+                        value={customerForm.occupation || ""}
+                        onChange={(e) => setCustomerForm({ ...customerForm, occupation: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Monthly Income (Rs.)</label>
-                      <input type="number" placeholder="85000" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="number"
+                        placeholder="85000"
+                        value={customerForm.monthlyIncome || ""}
+                        onChange={(e) => setCustomerForm({ ...customerForm, monthlyIncome: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                   </div>
                 </section>
@@ -145,49 +346,68 @@ export default function LoanApplicationsPage() {
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                     <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Loan Product</label>
-                      <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                        <option>Small Business Loan (Rs. 50,000)</option>
-                        <option>Personal Loan (Rs. 100,000)</option>
-                        <option>Emergency Loan (Rs. 30,000)</option>
-                        <option>Shop Development Loan (Rs. 150,000)</option>
-                        <option>Custom Loan</option>
-                      </select>
-                    </div>
-                    <div>
                       <label className="block font-semibold text-slate-600 mb-1">Requested Amount (Rs.)</label>
-                      <input type="number" defaultValue={50000} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="number"
+                        required
+                        value={loanForm.requestedAmount || ""}
+                        onChange={(e) => setLoanForm({ ...loanForm, requestedAmount: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Loan Duration</label>
-                      <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                        <option>30 Days</option>
-                        <option>45 Days</option>
-                        <option>60 Days</option>
-                        <option>90 Days</option>
-                        <option>120 Days</option>
-                        <option>180 Days</option>
+                      <select
+                        value={loanForm.loanDuration || "60"}
+                        onChange={(e) => setLoanForm({ ...loanForm, loanDuration: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      >
+                        <option value="30">30 Days</option>
+                        <option value="45">45 Days</option>
+                        <option value="60">60 Days</option>
+                        <option value="90">90 Days</option>
+                        <option value="120">120 Days</option>
+                        <option value="180">180 Days</option>
                       </select>
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Repayment Frequency</label>
-                      <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                        <option>Daily</option>
-                        <option>Weekly</option>
-                        <option>Monthly</option>
+                      <select
+                        value={loanForm.repaymentFrequency || "Daily"}
+                        onChange={(e) => setLoanForm({ ...loanForm, repaymentFrequency: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                      >
+                        <option value="Daily">Daily</option>
+                        <option value="Weekly">Weekly</option>
+                        <option value="Monthly">Monthly</option>
                       </select>
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Interest Rate (%)</label>
-                      <input type="number" defaultValue={12} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="number"
+                        value={loanForm.interestRate || ""}
+                        onChange={(e) => setLoanForm({ ...loanForm, interestRate: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Loan Purpose</label>
-                      <input type="text" placeholder="Inventory expansion" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        value={loanForm.loanPurpose || ""}
+                        onChange={(e) => setLoanForm({ ...loanForm, loanPurpose: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block font-semibold text-slate-600 mb-1">Professional Notes</label>
-                      <input type="text" placeholder="Field officer assessment..." className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        value={loanForm.professionalNotes || ""}
+                        onChange={(e) => setLoanForm({ ...loanForm, professionalNotes: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                   </div>
                 </section>
@@ -211,35 +431,66 @@ export default function LoanApplicationsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Guarantor Full Name *</label>
-                      <input type="text" required placeholder="Saman Kumara" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        required
+                        value={guarantorForm.fullName || ""}
+                        onChange={(e) => setGuarantorForm({ ...guarantorForm, fullName: e.target.value })}
+                        placeholder="Saman Kumara"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Guarantor NIC *</label>
-                      <input type="text" required placeholder="198745612300" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        required
+                        value={guarantorForm.nic || ""}
+                        onChange={(e) => setGuarantorForm({ ...guarantorForm, nic: e.target.value })}
+                        placeholder="198745612300"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Contact Number *</label>
-                      <input type="tel" required placeholder="0714456677" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="tel"
+                        required
+                        value={guarantorForm.phone || ""}
+                        onChange={(e) => setGuarantorForm({ ...guarantorForm, phone: e.target.value })}
+                        placeholder="0714456677"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Address</label>
-                      <input type="text" placeholder="Dehiwala" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        value={guarantorForm.address || ""}
+                        onChange={(e) => setGuarantorForm({ ...guarantorForm, address: e.target.value })}
+                        placeholder="Dehiwala"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Occupation</label>
-                      <input type="text" placeholder="Merchant" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        value={guarantorForm.occupation || ""}
+                        onChange={(e) => setGuarantorForm({ ...guarantorForm, occupation: e.target.value })}
+                        placeholder="Merchant"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 mb-1">Relationship</label>
-                      <input type="text" placeholder="Business Partner" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block font-semibold text-slate-600 mb-1">Employee Recommendation</label>
-                      <input type="text" placeholder="Recommended for approval based on shop cashflow" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Admin Remarks</label>
-                      <input type="text" placeholder="Pending final review" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                      <input
+                        type="text"
+                        value={guarantorForm.relationship || ""}
+                        onChange={(e) => setGuarantorForm({ ...guarantorForm, relationship: e.target.value })}
+                        placeholder="Business Partner"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
                     </div>
                   </div>
                 </section>
@@ -254,9 +505,10 @@ export default function LoanApplicationsPage() {
                   </button>
                   <button
                     type="submit"
-                    className="px-6 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"
+                    disabled={submitting}
+                    className="px-6 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold disabled:opacity-60"
                   >
-                    Submit Application for Approval
+                    {submitting ? "Creating Loan..." : "Create & Approve Loan"}
                   </button>
                 </div>
               </>

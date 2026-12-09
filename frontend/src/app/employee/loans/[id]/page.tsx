@@ -1,26 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { AppIcon } from "@/components/ui/AppIcon";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Button, ButtonLink } from "@/components/ui/Button";
 
 const employeeBottomNav: BottomNavItem[] = [
-  { label: "Home", href: "/employee", icon: "🏠" },
-  { label: "Customers", href: "/employee/customers", icon: "👥" },
-  { label: "Loans", href: "/employee/loans", icon: "💳" },
-  { label: "Collect", href: "/employee/collections", icon: "💵" },
+  { label: "Home", href: "/employee", icon: "home" },
+  { label: "Customers", href: "/employee/customers", icon: "users" },
+  { label: "Loans", href: "/employee/loans", icon: "loans" },
+  { label: "Collect", href: "/employee/collections", icon: "collections" },
 ];
-
-const SECTIONS = [
-  "Overview",
-  "Customer Information",
-  "Repayment Schedule",
-  "Payment History",
-  "Arrears & Penalties",
-  "Guarantor Information",
-  "Loan Activity Log",
-] as const;
 
 const scheduleRows = [
   { no: "01", dueDate: "08 Nov", amount: "Rs. 2,500", status: "Paid" },
@@ -29,10 +22,14 @@ const scheduleRows = [
   { no: "04", dueDate: "29 Nov", amount: "Rs. 2,500", status: "Upcoming" },
 ];
 
+const paymentHistory = [
+  { date: "08 Nov 2024", amount: "Rs. 2,500", method: "Cash", receipt: "RCP-000001" },
+  { date: "15 Nov 2024", amount: "Rs. 2,500", method: "Cash", receipt: "RCP-000002" },
+];
+
 export default function EmployeeLoanDetailsPage() {
   const params = useParams<{ id: string }>();
   const loanId = params.id || "LN-00045";
-  const [activeTab, setActiveTab] = useState<(typeof SECTIONS)[number]>("Repayment Schedule");
 
   return (
     <DashboardShell
@@ -49,97 +46,255 @@ export default function EmployeeLoanDetailsPage() {
       ]}
     >
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-xs text-slate-500">Original Loan</p>
-          <p className="text-xl font-extrabold text-slate-900 mt-1">Rs. 50,000</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-xs font-medium text-slate-500">Original Loan</p>
+          <p className="text-lg sm:text-xl font-extrabold text-slate-900 mt-1 tabular-nums">Rs. 50,000</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-xs text-slate-500">Outstanding</p>
-          <p className="text-xl font-extrabold text-rose-600 mt-1">Rs. 25,000</p>
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-xs font-medium text-slate-500">Outstanding</p>
+          <p className="text-lg sm:text-xl font-extrabold text-rose-600 mt-1 tabular-nums">Rs. 25,000</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-xs text-slate-500">Total Repaid</p>
-          <p className="text-xl font-extrabold text-emerald-700 mt-1">Rs. 25,000</p>
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-xs font-medium text-slate-500">Total Repaid</p>
+          <p className="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">Rs. 25,000</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-xs text-slate-500">Installment</p>
-          <p className="text-xl font-extrabold text-deep-green mt-1">Rs. 2,500</p>
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <p className="text-xs font-medium text-slate-500">Installment</p>
+          <p className="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">Rs. 2,500</p>
         </div>
       </div>
 
       {/* Repayment Progress */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-5 shadow-xs text-xs">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 mb-6 shadow-2xs text-xs">
         <div className="flex justify-between mb-1.5">
           <span className="font-bold text-slate-800">Repayment Progress · 50% completed</span>
-          <span className="font-bold text-deep-green">Rs. 25,000 / Rs. 50,000</span>
+          <span className="font-bold text-emerald-700 tabular-nums">Rs. 25,000 / Rs. 50,000</span>
         </div>
         <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-          <div className="h-full bg-primary-green rounded-full" style={{ width: "50%" }} />
+          <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full" style={{ width: "50%" }} />
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4">
-        {SECTIONS.map((sec) => (
-          <button
-            key={sec}
-            type="button"
-            onClick={() => setActiveTab(sec)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
-              activeTab === sec
-                ? "bg-deep-green text-white"
-                : "bg-white border border-slate-200 text-slate-600"
-            }`}
-          >
-            {sec}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab Content */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs text-xs">
-        {activeTab === "Repayment Schedule" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
-                  <th className="py-2.5 px-3">Installment</th>
-                  <th className="py-2.5 px-3">Due Date</th>
-                  <th className="py-2.5 px-3">Amount</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {scheduleRows.map((r) => (
-                  <tr key={r.no}>
-                    <td className="py-2.5 px-3 font-bold">{r.no}</td>
-                    <td className="py-2.5 px-3">{r.dueDate}</td>
-                    <td className="py-2.5 px-3 font-semibold">{r.amount}</td>
-                    <td className="py-2.5 px-3 font-semibold text-deep-green">{r.status}</td>
-                    <td className="py-2.5 px-3 text-right">
-                      {r.status === "Paid" ? (
-                        <button type="button" onClick={() => alert("Viewing receipt")} className="text-primary-green font-semibold hover:underline">
-                          View Receipt
-                        </button>
-                      ) : (
-                        <Link href="/employee/collections" className="text-primary-green font-semibold hover:underline">
-                          Collect Payment
-                        </Link>
-                      )}
-                    </td>
+      {/* Card-based Grid Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Content Column (2/3 width) */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Repayment Schedule Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <AppIcon name="calendar" className="w-4 h-4 text-emerald-600" />
+                Repayment Schedule
+              </h3>
+              <Badge tone="emerald">4 Installments</Badge>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                    <th className="py-2.5 px-3">Installment</th>
+                    <th className="py-2.5 px-3">Due Date</th>
+                    <th className="py-2.5 px-3">Amount</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {scheduleRows.map((r) => (
+                    <tr key={r.no}>
+                      <td className="py-2.5 px-3 font-bold">{r.no}</td>
+                      <td className="py-2.5 px-3">{r.dueDate}</td>
+                      <td className="py-2.5 px-3 font-semibold tabular-nums">{r.amount}</td>
+                      <td className="py-2.5 px-3">
+                        <Badge tone={r.status === "Paid" ? "emerald" : r.status === "Pending" ? "amber" : "slate"}>
+                          {r.status}
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {r.status === "Paid" ? (
+                          <button type="button" className="text-emerald-700 font-semibold hover:underline">
+                            View Receipt
+                          </button>
+                        ) : (
+                          <Link href="/employee/collections" className="text-emerald-700 font-semibold hover:underline">
+                            Collect Payment
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        ) : (
-          <p className="text-slate-600">
-            Showing <strong>{activeTab}</strong> for <strong>{loanId}</strong> (Personal Loan · Flat · 90 Days · Weekly).
-          </p>
-        )}
-      </section>
+
+          {/* Payment History Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <AppIcon name="history" className="w-4 h-4 text-emerald-600" />
+                Payment History
+              </h3>
+              <Badge tone="slate">2 Payments</Badge>
+            </div>
+            <div className="space-y-3 text-xs">
+              {paymentHistory.map((payment, idx) => (
+                <div key={idx} className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/70 flex items-center justify-center">
+                      <AppIcon name="check" className="w-4 h-4 text-emerald-600" />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-slate-900">{payment.date}</p>
+                      <p className="text-slate-500">{payment.method} · {payment.receipt}</p>
+                    </div>
+                  </div>
+                  <p className="font-bold text-emerald-700 tabular-nums">{payment.amount}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Arrears & Penalties Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <AppIcon name="alert" className="w-4 h-4 text-rose-600" />
+                Arrears & Penalties
+              </h3>
+              <Badge tone="emerald">No Issues</Badge>
+            </div>
+            <div className="text-xs text-slate-600">
+              <p>No arrears or penalties currently applied to this loan.</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Sidebar Column (1/3 width) */}
+        <div className="space-y-6">
+          {/* Customer Information Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+            <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <AppIcon name="users" className="w-4 h-4 text-emerald-600" />
+              Customer Information
+            </h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <p className="text-slate-500 mb-0.5">Full Name</p>
+                <p className="font-semibold text-slate-900">Kamal Perera</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Customer ID</p>
+                <p className="font-semibold text-slate-900">CUS-00045</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Phone</p>
+                <p className="font-semibold text-slate-900">077-1234567</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Address</p>
+                <p className="font-semibold text-slate-900">123 Main Street, Colombo</p>
+              </div>
+              <ButtonLink
+                href={`/employee/customers/CUS-00045`}
+                variant="soft"
+                size="xs"
+                className="w-full mt-2"
+              >
+                View Full Profile
+              </ButtonLink>
+            </div>
+          </div>
+
+          {/* Loan Details Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+            <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <AppIcon name="loans" className="w-4 h-4 text-emerald-600" />
+              Loan Details
+            </h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <p className="text-slate-500 mb-0.5">Loan Type</p>
+                <p className="font-semibold text-slate-900">Personal Loan</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Interest Type</p>
+                <p className="font-semibold text-slate-900">Flat Rate</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Duration</p>
+                <p className="font-semibold text-slate-900">90 Days</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Frequency</p>
+                <p className="font-semibold text-slate-900">Weekly</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Interest Rate</p>
+                <p className="font-semibold text-slate-900">5% per day</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Guarantor Information Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+            <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <AppIcon name="shield" className="w-4 h-4 text-emerald-600" />
+              Guarantor Information
+            </h3>
+            <div className="space-y-3 text-xs">
+              <div>
+                <p className="text-slate-500 mb-0.5">Guarantor Name</p>
+                <p className="font-semibold text-slate-900">Nimal Fernando</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">NIC</p>
+                <p className="font-semibold text-slate-900">901234567V</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Phone</p>
+                <p className="font-semibold text-slate-900">071-9876543</p>
+              </div>
+              <div>
+                <p className="text-slate-500 mb-0.5">Relationship</p>
+                <p className="font-semibold text-slate-900">Brother</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Actions Card */}
+          <div className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-emerald-800 border border-emerald-700/50 rounded-2xl p-5 shadow-2xs text-white">
+            <h3 className="text-base font-bold mb-4">Quick Actions</h3>
+            <div className="space-y-2">
+              <ButtonLink
+                href="/employee/collections"
+                variant="secondary"
+                size="sm"
+                className="w-full"
+              >
+                Collect Payment
+              </ButtonLink>
+              <ButtonLink
+                href="#"
+                variant="outline"
+                size="sm"
+                className="w-full bg-white/10 border-white/20 text-white hover:bg-white/20"
+              >
+                Contact Customer
+              </ButtonLink>
+              <ButtonLink
+                href="#"
+                variant="outline"
+                size="sm"
+                className="w-full bg-white/10 border-white/20 text-white hover:bg-white/20"
+              >
+                View Documents
+              </ButtonLink>
+            </div>
+          </div>
+        </div>
+      </div>
     </DashboardShell>
   );
 }

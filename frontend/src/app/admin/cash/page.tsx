@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { Button } from "@/components/ui/Button";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -17,8 +18,19 @@ export default function AdminCashPage() {
   const [verifying, setVerifying] = useState<any>(null);
   const [actualCash, setActualCash] = useState("");
   const [remarks, setRemarks] = useState("");
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [selectedEmployee, setSelectedEmployee] = useState("");
+  const [handoverDate, setHandoverDate] = useState("");
+  const [cashAmount, setCashAmount] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPendingEmployees, setShowPendingEmployees] = useState(true);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+  // Initialize handoverDate to today's date on mount
+  useEffect(() => {
+    setHandoverDate(new Date().toISOString().split('T')[0]);
+  }, []);
 
   async function loadHandovers() {
     try {
@@ -30,9 +42,65 @@ export default function AdminCashPage() {
     }
   }
 
+  async function loadEmployees() {
+    try {
+      const res = await fetch(`${apiUrl}/employees`);
+      const data = await res.json();
+      setEmployees(data.employees || []);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function submitHandover() {
+    if (!selectedEmployee || !cashAmount) {
+      alert("Please select an employee and enter cash amount");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`${apiUrl}/cash-handovers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeId: selectedEmployee,
+          cashHandedOver: Number(cashAmount),
+          handoverDate,
+        }),
+      });
+      const data = await res.json();
+      if (data.handover) {
+        setCashAmount("");
+        setSelectedEmployee("");
+        await loadHandovers();
+      }
+    } catch (error) {
+      alert("Failed to submit handover");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  const getPendingEmployees = () => {
+    const handoverEmployeeIds = handovers
+      .filter(h => {
+        const handoverDateStr = new Date(h.handoverDate).toISOString().split('T')[0];
+        return handoverDateStr === handoverDate;
+      })
+      .map(h => h.employeeId?._id?.toString() || h.employeeId?.toString());
+    return employees.filter(emp => !handoverEmployeeIds.includes(emp._id?.toString()));
+  };
+
+  const pendingEmployees = getPendingEmployees();
+
   useEffect(() => {
     loadHandovers();
+    loadEmployees();
   }, []);
+
+  useEffect(() => {
+    loadHandovers();
+  }, [handoverDate]);
 
   return (
     <DashboardShell
@@ -49,6 +117,96 @@ export default function AdminCashPage() {
         / <span className="text-slate-800 font-medium">Cash Management</span>
       </p>
 
+      {/* Cash Handover Form */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 mb-5 shadow-xs">
+        <h2 className="text-base font-bold text-slate-900 mb-4">Submit Cash Handover</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Select Employee</label>
+            <select
+              value={selectedEmployee}
+              onChange={(e) => setSelectedEmployee(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+            >
+              <option value="">Select Employee</option>
+              {employees.map((emp) => (
+                <option key={emp._id} value={emp._id}>
+                  {emp.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Date</label>
+            <input
+              type="date"
+              value={handoverDate}
+              onChange={(e) => setHandoverDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Cash Amount (Rs.)</label>
+            <input
+              type="number"
+              value={cashAmount}
+              onChange={(e) => setCashAmount(e.target.value)}
+              placeholder="Enter amount"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+            />
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end">
+          <Button
+            onClick={submitHandover}
+            disabled={isSubmitting}
+            className="px-6"
+          >
+            {isSubmitting ? "Submitting..." : "Submit Handover"}
+          </Button>
+        </div>
+      </div>
+
+      {/* Pending Employees Section */}
+      {showPendingEmployees && pendingEmployees.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 mb-5 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-bold text-amber-900">
+              Pending Handovers ({pendingEmployees.length})
+            </h2>
+            <button
+              onClick={() => setShowPendingEmployees(false)}
+              className="text-xs text-amber-700 hover:text-amber-900 font-medium"
+            >
+              Hide
+            </button>
+          </div>
+          <p className="text-xs text-amber-700 mb-3">
+            These employees haven't submitted cash handover for {handoverDate}:
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {pendingEmployees.map((emp) => (
+              <div
+                key={emp._id}
+                className="bg-white border border-amber-300 rounded-lg px-3 py-2 text-sm font-medium text-amber-800"
+              >
+                {emp.name}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Show Pending Button */}
+      {!showPendingEmployees && pendingEmployees.length > 0 && (
+        <button
+          onClick={() => setShowPendingEmployees(true)}
+          className="w-full mb-5 py-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-sm font-semibold hover:bg-amber-100 transition-colors"
+        >
+          Show Pending Employees ({pendingEmployees.length})
+        </button>
+      )}
+
       <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs">
         <div className="p-4 border-b border-slate-100">
           <h2 className="text-base font-bold text-slate-900">
@@ -60,6 +218,7 @@ export default function AdminCashPage() {
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
               <th className="p-3.5">Handover ID</th>
+              <th className="p-3.5">Employee</th>
               <th className="p-3.5">Submitted Amount</th>
               <th className="p-3.5">Actual Received</th>
               <th className="p-3.5">Difference</th>
@@ -73,6 +232,9 @@ export default function AdminCashPage() {
               <tr key={h._id}>
                 <td className="p-3.5 font-mono font-semibold text-deep-green">
                   {h.handoverId}
+                </td>
+                <td className="p-3.5 font-semibold text-slate-900">
+                  {h.employeeId?.name || "Unknown"}
                 </td>
                 <td className="p-3.5 font-semibold">
                   Rs. {h.cashHandedOver.toLocaleString()}
@@ -89,7 +251,11 @@ export default function AdminCashPage() {
                   {new Date(h.handoverDate).toLocaleDateString()}
                 </td>
                 <td className="p-3.5">
-                  <span className="px-2.5 py-1 rounded-full bg-light-green text-deep-green capitalize font-semibold">
+                  <span className={`px-2.5 py-1 rounded-full capitalize font-semibold ${
+                    h.status === "pending" ? "bg-amber-100 text-amber-700" :
+                    h.status === "verified" ? "bg-emerald-100 text-emerald-700" :
+                    "bg-rose-100 text-rose-700"
+                  }`}>
                     {h.status.replace("_", " ")}
                   </span>
                 </td>
@@ -112,7 +278,7 @@ export default function AdminCashPage() {
             ))}
             {handovers.length === 0 && (
               <tr>
-                <td colSpan={7} className="p-8 text-center text-sm text-slate-500">
+                <td colSpan={8} className="p-8 text-center text-sm text-slate-500">
                   No cash handovers submitted yet.
                 </td>
               </tr>

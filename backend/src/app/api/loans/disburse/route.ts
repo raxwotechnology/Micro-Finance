@@ -1,74 +1,85 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
+import { Schedule } from "@/models/Schedule";
 import { AuditLog } from "@/models/AuditLog";
-import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const {
-      loanId,
-      disbursementMethod,
-      bankAccount,
-      transactionRef,
-      disbursedBy,
-    } = body;
+    const { loanId, disbursementDate } = body;
 
-    if (!loanId || !disbursementMethod) {
+    if (!loanId) {
       return NextResponse.json(
-        { error: "loanId and disbursementMethod are required" },
+        { error: "loanId is required" },
+        { status: 400 }
+      );
+    }
+
+    if (!disbursementDate) {
+      return NextResponse.json(
+        { error: "disbursementDate is required" },
         { status: 400 }
       );
     }
 
     await connectDB();
     const loan = await Loan.findById(loanId);
-    if (!loan || loan.status !== "approved") {
+    if (!loan) {
+      return NextResponse.json({ error: "Loan not found" }, { status: 404 });
+    }
+
+    if (loan.status !== "pending") {
       return NextResponse.json(
-        { error: "Approved loan not found" },
-        { status: 404 }
+        { error: "Loan must be in pending status to disburse" },
+        { status: 400 }
       );
     }
 
+    // Update loan status to active
     loan.status = "active";
+    loan.disbursementDate = new Date(disbursementDate);
     await loan.save();
 
-    // Auto-generate daily repayment schedule
-    const existingSchedule = await RepaymentSchedule.countDocuments({
-      loanId: loan._id,
-    });
-    if (existingSchedule === 0) {
-      const startDate = new Date();
-      const items = [];
-      for (let i = 1; i <= loan.durationDays; i++) {
-        const dueDate = new Date(startDate);
-        dueDate.setDate(startDate.getDate() + i);
-        items.push({
-          loanId: loan._id,
-          installmentNumber: i,
-          dueDate,
-          amount: loan.dailyInstallment,
-          paidAmount: 0,
-          status: "pending",
-        });
-      }
-      await RepaymentSchedule.insertMany(items);
+    // Generate repayment schedule starting from disbursement date
+    const startDate = new Date(disbursementDate);
+    const schedule = [];
+    
+    for (let i = 1; i <= loan.durationDays; i++) {
+      const dueDate = new Date(startDate);
+      dueDate.setDate(dueDate.getDate() + i); // Next day is first installment
+      
+      schedule.push({
+        loanId: loan._id,
+        installmentNumber: i,
+        dueDate: dueDate,
+        amount: loan.dailyInstallment,
+        principal: Math.round(loan.principalAmount / loan.durationDays),
+        interest: Math.round((loan.dailyInstallment - (loan.principalAmount / loan.durationDays))),
+        paidAmount: 0,
+        status: "pending",
+      });
     }
 
+    // Save schedule to database
+    await Schedule.insertMany(schedule);
+
+    // Log the action
     await AuditLog.create({
       action: "DISBURSE_LOAN",
       entityType: "Loan",
       entityId: loan.loanId,
-      previousValue: "approved",
+      previousValue: "pending",
       newValue: "active",
-      performedBy: disbursedBy || "Admin",
-      remarks: `Disbursed Rs. ${loan.approvedAmount || loan.principalAmount} via ${disbursementMethod}${
-        bankAccount ? ` (${bankAccount})` : ""
-      }${transactionRef ? ` Ref: ${transactionRef}` : ""}`,
+      performedBy: "Admin",
+      remarks: `Loan disbursed on ${disbursementDate} · ${schedule.length} installments scheduled`,
     });
 
-    return NextResponse.json({ loan });
+    return NextResponse.json({ 
+      loan, 
+      scheduleCount: schedule.length,
+      message: "Loan disbursed successfully and schedule generated" 
+    });
   } catch (error) {
     console.error("POST /api/loans/disburse error:", error);
     return NextResponse.json(

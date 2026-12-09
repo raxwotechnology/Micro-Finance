@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     const discount = Number(discountAmount || 0);
 
     loan.remainingBalance = 0;
-    loan.status = "settled";
+    loan.status = "completed";
     await loan.save();
 
     const count = await Collection.countDocuments();
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
       entityType: "Loan",
       entityId: loan.loanId,
       previousValue: "active",
-      newValue: "settled",
+      newValue: "completed",
       performedBy: approvedBy || "Admin",
       remarks: `Settled with Rs. ${paid} (Discount: Rs. ${discount}) · Receipt ${receiptNumber}`,
     });

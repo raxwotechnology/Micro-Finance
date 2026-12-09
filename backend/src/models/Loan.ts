@@ -13,7 +13,7 @@ export type LoanStatus =
 export interface ILoan extends Document {
   loanId: string;
   customerId: mongoose.Types.ObjectId;
-  loanProductId: mongoose.Types.ObjectId;
+  loanProductId?: mongoose.Types.ObjectId;
   assignedEmployeeId?: mongoose.Types.ObjectId;
   principalAmount: number;
   approvedAmount?: number;
@@ -41,7 +41,6 @@ const LoanSchema = new Schema<ILoan>(
     loanProductId: {
       type: Schema.Types.ObjectId,
       ref: "LoanProduct",
-      required: true,
     },
     assignedEmployeeId: { type: Schema.Types.ObjectId, ref: "User" },
     principalAmount: { type: Number, required: true },

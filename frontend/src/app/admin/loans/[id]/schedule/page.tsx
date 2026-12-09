@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
@@ -13,7 +13,7 @@ const adminBottomNav: BottomNavItem[] = [
   { label: "Settings", href: "/admin/settings", icon: "⚙️" },
 ];
 
-export default function LoanSchedulePage() {
+function LoanSchedulePageContent() {
   const params = useParams();
   const id = params?.id as string;
   const [loan, setLoan] = useState<any>(null);
@@ -125,5 +125,13 @@ export default function LoanSchedulePage() {
         </div>
       )}
     </DashboardShell>
+  );
+}
+
+export default function LoanSchedulePage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-slate-500">Loading...</div>}>
+      <LoanSchedulePageContent />
+    </Suspense>
   );
 }

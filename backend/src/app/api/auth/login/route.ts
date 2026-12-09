@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { User } from "@/models/User";
+import { Customer } from "@/models/Customer";
 import { comparePassword, signToken } from "@/utils/auth";
 
 export async function POST(req: NextRequest) {
@@ -38,15 +39,25 @@ export async function POST(req: NextRequest) {
       name: user.name,
     });
 
+    const userData: any = {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+    };
+
+    if (user.role === "customer") {
+      const customer = await Customer.findOne({ userId: user._id });
+      if (customer) {
+        userData.customerId = customer.customerId;
+        userData.customerIdMongo = customer._id.toString();
+      }
+    }
+
     return NextResponse.json({
       token,
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-      },
+      user: userData,
     });
   } catch (error) {
     console.error("Login error:", error);

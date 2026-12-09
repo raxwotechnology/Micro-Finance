@@ -35,20 +35,6 @@ const mainButtons = [
     icon: "➕",
     accent: "bg-sky-50 text-sky-700 border-sky-200",
   },
-  {
-    title: "Customer Search",
-    description: "Find customers by NIC, name or ID",
-    href: "/admin/customers?focus=search",
-    icon: "🔍",
-    accent: "bg-violet-50 text-violet-700 border-violet-200",
-  },
-  {
-    title: "Customer Reports",
-    description: "Export customer directory & analytics (Excel / PDF)",
-    href: "/admin/reports",
-    icon: "📑",
-    accent: "bg-rose-50 text-rose-700 border-rose-200",
-  },
 ];
 
 export default function CustomerManagementHubPage() {

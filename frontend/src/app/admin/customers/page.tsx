@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Copy,
   Download,
@@ -12,18 +12,11 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
-import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { DashboardShell } from "@/components/DashboardShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { downloadCsv } from "@/lib/exportCsv";
-
-const customerBottomNav: BottomNavItem[] = [
-  { label: "Dashboard", href: "/admin", icon: "home" },
-  { label: "Customer Hub", href: "/admin/modules/customer-management", icon: "users" },
-  { label: "All Customers", href: "/admin/customers", icon: "list" },
-  { label: "Add Customer", href: "/admin/customers/new", icon: "plus" },
-  { label: "Reports", href: "/admin/reports", icon: "reports" },
-];
+import { customerService, type Customer } from "@/lib/services/customerService";
 
 type LoanStatus = "Active" | "No Loan" | "Completed";
 type CustomerStatus = "Active" | "Inactive" | "Suspended" | "Blacklisted";
@@ -39,58 +32,27 @@ interface CustomerRow {
   registeredDate: string;
 }
 
-const initialCustomers: CustomerRow[] = [
-  {
-    id: "CUS-1001",
-    fullName: "Nimal Perera",
-    nic: "198812345678",
-    phone: "0771234567",
-    assignedEmployee: "Kasun Silva",
-    loanStatus: "Active",
-    status: "Active",
-    registeredDate: "2026-01-12",
-  },
-  {
-    id: "CUS-1002",
-    fullName: "Kamala Jayawardena",
-    nic: "199256789012",
-    phone: "0719876543",
-    assignedEmployee: "Ruwan Fernando",
-    loanStatus: "Completed",
-    status: "Active",
-    registeredDate: "2026-02-05",
-  },
-  {
-    id: "CUS-1003",
-    fullName: "Sunil Bandara",
-    nic: "198534567890",
-    phone: "0765554321",
-    assignedEmployee: "Kasun Silva",
+const mapCustomerToRow = (customer: Customer): CustomerRow => {
+  // assignedEmployeeId can be:
+  // - undefined/null (no employee assigned)
+  // - an object (when populated from backend)
+  let assignedEmployee = "Not Assigned";
+  
+  if (customer.assignedEmployeeId && typeof customer.assignedEmployeeId === 'object') {
+    assignedEmployee = customer.assignedEmployeeId.name || "Not Assigned";
+  }
+
+  return {
+    id: customer.customerId || customer._id,
+    fullName: customer.fullName,
+    nic: customer.nic,
+    phone: customer.phone,
+    assignedEmployee,
     loanStatus: "No Loan",
-    status: "Inactive",
-    registeredDate: "2026-03-18",
-  },
-  {
-    id: "CUS-1004",
-    fullName: "Dilani Wickramasinghe",
-    nic: "199587654321",
-    phone: "0752223344",
-    assignedEmployee: "Amali Perera",
-    loanStatus: "Active",
-    status: "Suspended",
-    registeredDate: "2026-04-02",
-  },
-  {
-    id: "CUS-1005",
-    fullName: "Roshan Mendis",
-    nic: "198011223344",
-    phone: "0778889900",
-    assignedEmployee: "Ruwan Fernando",
-    loanStatus: "No Loan",
-    status: "Blacklisted",
-    registeredDate: "2026-04-10",
-  },
-];
+    status: customer.accountStatus === "active" ? "Active" : customer.accountStatus,
+    registeredDate: new Date(customer.createdAt).toISOString().split("T")[0],
+  };
+};
 
 const loanStatusTone: Record<LoanStatus, BadgeTone> = {
   Active: "emerald",
@@ -106,6 +68,8 @@ const customerStatusTone: Record<CustomerStatus, BadgeTone> = {
 };
 
 export default function AllCustomersPage() {
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [nameQuery, setNameQuery] = useState("");
   const [nicQuery, setNicQuery] = useState("");
   const [phoneQuery, setPhoneQuery] = useState("");
@@ -115,12 +79,26 @@ export default function AllCustomersPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
+  useEffect(() => {
+    async function fetchCustomers() {
+      setLoading(true);
+      const result = await customerService.getAll();
+      if (result.data) {
+        setCustomers(result.data.map(mapCustomerToRow));
+      } else if (result.error) {
+        toast.error(result.error);
+      }
+      setLoading(false);
+    }
+    fetchCustomers();
+  }, []);
+
   const employees = useMemo(
     () => [
       "All",
-      ...Array.from(new Set(initialCustomers.map((c) => c.assignedEmployee))),
+      ...Array.from(new Set(customers.map((c) => c.assignedEmployee))),
     ],
-    []
+    [customers]
   );
 
   const hasActiveFilters =
@@ -145,7 +123,7 @@ export default function AllCustomersPage() {
   };
 
   const filtered = useMemo(() => {
-    return initialCustomers.filter((c) => {
+    return customers.filter((c) => {
       if (
         nameQuery &&
         !c.fullName.toLowerCase().includes(nameQuery.toLowerCase()) &&
@@ -180,6 +158,7 @@ export default function AllCustomersPage() {
       return true;
     });
   }, [
+    customers,
     nameQuery,
     nicQuery,
     phoneQuery,
@@ -375,7 +354,13 @@ export default function AllCustomersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filtered.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <p className="font-semibold text-slate-700">Loading customers...</p>
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-500">
                     <p className="font-semibold text-slate-700">

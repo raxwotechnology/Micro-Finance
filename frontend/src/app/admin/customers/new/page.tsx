@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { customerService, type CreateCustomerInput } from "@/lib/services/customerService";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -26,30 +28,68 @@ const generatePassword = (): string => {
 
 export default function AddCustomerPage() {
   const [customerId] = useState("CUS-1006");
+  const [fullName, setFullName] = useState("");
   const [nic, setNic] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [occupation, setOccupation] = useState("");
+  const [monthlyIncome, setMonthlyIncome] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [businessType, setBusinessType] = useState("");
+  const [businessAddress, setBusinessAddress] = useState("");
+  const [businessContact, setBusinessContact] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPassword(generatePassword());
   }, []);
 
+
+
   const isDuplicateNic = nic.trim().length >= 9 && EXISTING_NICS.includes(nic.trim());
 
-  const copyToClipboard = (text: string) => {
+  const copyToClipboard = (text: string, label: string = "Copied") => {
     navigator.clipboard.writeText(text);
+    toast.success(`${label}: ${text}`);
   };
 
   const regeneratePassword = () => {
     setPassword(generatePassword());
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isDuplicateNic) return;
-    setSubmitted(true);
+    
+    setLoading(true);
+    const customerData: CreateCustomerInput = {
+      fullName,
+      nic,
+      phone,
+      address,
+      email: email || undefined,
+      password: email ? password : undefined,
+      occupation: occupation || undefined,
+      monthlyIncome: monthlyIncome ? parseFloat(monthlyIncome) : undefined,
+      businessName: businessName || undefined,
+      businessType: businessType || undefined,
+      businessAddress: businessAddress || undefined,
+      businessContact: businessContact || undefined,
+    };
+
+    const result = await customerService.create(customerData);
+    
+    if (result.data) {
+      toast.success("Customer registered successfully!");
+      setSubmitted(true);
+    } else if (result.error) {
+      toast.error(result.error);
+    }
+    
+    setLoading(false);
   };
 
   return (
@@ -79,30 +119,47 @@ export default function AddCustomerPage() {
           <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-left space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold text-slate-600">Email</p>
-                <p className="text-sm font-bold text-slate-900">{email}</p>
+                <p className="text-xs font-semibold text-slate-600">Customer ID</p>
+                <p className="text-sm font-bold text-slate-900">{customerId}</p>
               </div>
               <button
                 type="button"
-                onClick={() => copyToClipboard(email)}
+                onClick={() => copyToClipboard(customerId, "Customer ID")}
                 className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
                 Copy
               </button>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold text-slate-600">Password</p>
-                <p className="text-sm font-bold text-slate-900">{password}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyToClipboard(password)}
-                className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                Copy
-              </button>
-            </div>
+            {email && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-600">Email</p>
+                    <p className="text-sm font-bold text-slate-900">{email}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(email, "Email")}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-600">Password</p>
+                    <p className="text-sm font-bold text-slate-900">{password}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(password, "Password")}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </>
+            )}
           </div>
           <div className="mt-6 flex justify-center gap-3">
             <Link
@@ -115,9 +172,17 @@ export default function AddCustomerPage() {
               type="button"
               onClick={() => {
                 setSubmitted(false);
+                setFullName("");
                 setEmail("");
-                setPassword(generatePassword());
                 setNic("");
+                setPhone("");
+                setAddress("");
+                setOccupation("");
+                setMonthlyIncome("");
+                setBusinessName("");
+                setBusinessType("");
+                setBusinessAddress("");
+                setBusinessContact("");
               }}
               className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"
             >
@@ -151,6 +216,8 @@ export default function AddCustomerPage() {
                 <input
                   type="text"
                   required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                   placeholder="e.g. Nimal Perera"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -204,6 +271,8 @@ export default function AddCustomerPage() {
                 <input
                   type="tel"
                   required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                   placeholder="0771234567"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -232,7 +301,7 @@ export default function AddCustomerPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(email)}
+                    onClick={() => copyToClipboard(email, "Email")}
                     disabled={!email}
                     className="px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50"
                     title="Copy email"
@@ -254,7 +323,7 @@ export default function AddCustomerPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(password)}
+                    onClick={() => copyToClipboard(password, "Password")}
                     className="px-2 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
                     title="Copy password"
                   >
@@ -273,6 +342,7 @@ export default function AddCustomerPage() {
                   Customer will use email & password to log in
                 </p>
               </div>
+
             </div>
           </section>
 
@@ -289,6 +359,8 @@ export default function AddCustomerPage() {
                 <input
                   type="text"
                   required
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
                   placeholder="No. 12, Galle Road"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -358,6 +430,8 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="text"
+                  value={occupation}
+                  onChange={(e) => setOccupation(e.target.value)}
                   placeholder="Shop Owner"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -368,6 +442,8 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="number"
+                  value={monthlyIncome}
+                  onChange={(e) => setMonthlyIncome(e.target.value)}
                   placeholder="85000"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -378,6 +454,8 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="text"
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
                   placeholder="Perera Stores"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -388,6 +466,8 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="text"
+                  value={businessType}
+                  onChange={(e) => setBusinessType(e.target.value)}
                   placeholder="Retail"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -398,6 +478,8 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="text"
+                  value={businessAddress}
+                  onChange={(e) => setBusinessAddress(e.target.value)}
                   placeholder="Market Road, Dehiwala"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -408,6 +490,8 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="tel"
+                  value={businessContact}
+                  onChange={(e) => setBusinessContact(e.target.value)}
                   placeholder="0112345678"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
@@ -493,10 +577,10 @@ export default function AddCustomerPage() {
             </Link>
             <button
               type="submit"
-              disabled={isDuplicateNic}
+              disabled={isDuplicateNic || loading}
               className="px-6 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green disabled:opacity-50 text-white text-xs font-semibold transition-colors"
             >
-              Register Customer
+              {loading ? "Registering..." : "Register Customer"}
             </button>
           </div>
         </form>

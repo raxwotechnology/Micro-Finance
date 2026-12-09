@@ -3,6 +3,7 @@ import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { LoanProduct } from "@/models/LoanProduct";
 import { AuditLog } from "@/models/AuditLog";
+import mongoose from "mongoose";
 
 export async function GET(req: NextRequest) {
   try {
@@ -10,10 +11,12 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
     const assignedEmployeeId = searchParams.get("assignedEmployeeId");
+    const customerId = searchParams.get("customerId");
 
     const filter: Record<string, unknown> = {};
     if (status) filter.status = status;
     if (assignedEmployeeId) filter.assignedEmployeeId = assignedEmployeeId;
+    if (customerId) filter.customerId = customerId;
 
     const loans = await Loan.find(filter)
       .populate("customerId", "customerId fullName phone")
@@ -33,55 +36,103 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { customerId, loanProductId, principalAmount, notes } = body;
+    const {
+      customerId,
+      loanProductId,
+      principalAmount,
+      notes,
+      autoApprove,
+      durationDays,
+      dailyInterestRate,
+    } = body;
 
-    if (!customerId || !loanProductId || !principalAmount) {
+    if (!customerId || !principalAmount) {
       return NextResponse.json(
-        { error: "customerId, loanProductId, and principalAmount are required" },
+        { error: "customerId and principalAmount are required" },
         { status: 400 }
       );
     }
 
     await connectDB();
-    const product = await LoanProduct.findById(loanProductId);
-    if (!product) {
+
+    // Validate customerId is a valid ObjectId
+    if (!mongoose.Types.ObjectId.isValid(customerId)) {
       return NextResponse.json(
-        { error: "Loan product not found" },
-        { status: 404 }
+        { error: "Invalid customerId format" },
+        { status: 400 }
       );
+    }
+
+    let productDuration: number;
+    let productInterestRate: number;
+    let productArrearsRate: number;
+    let productDocCharge: number;
+
+    if (loanProductId) {
+      const product = await LoanProduct.findById(loanProductId);
+      if (!product) {
+        return NextResponse.json(
+          { error: "Loan product not found" },
+          { status: 404 }
+        );
+      }
+      productDuration = product.durationDays;
+      productInterestRate = product.dailyInterestRate;
+      productArrearsRate = product.arrearsInterestRate;
+      productDocCharge = product.documentChargePercent;
+    } else {
+      // Use provided loan details when no product is selected (for admin auto-approval)
+      productDuration = Number(durationDays) || 60;
+      productInterestRate = Number(dailyInterestRate) || 1;
+      productArrearsRate = 2;
+      productDocCharge = 1;
     }
 
     const principal = Number(principalAmount);
     const totalInterest =
-      principal * (product.dailyInterestRate / 100) * product.durationDays;
+      principal * (productInterestRate / 100) * productDuration;
     const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
     const dailyInstallment =
-      Math.round((totalPayable / product.durationDays) * 100) / 100;
+      Math.round((totalPayable / productDuration) * 100) / 100;
 
     const count = await Loan.countDocuments();
     const loanId = `LN-${String(count + 1).padStart(5, "0")}`;
 
-    const loan = await Loan.create({
+    const loanData: Record<string, unknown> = {
       loanId,
-      customerId,
-      loanProductId,
+      customerId: new mongoose.Types.ObjectId(customerId),
       principalAmount: principal,
-      durationDays: product.durationDays,
-      dailyInterestRate: product.dailyInterestRate,
-      arrearsInterestRate: product.arrearsInterestRate,
-      documentChargePercent: product.documentChargePercent,
+      durationDays: productDuration,
+      dailyInterestRate: productInterestRate,
+      arrearsInterestRate: productArrearsRate,
+      documentChargePercent: productDocCharge,
       dailyInstallment,
       totalPayable,
       remainingBalance: totalPayable,
-      status: "pending",
+      status: autoApprove ? "active" : "pending",
       notes,
-    });
+    };
+
+    // Only include loanProductId if it's provided
+    if (loanProductId) {
+      loanData.loanProductId = new mongoose.Types.ObjectId(loanProductId);
+    }
+
+    if (autoApprove) {
+      loanData.approvedAmount = principal;
+      loanData.approvedBy = "Admin";
+      loanData.approvedAt = new Date();
+    }
+
+    const loan = await Loan.create(loanData);
 
     return NextResponse.json({ loan }, { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
     console.error("POST /api/loans error:", error);
+    console.error("Error details:", error.message);
+    console.error("Error stack:", error.stack);
     return NextResponse.json(
-      { error: "Failed to apply for loan" },
+      { error: "Failed to apply for loan", details: error.message },
       { status: 500 }
     );
   }

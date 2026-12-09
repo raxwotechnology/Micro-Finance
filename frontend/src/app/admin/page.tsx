@@ -10,20 +10,12 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { DashboardShell } from "@/components/DashboardShell";
 import { ADMIN_MODULES } from "@/lib/adminModules";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { AdminAnalyticsCharts } from "@/components/charts/AdminAnalyticsCharts";
-
-const adminBottomNav: BottomNavItem[] = [
-  { label: "Dashboard", href: "/admin", icon: "home" },
-  { label: "Customers", href: "/admin/modules/customer-management", icon: "users" },
-  { label: "Loans", href: "/admin/modules/loan-management", icon: "loans" },
-  { label: "Collections", href: "/admin/modules/daily-collections", icon: "collections" },
-  { label: "Reports", href: "/admin/modules/reports-analytics", icon: "reports" },
-];
 
 const financialOverviewCards = [
   {
@@ -143,7 +135,6 @@ export default function AdminDashboardPage() {
       subtitle="Manage your finance operations"
       roleLabel="Admin"
       homeHref="/admin"
-      bottomNavItems={adminBottomNav}
       isAdmin
     >
       {/* Search Bar */}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -15,9 +15,8 @@ import {
   Save,
 } from "lucide-react";
 import { toast } from "sonner";
-import { jsPDF } from "jspdf";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 
 const employeeBottomNav: BottomNavItem[] = [
@@ -31,18 +30,17 @@ type CollectTab =
   | "New Collection"
   | "Today's Collections"
   | "Collection History"
-  | "Payment Receipts"
-  | "Pending Collections";
+  | "Payment Receipts";
 
 const TABS: CollectTab[] = [
   "New Collection",
   "Today's Collections",
   "Collection History",
   "Payment Receipts",
-  "Pending Collections",
 ];
 
 interface LoanOption {
+  _id: string;
   id: string;
   docNo: string;
   customerName: string;
@@ -59,57 +57,6 @@ interface LoanOption {
   documentChargePercent: number;
 }
 
-const LOAN_OPTIONS: LoanOption[] = [
-  {
-    id: "LN-927",
-    docNo: "927",
-    customerName: "Kotigampola",
-    customerId: "CUS-00041",
-    customerPhone: "94771234567",
-    loanAmount: 30000,
-    paidInstallments: 2,
-    totalInstallments: 60,
-    forwardBalance: 29000,
-    capitalPerDay: 416.67,
-    interestPerDay: 83.33,
-    diPerDay: 0,
-    isFirstPayment: false,
-    documentChargePercent: 2,
-  },
-  {
-    id: "LN-00045",
-    docNo: "045",
-    customerName: "Kamal Perera",
-    customerId: "CUS-00045",
-    customerPhone: "94719876543",
-    loanAmount: 50000,
-    paidInstallments: 0,
-    totalInstallments: 60,
-    forwardBalance: 50000,
-    capitalPerDay: 700,
-    interestPerDay: 133.33,
-    diPerDay: 0,
-    isFirstPayment: true,
-    documentChargePercent: 2,
-  },
-  {
-    id: "LN-002",
-    docNo: "002",
-    customerName: "Customer B",
-    customerId: "CUS-00047",
-    customerPhone: "94765554321",
-    loanAmount: 25000,
-    paidInstallments: 14,
-    totalInstallments: 50,
-    forwardBalance: 18000,
-    capitalPerDay: 400,
-    interestPerDay: 100,
-    diPerDay: 25,
-    isFirstPayment: false,
-    documentChargePercent: 2,
-  },
-];
-
 const UPCOMING_DATES = [
   "2026-12-06",
   "2026-12-07",
@@ -123,59 +70,22 @@ const UPCOMING_DATES = [
   "2026-12-15",
 ];
 
-const todaysRows = [
-  {
-    paymentId: "PAY-000145",
-    customer: "Kamal Perera",
-    loanId: "LN-00045",
-    amount: "Rs. 2,500",
-    method: "Cash",
-    time: "10:15 AM",
-    receipt: "REC-000145",
-    status: "Paid",
-  },
-  {
-    paymentId: "PAY-000144",
-    customer: "Customer B",
-    loanId: "LN-002",
-    amount: "Rs. 3,000",
-    method: "Cash",
-    time: "09:30 AM",
-    receipt: "REC-000144",
-    status: "Paid",
-  },
-  {
-    paymentId: "PAY-000143",
-    customer: "Customer C",
-    loanId: "LN-003",
-    amount: "Rs. 1,500",
-    method: "Cash",
-    time: "08:45 AM",
-    receipt: "REC-000143",
-    status: "Paid",
-  },
-];
-
-const pendingRows: {
-  customer: string;
-  loanId: string;
-  due: string;
-  status: string;
-  tone: BadgeTone;
-}[] = [
-  { customer: "Customer A", loanId: "LN-001", due: "Rs. 2,000", status: "Pending", tone: "amber" },
-  { customer: "Customer B", loanId: "LN-002", due: "Rs. 1,500", status: "Overdue", tone: "rose" },
-  { customer: "Customer C", loanId: "LN-003", due: "Rs. 3,000", status: "Partial", tone: "sky" },
-];
-
 export default function EmployeeCollectPaymentPage() {
   const [activeTab, setActiveTab] = useState<CollectTab>("New Collection");
-  const [selectedLoanId, setSelectedLoanId] = useState(LOAN_OPTIONS[0].id);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [loans, setLoans] = useState<LoanOption[]>([]);
+  const [loansLoading, setLoansLoading] = useState(false);
+  const [selectedLoanId, setSelectedLoanId] = useState("");
   const [payDate, setPayDate] = useState("2026-12-06");
   const [showMoreDates, setShowMoreDates] = useState(false);
   const [selectedDates, setSelectedDates] = useState<string[]>(["2026-12-06"]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [todaysCollections, setTodaysCollections] = useState<any[]>([]);
+  const [collectionsLoading, setCollectionsLoading] = useState(false);
+  const [collectionHistory, setCollectionHistory] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [savedReceipt, setSavedReceipt] = useState<{
     receiptNo: string;
     customerName: string;
@@ -194,9 +104,173 @@ export default function EmployeeCollectPaymentPage() {
   } | null>(null);
 
   const selectedLoan = useMemo(
-    () => LOAN_OPTIONS.find((l) => l.id === selectedLoanId) || LOAN_OPTIONS[0],
-    [selectedLoanId]
+    () => loans.find((l) => l._id === selectedLoanId) || loans[0],
+    [selectedLoanId, loans]
   );
+
+  const filteredLoans = useMemo(() => {
+    if (!searchQuery) return loans;
+    const query = searchQuery.toLowerCase();
+    return loans.filter(
+      (l) =>
+        l.customerId.toLowerCase().includes(query) ||
+        l.id.toLowerCase().includes(query) ||
+        l.customerName.toLowerCase().includes(query)
+    );
+  }, [searchQuery, loans]);
+
+  useEffect(() => {
+    // Get current user from localStorage/sessionStorage
+    const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr);
+        setCurrentUser(user);
+      } catch (e) {
+        console.error("Error parsing user data:", e);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const fetchLoans = async () => {
+      setLoansLoading(true);
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+        const user = userStr ? JSON.parse(userStr) : null;
+        const employeeId = user?.id || user?._id;
+
+        if (!employeeId) {
+          console.error("No employee ID found");
+          return;
+        }
+
+        const response = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}&status=active`);
+        const data = await response.json();
+
+        if (response.ok) {
+          const apiLoans = data.loans || [];
+          // Transform API data to LoanOption format
+          const transformedLoans: LoanOption[] = apiLoans.map((l: any) => ({
+            _id: l._id,
+            id: l.loanId,
+            docNo: l.loanId.replace("LN-", ""),
+            customerName: l.customerId?.fullName || "Unknown",
+            customerId: l.customerId?.customerId || "Unknown",
+            customerPhone: l.customerId?.phone || "Unknown",
+            loanAmount: l.principalAmount || l.approvedAmount || 0,
+            paidInstallments: 0, // Calculate from collections if needed
+            totalInstallments: l.durationDays || 60,
+            forwardBalance: l.remainingBalance || 0,
+            capitalPerDay: (l.dailyInstallment || 0) * 0.8, // Approximate split
+            interestPerDay: (l.dailyInstallment || 0) * 0.2, // Approximate split
+            diPerDay: 0,
+            isFirstPayment: !l.documentChargePaid,
+            documentChargePercent: l.documentChargePercent || 0,
+          }));
+
+          setLoans(transformedLoans);
+          if (transformedLoans.length > 0 && !selectedLoanId) {
+            setSelectedLoanId(transformedLoans[0]._id);
+          }
+        } else {
+          console.error("Failed to fetch loans:", data.error);
+        }
+      } catch (error) {
+        console.error("Error fetching loans:", error);
+      } finally {
+        setLoansLoading(false);
+      }
+    };
+
+    fetchLoans();
+  }, [savedReceipt, selectedLoanId]);
+
+  useEffect(() => {
+    if (activeTab !== "Today's Collections") return;
+
+    const fetchCollections = async () => {
+      setCollectionsLoading(true);
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+        const user = userStr ? JSON.parse(userStr) : null;
+        const employeeId = user?.id || user?._id;
+
+        if (!employeeId) {
+          console.error("No employee ID found");
+          return;
+        }
+
+        const response = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`);
+        const data = await response.json();
+
+        if (response.ok) {
+          setTodaysCollections(data.collections || []);
+        } else {
+          console.error("Failed to fetch collections:", data.error);
+        }
+      } catch (error) {
+        console.error("Error fetching collections:", error);
+      } finally {
+        setCollectionsLoading(false);
+      }
+    };
+
+    fetchCollections();
+  }, [activeTab, savedReceipt]);
+
+  useEffect(() => {
+    if (activeTab !== "Collection History" && activeTab !== "Payment Receipts") return;
+
+    const fetchHistory = async () => {
+      setHistoryLoading(true);
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+        const user = userStr ? JSON.parse(userStr) : null;
+        const employeeId = user?.id || user?._id;
+
+        if (!employeeId) {
+          console.error("No employee ID found");
+          return;
+        }
+
+        const response = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`);
+        const data = await response.json();
+
+        if (response.ok) {
+          setCollectionHistory(data.collections || []);
+        } else {
+          console.error("Failed to fetch collection history:", data.error);
+        }
+      } catch (error) {
+        console.error("Error fetching collection history:", error);
+      } finally {
+        setHistoryLoading(false);
+      }
+    };
+
+    fetchHistory();
+  }, [activeTab, savedReceipt]);
+
+  const todayCollectionsList = useMemo(() => {
+    const today = new Date().toISOString().split('T')[0];
+    return loans.map((loan) => {
+      const paidToday = todaysCollections.find(
+        (c: any) => c.loanId?._id === loan._id &&
+        c.collectedAt && new Date(c.collectedAt).toISOString().split('T')[0] === today
+      );
+
+      return {
+        ...loan,
+        isPaid: !!paidToday,
+        payment: paidToday || null,
+        dailyPayment: loan.capitalPerDay + loan.interestPerDay + loan.diPerDay,
+      };
+    });
+  }, [todaysCollections, loans]);
 
   const visibleDates = showMoreDates ? UPCOMING_DATES : UPCOMING_DATES.slice(0, 1);
 
@@ -216,6 +290,17 @@ export default function EmployeeCollectPaymentPage() {
   };
 
   const totals = useMemo(() => {
+    if (!selectedLoan) {
+      return {
+        count: 0,
+        totalCapital: 0,
+        totalInterest: 0,
+        totalDI: 0,
+        docCharge: 0,
+        totalPayment: 0,
+      };
+    }
+
     const count = selectedDates.length;
     const totalCapital =
       Math.round(selectedLoan.capitalPerDay * count * 100) / 100;
@@ -242,14 +327,45 @@ export default function EmployeeCollectPaymentPage() {
     };
   }, [selectedDates, selectedLoan]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (totals.count === 0) {
       toast.error("Please select at least one installment date.");
       return;
     }
     setSaving(true);
-    setTimeout(() => {
+
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+      const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+      const user = userStr ? JSON.parse(userStr) : null;
+      const employeeId = user?.id || user?._id;
+
+      if (!employeeId) {
+        toast.error("User not authenticated");
+        setSaving(false);
+        return;
+      }
+
+      const response = await fetch(`${apiUrl}/collections`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          loanId: selectedLoan._id,
+          employeeId,
+          amountPaid: totals.totalPayment,
+          paymentMethod: "cash",
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to save payment");
+      }
+
       const newPaidCount =
         selectedLoan.paidInstallments + selectedDates.length;
       const newBalance = Math.max(
@@ -257,8 +373,9 @@ export default function EmployeeCollectPaymentPage() {
         Math.round((selectedLoan.forwardBalance - totals.totalPayment) * 100) /
           100
       );
+
       setSavedReceipt({
-        receiptNo: `RCP-${String(Math.floor(100000 + Math.random() * 900000))}`,
+        receiptNo: data.collection.receiptNumber,
         customerName: selectedLoan.customerName,
         customerId: selectedLoan.customerId,
         customerPhone: selectedLoan.customerPhone,
@@ -273,39 +390,61 @@ export default function EmployeeCollectPaymentPage() {
         installmentsLabel: `${newPaidCount}/${selectedLoan.totalInstallments}`,
         forwardBalance: newBalance,
       });
-      setSaving(false);
+
       toast.success("Payment saved successfully!");
-    }, 350);
+    } catch (error) {
+      console.error("Error saving payment:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to save payment");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const shareOnWhatsApp = () => {
     if (!savedReceipt) return;
-    const text = [
-      `*MICROFINANCE (PVT) LTD*`,
-      `Reg No: PV-XXXXXX | Tel: 011-234-5678`,
-      `*OFFICIAL PAYMENT RECEIPT*`,
-      `--------------------------------`,
-      `Receipt No: ${savedReceipt.receiptNo}`,
-      `Date: ${savedReceipt.payDate}`,
-      `Customer: ${savedReceipt.customerName} (${savedReceipt.customerId})`,
-      `Loan / Doc No: ${savedReceipt.docNo}`,
-      `--------------------------------`,
-      `Capital: Rs. ${savedReceipt.capitalPaid.toFixed(2)}`,
-      `Interest: Rs. ${savedReceipt.interestPaid.toFixed(2)}`,
-      `Default Interest (DI): Rs. ${savedReceipt.diPaid.toFixed(2)}`,
-      savedReceipt.docCharge > 0
-        ? `Doc Charge (1st Day): Rs. ${savedReceipt.docCharge.toFixed(2)}`
-        : null,
-      `*TOTAL PAID TODAY: Rs. ${savedReceipt.todayPaid.toFixed(2)}*`,
-      `--------------------------------`,
-      `Loan Amount: Rs. ${savedReceipt.loanAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
-      `Installments: ${savedReceipt.installmentsLabel}`,
-      `*Forward Balance: Rs. ${savedReceipt.forwardBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}*`,
-      `--------------------------------`,
-      `Thank you for your payment!`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const text = `
+═══════════════════════════════════════════════════════════════
+          MICROFINANCE SYSTEM
+          මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
+═══════════════════════════════════════════════════════════════
+ගෙවීම් බිල්පත / PAYMENT RECEIPT
+─────────────────────────────────────────────────────────────
+බිල්පත් අංකය / Receipt No: ${savedReceipt.receiptNo}
+දිනය / Date: ${savedReceipt.payDate}
+─────────────────────────────────────────────────────────────
+පාරිභෝගික විස්තර / CUSTOMER DETAILS
+─────────────────────────────────────────────────────────────
+නම / Name: ${savedReceipt.customerName}
+අනන්‍ය අංකය / ID: ${savedReceipt.customerId}
+ණය අංකය / Loan ID: ${savedReceipt.docNo}
+දුරකථන / Phone: ${savedReceipt.customerPhone}
+─────────────────────────────────────────────────────────────
+ගෙවීම් විස්තර / PAYMENT DETAILS
+─────────────────────────────────────────────────────────────
+මුල් මුදල / Principal:           Rs. ${savedReceipt.capitalPaid.toFixed(2)}
+සාමාන්‍ය පොලිය / Normal Interest:   Rs. ${savedReceipt.interestPaid.toFixed(2)}
+පසුගිය පොලිය / Arrears Interest:  Rs. ${savedReceipt.diPaid.toFixed(2)}
+විද්‍යාල ගාස්තු / Penalty:          Rs. 0.00
+ලේඛන ගාස්තු / Document Charges:  Rs. ${savedReceipt.docCharge.toFixed(2)}
+─────────────────────────────────────────────────────────────
+මුළු ගෙවීම / TOTAL PAID:            Rs. ${savedReceipt.todayPaid.toFixed(2)}
+─────────────────────────────────────────────────────────────
+ගෙවීම් ක්‍රමය / Method: Cash
+ගෙවීම් අන්තර්ගතය / Reference: TXN-${savedReceipt.receiptNo.replace('RCP-', '')}
+─────────────────────────────────────────────────────────────
+ණය සාරාංශය / LOAN SUMMARY
+─────────────────────────────────────────────────────────────
+මුල් ණය / Original:      Rs. ${savedReceipt.loanAmount.toLocaleString()}
+ගෙවා ඇති / Paid:         Rs. ${(savedReceipt.loanAmount - savedReceipt.forwardBalance).toLocaleString()}
+ඉතිරි / Outstanding:     Rs. ${savedReceipt.forwardBalance.toLocaleString()}
+ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
+─────────────────────────────────────────────────────────────
+ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
+📞 011 234 5678 | 📧 info@microfinance.lk
+─────────────────────────────────────────────────────────────
+ස්තුතියි! / Thank You!
+═══════════════════════════════════════════════════════════════
+`;
     window.open(
       `https://wa.me/${savedReceipt.customerPhone}?text=${encodeURIComponent(text)}`,
       "_blank",
@@ -315,168 +454,273 @@ export default function EmployeeCollectPaymentPage() {
 
   const downloadPdfBill = () => {
     if (!savedReceipt) return;
-    const doc = new jsPDF({ unit: "mm", format: [80, 175] });
-    let y = 10;
-    const left = 6;
-    const right = 74;
 
-    doc.setFont("courier", "bold");
-    doc.setFontSize(11);
-    doc.text("MICROFINANCE (PVT) LTD", 40, y, { align: "center" });
-    y += 4.5;
-    doc.setFont("courier", "normal");
-    doc.setFontSize(7.5);
-    doc.text("Reg No: PV-XXXXXX | Tel: 011-234-5678", 40, y, { align: "center" });
-    y += 4;
-    doc.text("No. 12, Main Street, Colombo 03", 40, y, { align: "center" });
-    y += 4;
-    doc.text("----------------------------------------", 40, y, { align: "center" });
-    y += 4.5;
-    doc.setFont("courier", "bold");
-    doc.setFontSize(9);
-    doc.text("OFFICIAL PAYMENT RECEIPT", 40, y, { align: "center" });
-    y += 4.5;
-    doc.setFont("courier", "normal");
-    doc.setFontSize(7.5);
-    doc.text("----------------------------------------", 40, y, { align: "center" });
-    y += 5;
+    const receiptContent = `
+═══════════════════════════════════════════════════════════════
+          MICROFINANCE SYSTEM
+          මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
+═══════════════════════════════════════════════════════════════
+ගෙවීම් බිල්පත / PAYMENT RECEIPT
+─────────────────────────────────────────────────────────────
+බිල්පත් අංකය / Receipt No: ${savedReceipt.receiptNo}
+දිනය / Date: ${savedReceipt.payDate}
+─────────────────────────────────────────────────────────────
+පාරිභෝගික විස්තර / CUSTOMER DETAILS
+─────────────────────────────────────────────────────────────
+නම / Name: ${savedReceipt.customerName}
+අනන්‍ය අංකය / ID: ${savedReceipt.customerId}
+ණය අංකය / Loan ID: ${savedReceipt.docNo}
+දුරකථන / Phone: ${savedReceipt.customerPhone}
+─────────────────────────────────────────────────────────────
+ගෙවීම් විස්තර / PAYMENT DETAILS
+─────────────────────────────────────────────────────────────
+මුල් මුදල / Principal:           Rs. ${savedReceipt.capitalPaid.toFixed(2)}
+සාමාන්‍ය පොලිය / Normal Interest:   Rs. ${savedReceipt.interestPaid.toFixed(2)}
+පසුගිය පොලිය / Arrears Interest:  Rs. ${savedReceipt.diPaid.toFixed(2)}
+විද්‍යාල ගාස්තු / Penalty:          Rs. 0.00
+ලේඛන ගාස්තු / Document Charges:  Rs. ${savedReceipt.docCharge.toFixed(2)}
+─────────────────────────────────────────────────────────────
+මුළු ගෙවීම / TOTAL PAID:            Rs. ${savedReceipt.todayPaid.toFixed(2)}
+─────────────────────────────────────────────────────────────
+ගෙවීම් ක්‍රමය / Method: Cash
+ගෙවීම් අන්තර්ගතය / Reference: TXN-${savedReceipt.receiptNo.replace('RCP-', '')}
+─────────────────────────────────────────────────────────────
+ණය සාරාංශය / LOAN SUMMARY
+─────────────────────────────────────────────────────────────
+මුල් ණය / Original:      Rs. ${savedReceipt.loanAmount.toLocaleString()}
+ගෙවා ඇති / Paid:         Rs. ${(savedReceipt.loanAmount - savedReceipt.forwardBalance).toLocaleString()}
+ඉතිරි / Outstanding:     Rs. ${savedReceipt.forwardBalance.toLocaleString()}
+ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
+─────────────────────────────────────────────────────────────
+ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
+📞 011 234 5678 | 📧 info@microfinance.lk
+─────────────────────────────────────────────────────────────
+ස්තුතියි! / Thank You!
+═══════════════════════════════════════════════════════════════
+`;
 
-    const row = (label: string, val: string, bold = false) => {
-      doc.setFont("courier", bold ? "bold" : "normal");
-      doc.setFontSize(8);
-      doc.text(label, left, y);
-      doc.text(val, right, y, { align: "right" });
-      y += 4.5;
-    };
-
-    row("Receipt No:", savedReceipt.receiptNo, true);
-    row("Date:", savedReceipt.payDate);
-    row("Customer:", savedReceipt.customerName, true);
-    row("Customer ID:", savedReceipt.customerId);
-    row("Loan / Doc No:", savedReceipt.docNo, true);
-
-    doc.setFont("courier", "normal");
-    doc.text("----------------------------------------", 40, y, { align: "center" });
-    y += 4.5;
-    doc.setFont("courier", "bold");
-    doc.text("PAYMENT BREAKDOWN", left, y);
-    y += 4.5;
-
-    row("Capital", `Rs. ${savedReceipt.capitalPaid.toFixed(2)}`);
-    row("Interest", `Rs. ${savedReceipt.interestPaid.toFixed(2)}`);
-    row("Default Interest (DI)", `Rs. ${savedReceipt.diPaid.toFixed(2)}`);
-    if (savedReceipt.docCharge > 0) {
-      row("Doc Charge (1st Day)", `Rs. ${savedReceipt.docCharge.toFixed(2)}`);
-    }
-
-    doc.setFont("courier", "normal");
-    doc.text("----------------------------------------", 40, y, { align: "center" });
-    y += 4.5;
-    row("TOTAL PAID TODAY", `Rs. ${savedReceipt.todayPaid.toFixed(2)}`, true);
-    row("Payment Method", "Cash");
-
-    doc.setFont("courier", "normal");
-    doc.text("----------------------------------------", 40, y, { align: "center" });
-    y += 4.5;
-    doc.setFont("courier", "bold");
-    doc.text("LOAN SUMMARY", left, y);
-    y += 4.5;
-
-    row(
-      "Loan Amount",
-      `Rs. ${savedReceipt.loanAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`
-    );
-    row("Installments Paid", savedReceipt.installmentsLabel);
-    row(
-      "Forward Balance",
-      `Rs. ${savedReceipt.forwardBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
-      true
-    );
-
-    doc.setFont("courier", "normal");
-    doc.text("----------------------------------------", 40, y, { align: "center" });
-    y += 4.5;
-    doc.setFontSize(7);
-    doc.text("This is a system-generated official receipt.", 40, y, {
-      align: "center",
-    });
-    y += 8;
-    doc.text("Officer: ________    Customer: ________", 40, y, {
-      align: "center",
-    });
-
-    doc.save(`receipt-${savedReceipt.receiptNo}.pdf`);
-    toast.success(`Downloaded receipt-${savedReceipt.receiptNo}.pdf`);
+    const blob = new Blob([receiptContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Receipt_${savedReceipt.receiptNo}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Downloaded receipt-${savedReceipt.receiptNo}.txt`);
   };
 
   const openOfficialBill = (mode: "print" | "pdf") => {
     if (!savedReceipt) return;
     const win = window.open("", "_blank", "width=420,height=720");
     if (!win) {
-      toast.error("Please allow popups to print/download the PDF bill.");
+      toast.error("Please allow popups to print/download the bill.");
       return;
     }
+
+    const receiptContent = `
+═══════════════════════════════════════════════════════════════
+          MICROFINANCE SYSTEM
+          මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
+═══════════════════════════════════════════════════════════════
+ගෙවීම් බිල්පත / PAYMENT RECEIPT
+─────────────────────────────────────────────────────────────
+බිල්පත් අංකය / Receipt No: ${savedReceipt.receiptNo}
+දිනය / Date: ${savedReceipt.payDate}
+─────────────────────────────────────────────────────────────
+පාරිභෝගික විස්තර / CUSTOMER DETAILS
+─────────────────────────────────────────────────────────────
+නම / Name: ${savedReceipt.customerName}
+අනන්‍ය අංකය / ID: ${savedReceipt.customerId}
+ණය අංකය / Loan ID: ${savedReceipt.docNo}
+දුරකථන / Phone: ${savedReceipt.customerPhone}
+─────────────────────────────────────────────────────────────
+ගෙවීම් විස්තර / PAYMENT DETAILS
+─────────────────────────────────────────────────────────────
+මුල් මුදල / Principal:           Rs. ${savedReceipt.capitalPaid.toFixed(2)}
+සාමාන්‍ය පොලිය / Normal Interest:   Rs. ${savedReceipt.interestPaid.toFixed(2)}
+පසුගිය පොලිය / Arrears Interest:  Rs. ${savedReceipt.diPaid.toFixed(2)}
+විද්‍යාල ගාස්තු / Penalty:          Rs. 0.00
+ලේඛන ගාස්තු / Document Charges:  Rs. ${savedReceipt.docCharge.toFixed(2)}
+─────────────────────────────────────────────────────────────
+මුළු ගෙවීම / TOTAL PAID:            Rs. ${savedReceipt.todayPaid.toFixed(2)}
+─────────────────────────────────────────────────────────────
+ගෙවීම් ක්‍රමය / Method: Cash
+ගෙවීම් අන්තර්ගතය / Reference: TXN-${savedReceipt.receiptNo.replace('RCP-', '')}
+─────────────────────────────────────────────────────────────
+ණය සාරාංශය / LOAN SUMMARY
+─────────────────────────────────────────────────────────────
+මුල් ණය / Original:      Rs. ${savedReceipt.loanAmount.toLocaleString()}
+ගෙවා ඇති / Paid:         Rs. ${(savedReceipt.loanAmount - savedReceipt.forwardBalance).toLocaleString()}
+ඉතිරි / Outstanding:     Rs. ${savedReceipt.forwardBalance.toLocaleString()}
+ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
+─────────────────────────────────────────────────────────────
+ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
+📞 011 234 5678 | 📧 info@microfinance.lk
+─────────────────────────────────────────────────────────────
+ස්තුතියි! / Thank You!
+═══════════════════════════════════════════════════════════════
+`;
+
     const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
   <title>Receipt ${savedReceipt.receiptNo}</title>
   <style>
-    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; padding: 16px; color: #0f172a; font-size: 12px; }
-    .bill { max-width: 340px; margin: 0 auto; border: 1px dashed #cbd5e1; padding: 16px; }
-    .center { text-align: center; }
-    .bold { font-weight: 700; }
-    .hr { border-top: 1px dashed #94a3b8; margin: 10px 0; }
-    .row { display: flex; justify-content: space-between; margin: 4px 0; }
-    .total { font-size: 14px; font-weight: 800; }
-    .muted { color: #475569; font-size: 11px; }
-    @media print { body { padding: 0; } .bill { border: none; max-width: 100%; } }
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; padding: 16px; color: #0f172a; font-size: 12px; white-space: pre; }
+    @media print { body { padding: 0; } }
   </style>
 </head>
-<body>
-  <div class="bill">
-    <div class="center">
-      <div class="bold" style="font-size:15px;">MICROFINANCE (PVT) LTD</div>
-      <div class="muted">Reg No: PV-XXXXXX | Hotline: 011-234-5678</div>
-      <div class="muted">No. 12, Main Street, Colombo 03</div>
-    </div>
-    <div class="hr"></div>
-    <div class="center bold">OFFICIAL PAYMENT RECEIPT</div>
-    <div class="center muted">නිල ගෙවීම් රිසිට්පත (ලදුපත)</div>
-    <div class="hr"></div>
-    <div class="row"><span>Receipt No:</span><span class="bold">${savedReceipt.receiptNo}</span></div>
-    <div class="row"><span>Date:</span><span>${savedReceipt.payDate}</span></div>
-    <div class="row"><span>Customer:</span><span class="bold">${savedReceipt.customerName}</span></div>
-    <div class="row"><span>Customer ID:</span><span>${savedReceipt.customerId}</span></div>
-    <div class="row"><span>Loan / Doc No:</span><span class="bold">${savedReceipt.docNo}</span></div>
-    <div class="hr"></div>
-    <div class="bold" style="margin-bottom:4px;">PAYMENT BREAKDOWN</div>
-    <div class="row"><span>Capital (මූලධනය)</span><span>Rs. ${savedReceipt.capitalPaid.toFixed(2)}</span></div>
-    <div class="row"><span>Interest (පොලිය)</span><span>Rs. ${savedReceipt.interestPaid.toFixed(2)}</span></div>
-    <div class="row"><span>Default Interest (දඩ පොලී)</span><span>Rs. ${savedReceipt.diPaid.toFixed(2)}</span></div>
-    ${savedReceipt.docCharge > 0 ? `<div class="row"><span>Doc Charge (1st Day)</span><span>Rs. ${savedReceipt.docCharge.toFixed(2)}</span></div>` : ""}
-    <div class="hr"></div>
-    <div class="row total"><span>TOTAL PAID TODAY</span><span>Rs. ${savedReceipt.todayPaid.toFixed(2)}</span></div>
-    <div class="row"><span>Payment Method</span><span>Cash</span></div>
-    <div class="hr"></div>
-    <div class="bold" style="margin-bottom:4px;">LOAN SUMMARY</div>
-    <div class="row"><span>Loan Amount</span><span>Rs. ${savedReceipt.loanAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</span></div>
-    <div class="row"><span>Installments Paid</span><span>${savedReceipt.installmentsLabel}</span></div>
-    <div class="row bold"><span>Forward Balance</span><span>Rs. ${savedReceipt.forwardBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}</span></div>
-    <div class="hr"></div>
-    <div class="center muted">This is a system-generated official receipt.</div>
-    <div class="center muted">මෙය පරිගණකයෙන් නිකුත් කළ නිල රිසිට්පතකි.</div>
-    <div class="row muted" style="margin-top:18px;"><span>Officer: ________</span><span>Customer: ________</span></div>
-  </div>
-  <script>window.onload = function() { window.print(); };</script>
-</body>
+<body>${receiptContent}</body>
+<script>window.onload = function() { window.print(); };</script>
 </html>`;
+
     win.document.open();
     win.document.write(html);
     win.document.close();
     if (mode === "pdf") {
       toast.info("Select 'Save as PDF' in the print dialog to download.");
     }
+  };
+
+  const generateReceiptContent = (collection: any) => {
+    return `
+═══════════════════════════════════════════════════════════════
+          MICROFINANCE SYSTEM
+          මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
+═══════════════════════════════════════════════════════════════
+ගෙවීම් බිල්පත / PAYMENT RECEIPT
+─────────────────────────────────────────────────────────────
+බිල්පත් අංකය / Receipt No: ${collection.receiptNumber}
+දිනය / Date: ${collection.collectedAt ? new Date(collection.collectedAt).toLocaleDateString() : "-"}
+─────────────────────────────────────────────────────────────
+පාරිභෝගික විස්තර / CUSTOMER DETAILS
+─────────────────────────────────────────────────────────────
+නම / Name: ${collection.customerId?.fullName || "Unknown"}
+ණය අංකය / Loan ID: ${collection.loanId?.loanId || "Unknown"}
+─────────────────────────────────────────────────────────────
+ගෙවීම් විස්තර / PAYMENT DETAILS
+─────────────────────────────────────────────────────────────
+ගෙවූ මුදල / Amount Paid: Rs. ${collection.amountPaid?.toLocaleString() || "0.00"}
+ලේඛන ගාස්තු / Document Charges: Rs. ${collection.documentChargeAmount?.toLocaleString() || "0.00"}
+─────────────────────────────────────────────────────────────
+මුළු ගෙවීම / TOTAL PAID: Rs. ${collection.totalReceived?.toLocaleString() || collection.amountPaid?.toLocaleString()}
+─────────────────────────────────────────────────────────────
+ගෙවීම් ක්‍රමය / Method: ${collection.paymentMethod || "Cash"}
+තත්වය / Status: ${collection.status || "Unknown"}
+─────────────────────────────────────────────────────────────
+ස්තුතියි! / Thank You!
+═══════════════════════════════════════════════════════════════
+`;
+  };
+
+  const downloadSingleReceipt = (collection: any) => {
+    const receiptContent = generateReceiptContent(collection);
+    const blob = new Blob([receiptContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Receipt_${collection.receiptNumber}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Downloaded ${collection.receiptNumber}`);
+  };
+
+  const printSingleReceipt = (collection: any) => {
+    const receiptContent = generateReceiptContent(collection);
+    const win = window.open("", "_blank", "width=420,height=720");
+    if (!win) {
+      toast.error("Please allow popups to print the receipt.");
+      return;
+    }
+
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Receipt ${collection.receiptNumber}</title>
+  <style>
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; padding: 16px; color: #0f172a; font-size: 12px; white-space: pre; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>${receiptContent}</body>
+<script>window.onload = function() { window.print(); };</script>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
+  const downloadAllReceipts = () => {
+    if (collectionHistory.length === 0) {
+      toast.error("No receipts to download.");
+      return;
+    }
+
+    let allReceipts = "";
+    collectionHistory.forEach((c: any, index: number) => {
+      allReceipts += generateReceiptContent(c);
+      if (index < collectionHistory.length - 1) {
+        allReceipts += "\n\n" + "=".repeat(60) + "\n\n";
+      }
+    });
+
+    const blob = new Blob([allReceipts], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `All_Receipts_${new Date().toISOString().split('T')[0]}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Downloaded ${collectionHistory.length} receipts`);
+  };
+
+  const printAllReceipts = () => {
+    if (collectionHistory.length === 0) {
+      toast.error("No receipts to print.");
+      return;
+    }
+
+    let allReceipts = "";
+    collectionHistory.forEach((c: any, index: number) => {
+      allReceipts += generateReceiptContent(c);
+      if (index < collectionHistory.length - 1) {
+        allReceipts += "\n\n" + "=".repeat(60) + "\n\n";
+      }
+    });
+
+    const win = window.open("", "_blank", "width=420,height=720");
+    if (!win) {
+      toast.error("Please allow popups to print the receipts.");
+      return;
+    }
+
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>All Receipts</title>
+  <style>
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; padding: 16px; color: #0f172a; font-size: 12px; white-space: pre; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>${allReceipts}</body>
+<script>window.onload = function() { window.print(); };</script>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    toast.success(`Printing ${collectionHistory.length} receipts`);
   };
 
   return (
@@ -648,22 +892,44 @@ export default function EmployeeCollectPaymentPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1.5">
-                    Document No / ණය අංකය
+                    Search Customer ID / Loan ID / පාරිභෝගික අනන්‍ය අංකය / ණය අංකය
                   </label>
-                  <select
-                    value={selectedLoanId}
-                    onChange={(e) => {
-                      setSelectedLoanId(e.target.value);
-                      setSelectedDates(["2026-12-06"]);
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                  >
-                    {LOAN_OPTIONS.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.docNo} · {l.customerName}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Enter Customer ID or Loan ID..."
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  />
+                  {filteredLoans.length > 0 && searchQuery && (
+                    <div className="mt-2 max-h-40 overflow-y-auto border border-slate-200 rounded-xl bg-white">
+                      {filteredLoans.map((l) => (
+                        <button
+                          key={l._id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedLoanId(l._id);
+                            setSearchQuery("");
+                            setSelectedDates(["2026-12-06"]);
+                          }}
+                          className="w-full px-3 py-2 text-left hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-xs"
+                        >
+                          <div className="font-semibold text-slate-900">{l.customerName}</div>
+                          <div className="text-slate-500">{l.customerId} · {l.id}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {!searchQuery && selectedLoan && (
+                    <div className="mt-2 text-xs text-slate-500">
+                      Selected: <span className="font-semibold text-slate-900">{selectedLoan.customerName}</span> ({selectedLoan.customerId} · {selectedLoan.id})
+                    </div>
+                  )}
+                  {!searchQuery && !selectedLoan && (
+                    <div className="mt-2 text-xs text-slate-500">
+                      Loading loans...
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -710,7 +976,7 @@ export default function EmployeeCollectPaymentPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {visibleDates.map((date) => {
+                      {selectedLoan ? visibleDates.map((date) => {
                         const checked = selectedDates.includes(date);
                         const rowTotal =
                           selectedLoan.capitalPerDay +
@@ -753,7 +1019,13 @@ export default function EmployeeCollectPaymentPage() {
                             </td>
                           </tr>
                         );
-                      })}
+                      }) : (
+                        <tr>
+                          <td colSpan={6} className="py-4 text-center text-slate-500">
+                            Loading loan details...
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -803,7 +1075,7 @@ export default function EmployeeCollectPaymentPage() {
                     {totals.totalDI.toFixed(2)}
                   </span>
                 </div>
-                {selectedLoan.isFirstPayment && (
+                {selectedLoan?.isFirstPayment && (
                   <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80">
                     <span className="text-[11px] font-semibold text-amber-800 block">
                       Doc Charge (1st Day / පළමු දිනය)
@@ -856,136 +1128,204 @@ export default function EmployeeCollectPaymentPage() {
       {/* 2. Today's Collections */}
       {activeTab === "Today's Collections" && (
         <div className="bg-white border border-slate-200/80 rounded-2xl shadow-2xs overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
-                <th className="py-3 px-4">Payment ID</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4">Loan</th>
-                <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Time</th>
-                <th className="py-3 px-4">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {todaysRows.map((r) => (
-                <tr key={r.paymentId} className="hover:bg-slate-50/80">
-                  <td className="py-3 px-4 font-bold text-emerald-700 tabular-nums">
-                    {r.paymentId}
-                  </td>
-                  <td className="py-3 px-4 font-semibold text-slate-900">
-                    {r.customer}
-                  </td>
-                  <td className="py-3 px-4 tabular-nums">{r.loanId}</td>
-                  <td className="py-3 px-4 font-bold text-emerald-700 tabular-nums">
-                    {r.amount}
-                  </td>
-                  <td className="py-3 px-4 text-slate-500 tabular-nums">
-                    {r.time}
-                  </td>
-                  <td className="py-3 px-4">
-                    <Badge tone="emerald">{r.status}</Badge>
-                  </td>
+          {collectionsLoading ? (
+            <div className="p-6 text-center text-slate-500">Loading collections...</div>
+          ) : (
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th className="py-3 px-4">Customer</th>
+                  <th className="py-3 px-4">Loan ID</th>
+                  <th className="py-3 px-4">Daily Payment</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Time</th>
+                  <th className="py-3 px-4">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {todayCollectionsList.map((item) => (
+                  <tr
+                    key={item._id}
+                    className={`hover:bg-slate-50/80 ${!item.isPaid ? 'bg-rose-50/30' : ''}`}
+                  >
+                    <td className="py-3 px-4 font-semibold text-slate-900">
+                      {item.customerName}
+                    </td>
+                    <td className="py-3 px-4 tabular-nums">{item.id}</td>
+                    <td className="py-3 px-4 font-bold text-slate-900 tabular-nums">
+                      Rs. {item.dailyPayment.toFixed(2)}
+                    </td>
+                    <td className="py-3 px-4">
+                      {item.isPaid ? (
+                        <Badge tone="emerald">Paid</Badge>
+                      ) : (
+                        <Badge tone="rose">Unpaid</Badge>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-slate-500 tabular-nums">
+                      {item.payment?.collectedAt
+                        ? new Date(item.payment.collectedAt).toLocaleTimeString()
+                        : "-"}
+                    </td>
+                    <td className="py-3 px-4">
+                      {!item.isPaid && (
+                        <Button
+                          variant="soft"
+                          size="xs"
+                          onClick={() => {
+                            setSelectedLoanId(item._id);
+                            setActiveTab("New Collection");
+                          }}
+                        >
+                          Collect
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
 
       {/* 3. Collection History */}
       {activeTab === "Collection History" && (
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs text-xs space-y-2.5">
-          <h3 className="text-base font-bold text-slate-900 mb-2">
-            Recent Collection History
-          </h3>
-          {todaysRows.map((r) => (
-            <div
-              key={r.paymentId}
-              className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between"
-            >
-              <div>
-                <p className="font-bold text-slate-900">
-                  {r.customer} · {r.loanId}
-                </p>
-                <p className="text-slate-500 tabular-nums">
-                  {r.paymentId} · {r.time}
-                </p>
-              </div>
-              <span className="font-bold text-emerald-700 tabular-nums">
-                {r.amount}
-              </span>
-            </div>
-          ))}
+        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-2xs overflow-hidden">
+          {historyLoading ? (
+            <div className="p-6 text-center text-slate-500 text-xs">Loading collection history...</div>
+          ) : collectionHistory.length === 0 ? (
+            <div className="p-6 text-center text-slate-500 text-xs">No collection history found.</div>
+          ) : (
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th className="py-3 px-4">Receipt No</th>
+                  <th className="py-3 px-4">Customer</th>
+                  <th className="py-3 px-4">Loan ID</th>
+                  <th className="py-3 px-4">Amount</th>
+                  <th className="py-3 px-4">Date & Time</th>
+                  <th className="py-3 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {collectionHistory.map((c: any) => (
+                  <tr key={c._id} className="hover:bg-slate-50/80">
+                    <td className="py-3 px-4 font-semibold text-slate-900 tabular-nums">
+                      {c.receiptNumber}
+                    </td>
+                    <td className="py-3 px-4 font-semibold text-slate-900">
+                      {c.customerId?.fullName || "Unknown"}
+                    </td>
+                    <td className="py-3 px-4 tabular-nums">
+                      {c.loanId?.loanId || "Unknown"}
+                    </td>
+                    <td className="py-3 px-4 font-bold text-emerald-700 tabular-nums">
+                      Rs. {c.totalReceived?.toLocaleString() || c.amountPaid?.toLocaleString()}
+                    </td>
+                    <td className="py-3 px-4 text-slate-500 tabular-nums">
+                      {c.collectedAt ? new Date(c.collectedAt).toLocaleString() : "-"}
+                    </td>
+                    <td className="py-3 px-4">
+                      <Badge
+                        tone={
+                          c.status === "paid"
+                            ? "emerald"
+                            : c.status === "partial"
+                            ? "amber"
+                            : "rose"
+                        }
+                      >
+                        {c.status || "Unknown"}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
 
       {/* 4. Payment Receipts */}
       {activeTab === "Payment Receipts" && (
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs text-xs space-y-3">
-          <h3 className="text-base font-bold text-slate-900">
-            Payment Receipts
-          </h3>
-          {todaysRows.map((r) => (
-            <div
-              key={r.receipt}
-              className="p-3.5 rounded-xl border border-slate-200/80 flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3">
-                <FileText className="w-4 h-4 text-emerald-600" />
-                <div>
-                  <p className="font-bold text-slate-900 tabular-nums">
-                    {r.receipt}
-                  </p>
-                  <p className="text-slate-500">
-                    {r.customer} · {r.amount}
-                  </p>
-                </div>
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs text-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 className="text-base font-bold text-slate-900">
+              Payment Receipts
+            </h3>
+            {collectionHistory.length > 0 && (
+              <div className="flex gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Download className="w-3.5 h-3.5 text-emerald-600" />}
+                  onClick={() => downloadAllReceipts()}
+                >
+                  Download All
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Printer className="w-3.5 h-3.5 text-slate-600" />}
+                  onClick={() => printAllReceipts()}
+                >
+                  Print All
+                </Button>
               </div>
-              <Button
-                variant="secondary"
-                size="xs"
-                leftIcon={<Printer className="w-3.5 h-3.5" />}
-                onClick={() => window.print()}
-              >
-                Print
-              </Button>
+            )}
+          </div>
+          {historyLoading ? (
+            <div className="p-6 text-center text-slate-500">Loading receipts...</div>
+          ) : collectionHistory.length === 0 ? (
+            <div className="p-6 text-center text-slate-500">No receipts found.</div>
+          ) : (
+            <div className="space-y-2">
+              {collectionHistory.map((c: any) => (
+                <div
+                  key={c._id}
+                  className="p-3.5 rounded-xl border border-slate-200/80 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <FileText className="w-4 h-4 text-emerald-600" />
+                    <div>
+                      <p className="font-bold text-slate-900 tabular-nums">
+                        {c.receiptNumber}
+                      </p>
+                      <p className="text-slate-500">
+                        {c.customerId?.fullName || "Unknown"} · Rs. {c.totalReceived?.toLocaleString() || c.amountPaid?.toLocaleString()}
+                      </p>
+                      <p className="text-slate-400 text-[10px]">
+                        {c.collectedAt ? new Date(c.collectedAt).toLocaleString() : "-"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      leftIcon={<Download className="w-3 h-3 text-emerald-600" />}
+                      onClick={() => downloadSingleReceipt(c)}
+                    >
+                      Download
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      leftIcon={<Printer className="w-3 h-3 text-slate-600" />}
+                      onClick={() => printSingleReceipt(c)}
+                    >
+                      Print
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
 
-      {/* 5. Pending Collections */}
-      {activeTab === "Pending Collections" && (
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs text-xs space-y-2.5">
-          <h3 className="text-base font-bold text-slate-900 mb-2">
-            Pending & Overdue Dues
-          </h3>
-          {pendingRows.map((p) => (
-            <div
-              key={p.loanId}
-              className="p-3.5 rounded-xl border border-slate-200/80 flex items-center justify-between gap-3"
-            >
-              <div>
-                <p className="font-bold text-slate-900">
-                  {p.customer} · {p.loanId}
-                </p>
-                <p className="text-slate-500 tabular-nums">Due: {p.due}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge tone={p.tone}>{p.status}</Badge>
-                <Button
-                  variant="soft"
-                  size="xs"
-                  onClick={() => setActiveTab("New Collection")}
-                >
-                  Collect
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+
     </DashboardShell>
   );
 }

@@ -1,45 +1,93 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { toast } from "sonner";
 
 const employeeBottomNav: BottomNavItem[] = [
-  { label: "Home", href: "/employee", icon: "🏠" },
-  { label: "Customers", href: "/employee/customers", icon: "👥" },
-  { label: "Loans", href: "/employee/loans", icon: "💳" },
-  { label: "Collect", href: "/employee/collections", icon: "💵" },
+  { label: "Home", href: "/employee", icon: "home" },
+  { label: "Customers", href: "/employee/customers", icon: "users" },
+  { label: "Loans", href: "/employee/loans", icon: "loans" },
+  { label: "Collect", href: "/employee/collections", icon: "collections" },
 ];
 
 type LoanTab = "All My Loans" | "Active Loans" | "Overdue Loans" | "Repayment Schedule" | "Completed Loans";
 
-const assignedLoans = [
-  { id: "LN-00045", customer: "Kamal Perera", amount: "Rs. 50,000", method: "Flat", duration: "90 Days", installment: "Rs. 2,500", outstanding: "Rs. 25,000", nextDue: "22 Nov", status: "Active", daysOverdue: 0 },
-  { id: "LN-001", customer: "Customer A", amount: "Rs. 20,000", method: "Flat", duration: "60 Days", installment: "Rs. 2,000", outstanding: "Rs. 2,000", nextDue: "01 Dec", status: "Overdue", daysOverdue: 5 },
-  { id: "LN-002", customer: "Customer B", amount: "Rs. 15,000", method: "Flat", duration: "60 Days", installment: "Rs. 1,500", outstanding: "Rs. 1,500", nextDue: "02 Dec", status: "Overdue", daysOverdue: 3 },
-  { id: "LN-003", customer: "Customer C", amount: "Rs. 30,000", method: "Reducing", duration: "90 Days", installment: "Rs. 3,000", outstanding: "Rs. 3,000", nextDue: "03 Dec", status: "Overdue", daysOverdue: 10 },
-  { id: "LN-00012", customer: "Sunil Silva", amount: "Rs. 40,000", method: "Flat", duration: "90 Days", installment: "Rs. 2,000", outstanding: "Rs. 0", nextDue: "-", status: "Completed", daysOverdue: 0 },
-];
+interface Loan {
+  _id: string;
+  loanId: string;
+  customerId: {
+    _id: string;
+    fullName: string;
+  };
+  principalAmount: number;
+  approvedAmount: number;
+  durationDays: number;
+  dailyInstallment: number;
+  remainingBalance: number;
+  status: string;
+  dailyInterestRate: number;
+  createdAt: string;
+}
 
 export default function EmployeeMyLoansPage() {
   const [activeTab, setActiveTab] = useState<LoanTab>("All My Loans");
   const [query, setQuery] = useState("");
+  const [loans, setLoans] = useState<Loan[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchLoans = async () => {
+      setLoading(true);
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+        const user = userStr ? JSON.parse(userStr) : null;
+        const employeeId = user?.id || user?._id;
+
+        if (!employeeId) {
+          console.error("No employee ID found");
+          toast.error("User not authenticated");
+          setLoading(false);
+          return;
+        }
+
+        const response = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}`);
+        const data = await response.json();
+
+        if (response.ok) {
+          setLoans(data.loans || []);
+        } else {
+          console.error("Failed to fetch loans:", data.error);
+          toast.error("Failed to load loans");
+        }
+      } catch (error) {
+        console.error("Error fetching loans:", error);
+        toast.error("Failed to load loans");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchLoans();
+  }, []);
 
   const filtered = useMemo(() => {
-    return assignedLoans.filter((l) => {
-      if (activeTab === "Active Loans" && l.status !== "Active") return false;
-      if (activeTab === "Overdue Loans" && l.status !== "Overdue") return false;
-      if (activeTab === "Completed Loans" && l.status !== "Completed") return false;
+    return loans.filter((l) => {
+      if (activeTab === "Active Loans" && l.status !== "active") return false;
+      if (activeTab === "Overdue Loans" && l.status !== "overdue") return false;
+      if (activeTab === "Completed Loans" && l.status !== "completed") return false;
       if (
         query &&
-        !l.id.toLowerCase().includes(query.toLowerCase()) &&
-        !l.customer.toLowerCase().includes(query.toLowerCase())
+        !l.loanId.toLowerCase().includes(query.toLowerCase()) &&
+        !l.customerId.fullName.toLowerCase().includes(query.toLowerCase())
       ) {
         return false;
       }
       return true;
     });
-  }, [activeTab, query]);
+  }, [activeTab, query, loans]);
 
   return (
     <DashboardShell
@@ -84,66 +132,71 @@ export default function EmployeeMyLoansPage() {
       </div>
 
       {/* Loans Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
-                <th className="py-3 px-4">Loan ID</th>
-                <th className="py-3 px-4">Customer Name</th>
-                <th className="py-3 px-4">Loan Amount</th>
-                <th className="py-3 px-4">Interest Method</th>
-                <th className="py-3 px-4">Duration</th>
-                <th className="py-3 px-4">Installment</th>
-                <th className="py-3 px-4">Outstanding</th>
-                <th className="py-3 px-4">Next Due</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((l) => (
-                <tr key={l.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 px-4 font-bold text-deep-green">
-                    <Link href={`/employee/loans/${l.id}`} className="hover:underline">
-                      {l.id}
-                    </Link>
-                  </td>
-                  <td className="py-3 px-4 font-semibold text-slate-900">{l.customer}</td>
-                  <td className="py-3 px-4">{l.amount}</td>
-                  <td className="py-3 px-4">{l.method}</td>
-                  <td className="py-3 px-4">{l.duration}</td>
-                  <td className="py-3 px-4 font-semibold">{l.installment}</td>
-                  <td className="py-3 px-4 font-bold">{l.outstanding}</td>
-                  <td className="py-3 px-4">{l.nextDue}</td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                        l.status === "Active"
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : l.status === "Overdue"
-                          ? "bg-rose-50 text-rose-700 border-rose-200"
-                          : "bg-slate-100 text-slate-600 border-slate-200"
-                      }`}
-                    >
-                      {l.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                    <Link href={`/employee/loans/${l.id}`} className="px-2.5 py-1 rounded-lg bg-emerald-50 text-deep-green font-semibold">
-                      View
-                    </Link>
-                    {l.status !== "Completed" && (
-                      <Link href="/employee/collections" className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
-                        Collect
-                      </Link>
-                    )}
-                  </td>
+      <div className="bg-white border border-slate-200/80 rounded-2xl shadow-2xs overflow-hidden">
+        {loading ? (
+          <div className="p-6 text-center text-slate-500">Loading loans...</div>
+        ) : filtered.length === 0 ? (
+          <div className="p-6 text-center text-slate-500">No loans found</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                  <th className="py-3 px-4">Loan ID</th>
+                  <th className="py-3 px-4">Customer Name</th>
+                  <th className="py-3 px-4">Loan Amount</th>
+                  <th className="py-3 px-4">Duration</th>
+                  <th className="py-3 px-4">Installment</th>
+                  <th className="py-3 px-4">Outstanding</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((l) => {
+                  const status = l.status.charAt(0).toUpperCase() + l.status.slice(1);
+                  return (
+                    <tr key={l._id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4 font-bold text-emerald-700">
+                        <Link href={`/employee/loans/${l.loanId}`} className="hover:underline">
+                          {l.loanId}
+                        </Link>
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-slate-900">{l.customerId.fullName}</td>
+                      <td className="py-3 px-4 tabular-nums">Rs. {(l.approvedAmount || l.principalAmount).toLocaleString()}</td>
+                      <td className="py-3 px-4">{l.durationDays} Days</td>
+                      <td className="py-3 px-4 font-semibold tabular-nums">Rs. {l.dailyInstallment.toLocaleString()}</td>
+                      <td className="py-3 px-4 font-bold tabular-nums">Rs. {l.remainingBalance.toLocaleString()}</td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            status === "Active"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : status === "Overdue"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
+                          }`}
+                        >
+                          {status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                        <Link href={`/employee/loans/${l.loanId}`} className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
+                          View
+                        </Link>
+                        {l.status !== "completed" && (
+                          <Link href="/employee/collections" className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+                            Collect
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </DashboardShell>
   );

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { connectDB } from "@/config/db";
 import { Collection } from "@/models/Collection";
 import { Loan } from "@/models/Loan";
@@ -21,8 +22,13 @@ export async function GET(req: NextRequest) {
     const loanId = searchParams.get("loanId");
 
     const filter: Record<string, unknown> = {};
-    if (employeeId) filter.employeeId = employeeId;
     if (loanId) filter.loanId = loanId;
+
+    // Only apply employeeId filter if it's a valid ObjectId
+    // Skip if it's a string like "EMP-001" for now
+    if (employeeId && mongoose.Types.ObjectId.isValid(employeeId)) {
+      filter.employeeId = employeeId;
+    }
 
     const collections = await Collection.find(filter)
       .populate("customerId", "customerId fullName phone")

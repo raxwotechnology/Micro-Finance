@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock } from "lucide-react";
 import { toast } from "sonner";
@@ -13,38 +13,6 @@ const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "home" },
   { label: "Collect", href: "/employee/collections", icon: "collections" },
   { label: "Loans", href: "/employee/loans", icon: "loans" },
-  { label: "Expenses", href: "/employee/expenses", icon: "receipt" },
-];
-
-const overviewCards = [
-  {
-    label: "Assigned Customers",
-    value: "45",
-    sub: "Assigned to you",
-    icon: "users",
-    accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
-  },
-  {
-    label: "Active Loans",
-    value: "18",
-    sub: "Currently running",
-    icon: "loans",
-    accent: "bg-sky-50 text-sky-700 border-sky-200/70",
-  },
-  {
-    label: "Today's Visits",
-    value: "12",
-    sub: "Scheduled visits",
-    icon: "bike",
-    accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
-  },
-  {
-    label: "Overdue Customers",
-    value: "5",
-    sub: "Need follow-up",
-    icon: "alert",
-    accent: "bg-rose-50 text-rose-700 border-rose-200/70",
-  },
 ];
 
 const quickActions = [
@@ -71,38 +39,183 @@ const quickActions = [
   },
 ];
 
-const todaysTasks: {
-  customer: string;
-  loanId: string;
-  amount: string;
-  status: string;
-  tone: BadgeTone;
-}[] = [
-  {
-    customer: "Customer A",
-    loanId: "LN-001",
-    amount: "Rs. 2,000",
-    status: "Paid",
-    tone: "emerald",
-  },
-  {
-    customer: "Customer B",
-    loanId: "LN-002",
-    amount: "Rs. 1,500",
-    status: "Pending",
-    tone: "amber",
-  },
-  {
-    customer: "Customer C",
-    loanId: "LN-003",
-    amount: "Rs. 3,000",
-    status: "Overdue",
-    tone: "rose",
-  },
-];
-
 export default function EmployeeDashboardPage() {
   const [checkedIn, setCheckedIn] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [overviewData, setOverviewData] = useState({
+    assignedCustomers: 0,
+    activeLoans: 0,
+    todaysVisits: 0,
+    overdueCustomers: 0,
+  });
+  const [todaysTasks, setTodaysTasks] = useState<{
+    customer: string;
+    loanId: string;
+    amount: string;
+    status: string;
+    tone: BadgeTone;
+  }[]>([]);
+  const [collectionSummary, setCollectionSummary] = useState({
+    expected: 0,
+    collected: 0,
+    remaining: 0,
+    paidCount: 0,
+    pendingCount: 0,
+  });
+  const [pendingFollowups, setPendingFollowups] = useState<{
+    customer: string;
+    loanId: string;
+    type: string;
+    daysOverdue: number;
+  }[]>([]);
+  const [recentActivities, setRecentActivities] = useState<{
+    customer: string;
+    loanId: string;
+    amount: number;
+    status: string;
+    time: string;
+  }[]>([]);
+
+  useEffect(() => {
+    // Get current user from localStorage/sessionStorage
+    const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr);
+        setCurrentUser(user);
+      } catch (e) {
+        console.error("Error parsing user data:", e);
+      }
+    }
+    fetchDashboardData();
+  }, []);
+
+  const fetchDashboardData = async () => {
+    setLoading(true);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+      // Get employee ID from current user
+      const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+      const user = userStr ? JSON.parse(userStr) : null;
+      const employeeId = user?.id || user?._id;
+
+      if (!employeeId) {
+        console.error("No employee ID found");
+        toast.error("User not authenticated");
+        setLoading(false);
+        return;
+      }
+
+      // Fetch customers assigned to employee
+      const customersRes = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`);
+      const customersData = await customersRes.json();
+      const customers = customersData.customers || [];
+
+      // Fetch loans assigned to employee
+      const loansRes = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}&status=active`);
+      const loansData = await loansRes.json();
+      const loans = loansData.loans || [];
+
+      // Fetch all collections for employee
+      const collectionsRes = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`);
+      const collectionsData = await collectionsRes.json();
+      const collections = collectionsData.collections || [];
+
+      const today = new Date().toISOString().split('T')[0];
+      const todaysCollections = collections.filter((c: any) =>
+        c.collectedAt && new Date(c.collectedAt).toISOString().split('T')[0] === today
+      );
+
+      // Calculate overview data
+      const activeLoans = loans.length;
+      const overdueCustomers = loans.filter((l: any) => {
+        if (!l.lastPaymentDate) return false;
+        const lastPayment = new Date(l.lastPaymentDate);
+        const daysSincePayment = Math.floor((new Date().getTime() - lastPayment.getTime()) / (1000 * 60 * 60 * 24));
+        return daysSincePayment > 7;
+      }).length;
+
+      // Calculate collection summary
+      const expected = loans.reduce((sum: number, l: any) => sum + (l.dailyInstallment || 0), 0);
+      const collected = todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0);
+      const remaining = expected - collected;
+      const paidCount = todaysCollections.length;
+      const pendingCount = loans.length - paidCount;
+
+      // Create today's tasks from loans
+      const tasks = loans.slice(0, 5).map((l: any) => {
+        const paidToday = todaysCollections.find((c: any) => c.loanId?._id === l._id);
+        return {
+          customer: l.customerId?.fullName || "Unknown",
+          loanId: l.loanId || "Unknown",
+          amount: `Rs. ${l.dailyInstallment?.toFixed(2) || "0.00"}`,
+          status: paidToday ? "Paid" : "Pending",
+          tone: (paidToday ? "emerald" : "amber") as BadgeTone,
+        };
+      });
+
+      // Fetch pending follow-ups (missed/overdue collections)
+      const missedCollections = collections.filter((c: any) =>
+        c.status === "missed" || c.status === "overdue"
+      ).slice(0, 5);
+
+      const followups = missedCollections.map((c: any) => {
+        const daysOverdue = c.collectedAt
+          ? Math.floor((new Date().getTime() - new Date(c.collectedAt).getTime()) / (1000 * 60 * 60 * 24))
+          : 0;
+        return {
+          customer: c.customerId?.fullName || "Unknown",
+          loanId: c.loanId?.loanId || "Unknown",
+          type: c.status === "missed" ? "Missed Payment" : "Overdue",
+          daysOverdue,
+        };
+      });
+
+      // Fetch recent activities (recent collections)
+      const recent = collections.slice(0, 5).map((c: any) => {
+        const time = c.collectedAt
+          ? new Date(c.collectedAt).toLocaleString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "Unknown";
+        return {
+          customer: c.customerId?.fullName || "Unknown",
+          loanId: c.loanId?.loanId || "Unknown",
+          amount: c.amountPaid || 0,
+          status: c.status || "paid",
+          time,
+        };
+      });
+
+      setOverviewData({
+        assignedCustomers: customers.length,
+        activeLoans,
+        todaysVisits: loans.length,
+        overdueCustomers,
+      });
+
+      setTodaysTasks(tasks);
+      setCollectionSummary({
+        expected,
+        collected,
+        remaining,
+        paidCount,
+        pendingCount,
+      });
+      setPendingFollowups(followups);
+      setRecentActivities(recent);
+    } catch (error) {
+      console.error("Error fetching dashboard data:", error);
+      toast.error("Failed to load dashboard data");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const toggleCheckIn = () => {
     setCheckedIn((prev) => {
@@ -168,7 +281,36 @@ export default function EmployeeDashboardPage() {
 
       {/* Overview Summary Cards */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-7">
-        {overviewCards.map((card) => (
+        {[
+          {
+            label: "Assigned Customers",
+            value: overviewData.assignedCustomers.toString(),
+            sub: "Assigned to you",
+            icon: "users",
+            accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
+          },
+          {
+            label: "Active Loans",
+            value: overviewData.activeLoans.toString(),
+            sub: "Currently running",
+            icon: "loans",
+            accent: "bg-sky-50 text-sky-700 border-sky-200/70",
+          },
+          {
+            label: "Today's Visits",
+            value: overviewData.todaysVisits.toString(),
+            sub: "Scheduled visits",
+            icon: "bike",
+            accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
+          },
+          {
+            label: "Overdue Customers",
+            value: overviewData.overdueCustomers.toString(),
+            sub: "Need follow-up",
+            icon: "alert",
+            accent: "bg-rose-50 text-rose-700 border-rose-200/70",
+          },
+        ].map((card) => (
           <div
             key={card.label}
             className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex items-center gap-3.5"
@@ -183,7 +325,7 @@ export default function EmployeeDashboardPage() {
                 {card.label}
               </p>
               <p className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight tabular-nums">
-                {card.value}
+                {loading ? "-" : card.value}
               </p>
               <p className="text-[11px] text-slate-400 truncate">{card.sub}</p>
             </div>
@@ -228,33 +370,37 @@ export default function EmployeeDashboardPage() {
           </h3>
           <div className="flex justify-between">
             <span className="text-slate-500">Expected Collection</span>
-            <span className="font-bold tabular-nums">Rs. 50,000</span>
+            <span className="font-bold tabular-nums">
+              {loading ? "-" : `Rs. ${collectionSummary.expected.toLocaleString()}`}
+            </span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-500">Collected Today</span>
             <span className="font-bold text-emerald-700 tabular-nums">
-              Rs. 35,000
+              {loading ? "-" : `Rs. ${collectionSummary.collected.toLocaleString()}`}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-500">Remaining</span>
             <span className="font-bold text-rose-600 tabular-nums">
-              Rs. 15,000
+              {loading ? "-" : `Rs. ${collectionSummary.remaining.toLocaleString()}`}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-500">Customers Paid / Pending</span>
-            <span className="font-semibold tabular-nums">12 Paid · 6 Pending</span>
+            <span className="font-semibold tabular-nums">
+              {loading ? "-" : `${collectionSummary.paidCount} Paid · ${collectionSummary.pendingCount} Pending`}
+            </span>
           </div>
           <div className="pt-2">
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full"
-                style={{ width: "70%" }}
+                style={{ width: loading ? "0%" : `${collectionSummary.expected > 0 ? (collectionSummary.collected / collectionSummary.expected) * 100 : 0}%` }}
               />
             </div>
             <p className="text-[11px] font-semibold text-emerald-700 mt-1.5 text-right tabular-nums">
-              70% Achieved
+              {loading ? "-" : `${collectionSummary.expected > 0 ? Math.round((collectionSummary.collected / collectionSummary.expected) * 100) : 0}% Achieved`}
             </p>
           </div>
         </div>
@@ -274,32 +420,38 @@ export default function EmployeeDashboardPage() {
             </ButtonLink>
           </div>
           <div className="divide-y divide-slate-100 text-xs">
-            {todaysTasks.map((t) => (
-              <div
-                key={t.loanId}
-                className="py-3 flex flex-wrap items-center justify-between gap-2"
-              >
-                <div>
-                  <p className="font-bold text-slate-900">
-                    {t.customer} –{" "}
-                    <span className="text-emerald-700 tabular-nums">
-                      {t.loanId}
-                    </span>
-                  </p>
-                  <p className="text-slate-500 tabular-nums">Due: {t.amount}</p>
+            {loading ? (
+              <div className="py-3 text-center text-slate-500">Loading tasks...</div>
+            ) : todaysTasks.length === 0 ? (
+              <div className="py-3 text-center text-slate-500">No tasks for today</div>
+            ) : (
+              todaysTasks.map((t) => (
+                <div
+                  key={t.loanId}
+                  className="py-3 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <p className="font-bold text-slate-900">
+                      {t.customer} –{" "}
+                      <span className="text-emerald-700 tabular-nums">
+                        {t.loanId}
+                      </span>
+                    </p>
+                    <p className="text-slate-500 tabular-nums">Due: {t.amount}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={t.tone}>{t.status}</Badge>
+                    <ButtonLink
+                      href="/employee/collections"
+                      variant="soft"
+                      size="xs"
+                    >
+                      Collect
+                    </ButtonLink>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge tone={t.tone}>{t.status}</Badge>
-                  <ButtonLink
-                    href="/employee/collections"
-                    variant="soft"
-                    size="xs"
-                  >
-                    Collect
-                  </ButtonLink>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </section>
@@ -310,24 +462,33 @@ export default function EmployeeDashboardPage() {
           <h3 className="text-base font-bold text-slate-900 mb-2">
             Pending Follow-ups
           </h3>
-          <p className="text-slate-600">
-            • Missed installment follow-ups (5 customers)
-          </p>
-          <p className="text-slate-600">
-            • Loan document & guarantor verification (2 pending)
-          </p>
-          <p className="text-slate-600">• Customer payment reminders</p>
+          {loading ? (
+            <p className="text-slate-500">Loading...</p>
+          ) : pendingFollowups.length === 0 ? (
+            <p className="text-slate-500">No pending follow-ups</p>
+          ) : (
+            pendingFollowups.map((f, idx) => (
+              <p key={idx} className="text-slate-600">
+                • {f.type} ({f.customer} · {f.loanId}) - {f.daysOverdue} days overdue
+              </p>
+            ))
+          )}
         </div>
         <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs text-xs space-y-2.5">
           <h3 className="text-base font-bold text-slate-900 mb-2">
             Recent Activities
           </h3>
-          <p className="text-slate-600">
-            • Customer payment recorded (LN-001 · Rs. 2,000)
-          </p>
-          <p className="text-slate-600">
-            • Customer visit completed (Customer A)
-          </p>
+          {loading ? (
+            <p className="text-slate-500">Loading...</p>
+          ) : recentActivities.length === 0 ? (
+            <p className="text-slate-500">No recent activities</p>
+          ) : (
+            recentActivities.map((a, idx) => (
+              <p key={idx} className="text-slate-600">
+                • Payment recorded ({a.customer} · {a.loanId} · Rs. {a.amount.toLocaleString()}) - {a.time}
+              </p>
+            ))
+          )}
         </div>
       </section>
     </DashboardShell>

@@ -35,13 +35,6 @@ const navButtons = [
     accent: "bg-sky-50 text-sky-700 border-sky-200",
   },
   {
-    title: "Employee Collections",
-    description: "Track expected vs collected per employee",
-    href: "/admin/collections/employees",
-    icon: "🧑‍💼",
-    accent: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  },
-  {
     title: "Missed Payments",
     description: "Overdue customers, arrears & penalties",
     href: "/admin/arrears",
@@ -61,13 +54,6 @@ const navButtons = [
     href: "/admin/cash",
     icon: "🤝",
     accent: "bg-teal-50 text-teal-700 border-teal-200",
-  },
-  {
-    title: "Collection Reports",
-    description: "Daily, monthly & employee-wise reports",
-    href: "/admin/reports",
-    icon: "📑",
-    accent: "bg-amber-50 text-amber-700 border-amber-200",
   },
 ];
 

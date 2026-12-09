@@ -32,6 +32,7 @@ interface DashboardShellProps {
   homeHref: string;
   bottomNavItems: BottomNavItem[];
   showBack?: boolean;
+  backHref?: string;
   breadcrumbs?: { label: string; href?: string }[];
   isAdmin?: boolean;
   children: React.ReactNode;
@@ -92,6 +93,7 @@ export function DashboardShell({
   homeHref,
   bottomNavItems,
   showBack = false,
+  backHref,
   breadcrumbs,
   isAdmin = false,
   children,
@@ -521,34 +523,6 @@ export function DashboardShell({
           </div>
         </div>
       )}
-
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 py-1.5 shadow-lg">
-        <div className="max-w-7xl mx-auto flex items-center justify-around">
-          {bottomNavItems.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex flex-col items-center justify-center px-3 py-1.5 rounded-xl text-[11px] font-medium transition-all ${
-                  active
-                    ? "text-emerald-800 bg-emerald-50 font-semibold"
-                    : "text-slate-500 hover:text-slate-900"
-                }`}
-              >
-                <AppIcon
-                  name={item.icon}
-                  className={`w-4 h-4 mb-0.5 ${
-                    active ? "text-emerald-600" : "text-slate-400"
-                  }`}
-                />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
     </div>
   );
 }
