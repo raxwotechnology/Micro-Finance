@@ -18,6 +18,7 @@ const customerBottomNav: BottomNavItem[] = [
 export default function EditCustomerContent({ customerId }: { customerId: string }) {
   const router = useRouter();
 
+  const [customerMongoId, setCustomerMongoId] = useState("");
   const [customerIdDisplay, setCustomerIdDisplay] = useState("");
   const [fullName, setFullName] = useState("");
   const [nic, setNic] = useState("");
@@ -40,6 +41,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
   const [businessContact, setBusinessContact] = useState("");
   const [registeredBy, setRegisteredBy] = useState("Admin");
   const [assignedEmployee, setAssignedEmployee] = useState("");
+  const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -51,6 +53,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
         const data = await response.json();
 
         if (data.customer) {
+          setCustomerMongoId(data.customer._id || "");
           setCustomerIdDisplay(data.customer.customerId || "");
           setFullName(data.customer.fullName || "");
           setNic(data.customer.nic || "");
@@ -70,8 +73,8 @@ export default function EditCustomerContent({ customerId }: { customerId: string
           setBusinessType(data.customer.businessType || "");
           setBusinessAddress(data.customer.businessAddress || "");
           setBusinessContact(data.customer.businessPhone || "");
-          if (data.customer.assignedEmployeeId?.name) {
-            setAssignedEmployee(data.customer.assignedEmployeeId.name);
+          if (data.customer.assignedEmployeeId?._id) {
+            setAssignedEmployee(data.customer.assignedEmployeeId._id);
           }
         }
       } catch (error) {
@@ -87,12 +90,28 @@ export default function EditCustomerContent({ customerId }: { customerId: string
     }
   }, [customerId]);
 
+  useEffect(() => {
+    async function fetchEmployees() {
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const response = await fetch(`${apiUrl}/employees`);
+        const data = await response.json();
+        if (data.employees) {
+          setEmployees(data.employees);
+        }
+      } catch (error) {
+        console.error("Failed to fetch employees:", error);
+      }
+    }
+    fetchEmployees();
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
 
     try {
-      const response = await customerService.update(customerId, {
+      const response = await customerService.update(customerMongoId, {
         fullName,
         nic,
         dateOfBirth,
@@ -112,6 +131,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
         businessType,
         businessAddress,
         businessPhone: businessContact,
+        assignedEmployeeId: assignedEmployee || undefined,
       });
 
       if (response.error) {
@@ -498,21 +518,6 @@ export default function EditCustomerContent({ customerId }: { customerId: string
                 onChange={(e) => setRegisteredBy(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Assigned Employee
-              </label>
-              <select
-                value={assignedEmployee}
-                onChange={(e) => setAssignedEmployee(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-primary-green"
-              >
-                <option value="">Select Employee</option>
-                <option value="Kasun Silva">Kasun Silva</option>
-                <option value="Ruwan Fernando">Ruwan Fernando</option>
-                <option value="Amali Perera">Amali Perera</option>
-              </select>
             </div>
           </div>
         </section>

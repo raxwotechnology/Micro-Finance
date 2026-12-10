@@ -19,60 +19,11 @@ function LoanDetailsPageContent() {
   const [loan, setLoan] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [lateInterestData, setLateInterestData] = useState<any>(null);
+  const [showLateInterest, setShowLateInterest] = useState(false);
+  const [payments, setPayments] = useState<any[]>([]);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-
-  // Sample data for demonstration
-  const sampleLoan = {
-    _id: "1",
-    loanId: "LN-00045",
-    principalAmount: 50000,
-    totalPayable: 60000,
-    dailyInstallment: 1200,
-    remainingBalance: 25000,
-    status: "active",
-    durationDays: 50,
-    dailyInterestRate: 0.5,
-    documentChargePercent: 2,
-    documentChargePaid: true,
-    createdAt: "2024-11-01T00:00:00.000Z",
-    customerId: { _id: "c1", fullName: "Kamal Perera", customerId: "CUS-00045" },
-    loanProductId: { name: "Personal Loan", durationDays: 50 },
-    assignedEmployeeId: { _id: "e1", fullName: "Rasanayaka R.M.S.", employeeId: "EMP-001" },
-  };
-
-  // Sample payment history data
-  const samplePayments = [
-    { _id: "p1", receiptNumber: "PAY-000001", date: "2024-11-02", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p2", receiptNumber: "PAY-000002", date: "2024-11-03", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p3", receiptNumber: "PAY-000003", date: "2024-11-04", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p4", receiptNumber: "PAY-000004", date: "2024-11-05", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p5", receiptNumber: "PAY-000005", date: "2024-11-06", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p6", receiptNumber: "PAY-000006", date: "2024-11-07", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p7", receiptNumber: "PAY-000007", date: "2024-11-08", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p8", receiptNumber: "PAY-000008", date: "2024-11-09", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p9", receiptNumber: "PAY-000009", date: "2024-11-10", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p10", receiptNumber: "PAY-000010", date: "2024-11-11", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p11", receiptNumber: "PAY-000011", date: "2024-11-12", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p12", receiptNumber: "PAY-000012", date: "2024-11-13", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p13", receiptNumber: "PAY-000013", date: "2024-11-14", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p14", receiptNumber: "PAY-000014", date: "2024-11-15", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p15", receiptNumber: "PAY-000015", date: "2024-11-16", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p16", receiptNumber: "PAY-000016", date: "2024-11-17", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p17", receiptNumber: "PAY-000017", date: "2024-11-18", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p18", receiptNumber: "PAY-000018", date: "2024-11-19", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p19", receiptNumber: "PAY-000019", date: "2024-11-20", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p20", receiptNumber: "PAY-000020", date: "2024-11-21", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p21", receiptNumber: "PAY-000021", date: "2024-11-22", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p22", receiptNumber: "PAY-000022", date: "2024-11-23", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p23", receiptNumber: "PAY-000023", date: "2024-11-24", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p24", receiptNumber: "PAY-000024", date: "2024-11-25", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p25", receiptNumber: "PAY-000025", date: "2024-11-26", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p26", receiptNumber: "PAY-000026", date: "2024-11-27", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p27", receiptNumber: "PAY-000027", date: "2024-11-28", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p28", receiptNumber: "PAY-000028", date: "2024-11-29", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-    { _id: "p29", receiptNumber: "PAY-000029", date: "2024-11-30", amountPaid: 1200, principal: 800, interest: 400, paymentMethod: "Cash", status: "Paid" },
-  ];
 
   useEffect(() => {
     async function fetchLoan() {
@@ -82,21 +33,56 @@ function LoanDetailsPageContent() {
         if (response.ok) {
           setLoan(data.loan);
         } else {
-          // Use sample data if API fails
-          setLoan(sampleLoan);
+          setError(data.error || "Failed to fetch loan details");
         }
       } catch (err) {
-        // Use sample data if API fails
-        setLoan(sampleLoan);
+        setError("Failed to connect to the server");
       } finally {
         setLoading(false);
       }
     }
 
+    async function fetchPayments() {
+      try {
+        const response = await fetch(`${apiUrl}/loans/${loanId}/payments`);
+        const data = await response.json();
+        if (response.ok) {
+          setPayments(data.payments || []);
+        }
+      } catch (err) {
+        console.error("Failed to fetch payments:", err);
+      }
+    }
+
     if (loanId) {
       fetchLoan();
+      fetchPayments();
     }
-  }, [loanId]);
+  }, [loanId, apiUrl]);
+
+  useEffect(() => {
+    if (!loanId || !showLateInterest) return;
+    fetch(`${apiUrl}/loans/calculate-late-interest?loanId=${loanId}`)
+      .then((r) => r.json())
+      .then((d) => {
+        setLateInterestData(d);
+      });
+  }, [loanId, showLateInterest, apiUrl]);
+
+  const handleCalculateLateInterest = async () => {
+    if (!loanId) return;
+    try {
+      const response = await fetch(`${apiUrl}/loans/calculate-late-interest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ loanId }),
+      });
+      const data = await response.json();
+      setLateInterestData(data);
+    } catch (err) {
+      console.error("Failed to calculate late interest:", err);
+    }
+  };
 
   return (
     <DashboardShell
@@ -163,6 +149,69 @@ function LoanDetailsPageContent() {
               <span>Rs. {(loan.totalPayable - loan.remainingBalance).toLocaleString()} paid</span>
               <span>Rs. {loan.remainingBalance.toLocaleString()} remaining</span>
             </div>
+          </div>
+
+          {/* Late Interest Summary */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h5 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center">⚠️</span>
+                Late Interest Summary
+              </h5>
+              <button
+                type="button"
+                onClick={() => setShowLateInterest(!showLateInterest)}
+                className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold"
+              >
+                {showLateInterest ? "Hide" : "Show"} Details
+              </button>
+            </div>
+            {showLateInterest && (
+              <div className="space-y-4">
+                {lateInterestData ? (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">
+                        <p className="text-[11px] text-rose-600">Total Late Interest</p>
+                        <p className="text-lg font-extrabold text-rose-700">Rs. {(lateInterestData.totalLateInterestAmount || 0).toLocaleString()}</p>
+                      </div>
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        <p className="text-[11px] text-amber-600">Grace Period</p>
+                        <p className="text-lg font-extrabold text-amber-700">{lateInterestData.settings?.gracePeriodDays || 0} Days</p>
+                      </div>
+                      <div className="bg-sky-50 border border-sky-200 rounded-xl p-3">
+                        <p className="text-[11px] text-sky-600">Late Interest Rate</p>
+                        <p className="text-lg font-extrabold text-sky-700">{lateInterestData.settings?.lateInterestRate || 0}%</p>
+                      </div>
+                      <div className="bg-violet-50 border border-violet-200 rounded-xl p-3">
+                        <p className="text-[11px] text-violet-600">Calculation Type</p>
+                        <p className="text-lg font-extrabold text-violet-700 capitalize">{lateInterestData.settings?.lateInterestCalculationType || "monthly"}</p>
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleCalculateLateInterest}
+                        className="px-4 py-2 rounded-xl bg-primary-green text-white text-xs font-semibold"
+                      >
+                        Recalculate Late Interest
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-slate-500">Click "Recalculate Late Interest" to see the summary.</p>
+                    <button
+                      type="button"
+                      onClick={handleCalculateLateInterest}
+                      className="px-4 py-2 rounded-xl bg-primary-green text-white text-xs font-semibold"
+                    >
+                      Calculate Late Interest
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Customer Information */}
@@ -281,36 +330,42 @@ function LoanDetailsPageContent() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {samplePayments.map((payment) => (
-                    <tr key={payment._id} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 font-mono font-semibold text-deep-green">{payment.receiptNumber}</td>
-                      <td className="py-3 px-4">{new Date(payment.date).toLocaleDateString()}</td>
-                      <td className="py-3 px-4 font-bold text-emerald-700">Rs. {payment.amountPaid.toLocaleString()}</td>
-                      <td className="py-3 px-4">Rs. {payment.principal.toLocaleString()}</td>
-                      <td className="py-3 px-4">Rs. {payment.interest.toLocaleString()}</td>
-                      <td className="py-3 px-4 capitalize">{payment.paymentMethod}</td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold capitalize">
-                          {payment.status}
-                        </span>
-                      </td>
+                  {payments.length > 0 ? (
+                    payments.map((payment) => (
+                      <tr key={payment._id} className="hover:bg-slate-50">
+                        <td className="py-3 px-4 font-mono font-semibold text-deep-green">{payment.receiptNumber}</td>
+                        <td className="py-3 px-4">{new Date(payment.date).toLocaleDateString()}</td>
+                        <td className="py-3 px-4 font-bold text-emerald-700">Rs. {payment.amountPaid.toLocaleString()}</td>
+                        <td className="py-3 px-4">Rs. {payment.principal.toLocaleString()}</td>
+                        <td className="py-3 px-4">Rs. {payment.interest.toLocaleString()}</td>
+                        <td className="py-3 px-4 capitalize">{payment.paymentMethod}</td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold capitalize">
+                            {payment.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-500">No payment history available</td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
               </table>
             </div>
             <div className="mt-4 pt-4 border-t border-slate-200 grid grid-cols-3 gap-4 text-xs">
               <div className="bg-emerald-50 p-3 rounded-xl">
                 <p className="text-emerald-700">Total Payments</p>
-                <p className="font-bold text-emerald-900 text-lg">{samplePayments.length}</p>
+                <p className="font-bold text-emerald-900 text-lg">{payments.length}</p>
               </div>
               <div className="bg-sky-50 p-3 rounded-xl">
                 <p className="text-sky-700">Total Amount Paid</p>
-                <p className="font-bold text-sky-900 text-lg">Rs. {samplePayments.reduce((sum, p) => sum + p.amountPaid, 0).toLocaleString()}</p>
+                <p className="font-bold text-sky-900 text-lg">Rs. {payments.reduce((sum, p) => sum + p.amountPaid, 0).toLocaleString()}</p>
               </div>
               <div className="bg-amber-50 p-3 rounded-xl">
                 <p className="text-amber-700">Total Principal Paid</p>
-                <p className="font-bold text-amber-900 text-lg">Rs. {samplePayments.reduce((sum, p) => sum + p.principal, 0).toLocaleString()}</p>
+                <p className="font-bold text-amber-900 text-lg">Rs. {payments.reduce((sum, p) => sum + p.principal, 0).toLocaleString()}</p>
               </div>
             </div>
           </div>

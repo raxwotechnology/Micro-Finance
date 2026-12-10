@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import api from "@/lib/api";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -13,39 +14,54 @@ const customerBottomNav: BottomNavItem[] = [
   { label: "Reports", href: "/admin/reports", icon: "📑" },
 ];
 
-const customerStats = [
-  { label: "Total Customers", value: "1,250", icon: "👥", accent: "bg-light-green text-deep-green" },
-  { label: "Active Customers", value: "850", icon: "✅", accent: "bg-emerald-50 text-primary-green" },
-  { label: "New This Month", value: "45", icon: "🆕", accent: "bg-sky-50 text-sky-700" },
-  { label: "Inactive Customers", value: "25", icon: "⏸️", accent: "bg-amber-50 text-amber-700" },
-];
-
-const mainButtons = [
-  {
-    title: "All Customers",
-    description: "View and manage all registered customers",
-    href: "/admin/customers",
-    icon: "📋",
-    accent: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
-  {
-    title: "Add Customer",
-    description: "Register a new customer",
-    href: "/admin/customers/new",
-    icon: "➕",
-    accent: "bg-sky-50 text-sky-700 border-sky-200",
-  },
-];
-
 export default function CustomerManagementHubPage() {
-  const [quickSearch, setQuickSearch] = useState("");
+  const [stats, setStats] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const router = useRouter();
+
+  useEffect(() => {
+    async function fetchCustomerStats() {
+      setLoading(true);
+      const response = await api.get<{ stats: any }>("/customers/stats");
+      if (response.data) {
+        setStats(response.data.stats);
+      }
+      setLoading(false);
+    }
+    fetchCustomerStats();
+  }, []);
+
+  const customerStats = stats ? [
+    { label: "Total Customers", value: stats.totalCustomers.toLocaleString(), sub: "Registered customers", icon: "👥", accent: "bg-sky-50 text-sky-700" },
+    { label: "Active Customers", value: stats.activeCustomers.toLocaleString(), sub: "Currently active", icon: "✅", accent: "bg-emerald-50 text-primary-green" },
+    { label: "New This Month", value: stats.newThisMonth.toLocaleString(), sub: "New registrations", icon: "🆕", accent: "bg-light-green text-deep-green" },
+    { label: "Inactive Customers", value: stats.inactiveCustomers.toLocaleString(), sub: "Inactive accounts", icon: "⏸️", accent: "bg-amber-50 text-amber-700" },
+  ] : [];
+
+  const [quickSearch, setQuickSearch] = useState("");
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const q = quickSearch.trim();
     router.push(q ? `/admin/customers?q=${encodeURIComponent(q)}` : "/admin/customers?focus=search");
   };
+
+  const mainButtons = [
+    {
+      title: "All Customers",
+      description: "View and manage all registered customers",
+      href: "/admin/customers",
+      icon: "📋",
+      accent: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    },
+    {
+      title: "Add Customer",
+      description: "Register a new customer",
+      href: "/admin/customers/new",
+      icon: "➕",
+      accent: "bg-sky-50 text-sky-700 border-sky-200",
+    },
+  ];
 
   return (
     <DashboardShell
@@ -86,28 +102,30 @@ export default function CustomerManagementHubPage() {
       </form>
 
       {/* Customer Statistics */}
-      <section className="mb-8">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {customerStats.map((stat) => (
-            <div
-              key={stat.label}
-              className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center gap-3"
-            >
+      {customerStats.length > 0 && (
+        <section className="mb-8">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {customerStats.map((stat) => (
               <div
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 ${stat.accent}`}
+                key={stat.label}
+                className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center gap-3"
               >
-                {stat.icon}
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 ${stat.accent}`}
+                >
+                  {stat.icon}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500 truncate">{stat.label}</p>
+                  <p className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
+                    {stat.value}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs text-slate-500 truncate">{stat.label}</p>
-                <p className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
-                  {stat.value}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Customer Management Main Buttons */}
       <section>

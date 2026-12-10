@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Receipt, Download, ChevronDown, ChevronUp, Search, X, Printer } from "lucide-react";
 
@@ -10,14 +10,58 @@ const customerBottomNav: BottomNavItem[] = [
   { label: "Payments", href: "/customer/payments", icon: "📄" },
 ];
 
-const payments: any[] = [];
-
 export default function CustomerPaymentHistoryPage() {
   const [dateFilter, setDateFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [paymentData, setPaymentData] = useState<any>(null);
+  const [customer, setCustomer] = useState<any>(null);
+
+  useEffect(() => {
+    async function fetchPaymentData() {
+      setLoading(true);
+      try {
+        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+        if (!userStr) {
+          setLoading(false);
+          return;
+        }
+
+        const user = JSON.parse(userStr);
+        const customerId = user.customerId;
+
+        if (!customerId) {
+          setLoading(false);
+          return;
+        }
+
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const response = await fetch(`${apiUrl}/customer/payments?customerId=${customerId}`);
+        const data = await response.json();
+
+        if (response.ok && data.stats) {
+          setPaymentData(data.stats);
+          // Also fetch customer details
+          const customerResponse = await fetch(`${apiUrl}/customer/dashboard?customerId=${customerId}`);
+          const customerData = await customerResponse.json();
+          if (customerResponse.ok && customerData.stats) {
+            setCustomer(customerData.stats.customer);
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching payment data:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchPaymentData();
+  }, []);
+
+  const payments = paymentData?.paymentHistory || [];
 
   const downloadReceipt = () => {
     if (!selectedPayment) return;
@@ -34,10 +78,10 @@ export default function CustomerPaymentHistoryPage() {
 ─────────────────────────────────────────────────────────────
 පාරිභෝගික විස්තර / CUSTOMER DETAILS
 ─────────────────────────────────────────────────────────────
-නම / Name: Kamal Perera
-අනන්‍ය අංකය / ID: CUS-00045
-ණය අංකය / Loan ID: ${selectedPayment.loanId || 'LN-00045'}
-දුරකථන / Phone: 077 123 4567
+නම / Name: ${customer?.fullName || "Customer"}
+අනන්‍ය අංකය / ID: ${customer?.customerId || "-"}
+ණය අංකය / Loan ID: ${selectedPayment.loanId || "-"}
+දුරකථන / Phone: ${customer?.phone || "-"}
 ─────────────────────────────────────────────────────────────
 ගෙවීම් විස්තර / PAYMENT DETAILS
 ─────────────────────────────────────────────────────────────
@@ -97,16 +141,16 @@ export default function CustomerPaymentHistoryPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 border border-emerald-200 rounded-2xl p-4">
           <p className="text-xs text-emerald-700 font-medium">Total Payments</p>
-          <p className="text-2xl font-extrabold text-emerald-800 mt-1">-</p>
+          <p className="text-2xl font-extrabold text-emerald-800 mt-1">{loading ? "-" : paymentData?.totalPayments || "0"}</p>
         </div>
         <div className="bg-gradient-to-br from-sky-50 to-sky-100 border border-sky-200 rounded-2xl p-4">
           <p className="text-xs text-sky-700 font-medium">Total Paid</p>
-          <p className="text-2xl font-extrabold text-sky-800 mt-1">-</p>
+          <p className="text-2xl font-extrabold text-sky-800 mt-1">{loading ? "-" : `Rs. ${paymentData?.totalPaid?.toLocaleString() || "0"}`}</p>
         </div>
         <div className="bg-gradient-to-br from-violet-50 to-violet-100 border border-violet-200 rounded-2xl p-4">
           <p className="text-xs text-violet-700 font-medium">Last Payment</p>
-          <p className="text-lg font-extrabold text-violet-800 mt-1">-</p>
-          <p className="text-xs text-violet-600">-</p>
+          <p className="text-lg font-extrabold text-violet-800 mt-1">{loading ? "-" : paymentData?.lastPayment ? `Rs. ${paymentData.lastPayment.amount.toLocaleString()}` : "-"}</p>
+          <p className="text-xs text-violet-600">{loading ? "-" : paymentData?.lastPayment?.date || "-"}</p>
         </div>
         <div className="bg-gradient-to-br from-amber-50 to-amber-100 border border-amber-200 rounded-2xl p-4">
           <p className="text-xs text-amber-700 font-medium">Next Due</p>
@@ -349,19 +393,19 @@ export default function CustomerPaymentHistoryPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <p className="text-slate-500">නම / Name</p>
-                    <p className="font-semibold">Kamal Perera</p>
+                    <p className="font-semibold">{customer?.fullName || "Customer"}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">අනන්‍ය අංකය / ID</p>
-                    <p className="font-semibold">CUS-00045</p>
+                    <p className="font-semibold">{customer?.customerId || "-"}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">ණය අංකය / Loan ID</p>
-                    <p className="font-semibold">{selectedPayment.loanId || 'LN-00045'}</p>
+                    <p className="font-semibold">{selectedPayment.loanId || "-"}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">දුරකථන / Phone</p>
-                    <p className="font-semibold">077 123 4567</p>
+                    <p className="font-semibold">{customer?.phone || "-"}</p>
                   </div>
                 </div>
               </div>

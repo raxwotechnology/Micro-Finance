@@ -61,5 +61,5 @@ export const customerService = {
   delete: (id: string) => api.delete(`/customers/${id}`),
   
   assignEmployee: (customerId: string, employeeId: string) =>
-    api.post(`/customers/assign`, { customerId, employeeId }),
+    api.post(`/customers/assign`, { customerIds: [customerId], employeeId }),
 };

@@ -6,17 +6,10 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
   { label: "Finance Hub", href: "/admin/modules/finance-management", icon: "📊" },
-  { label: "Cashbook", href: "/admin/finance/cashbook", icon: "💵" },
   { label: "Banks", href: "/admin/finance/bank-accounts", icon: "🏛️" },
   { label: "Transactions", href: "/admin/finance/transactions", icon: "📜" },
 ];
 
-const txRows = [
-  { id: "TXN-5001", date: "2026-12-03", type: "Principal Recovery", ref: "LN1001", desc: "Installment principal", debit: "–", credit: "Rs. 7,000", account: "Main Cash", status: "Posted" },
-  { id: "TXN-5002", date: "2026-12-03", type: "Interest Collection", ref: "LN1001", desc: "Normal interest", debit: "–", credit: "Rs. 2,000", account: "Main Cash", status: "Posted" },
-  { id: "TXN-5003", date: "2026-12-03", type: "Loan Disbursement", ref: "LN1002", desc: "Approved loan release", debit: "Rs. 25,000", credit: "–", account: "Commercial Bank", status: "Posted" },
-  { id: "TXN-5004", date: "2026-12-02", type: "Salary Payment", ref: "PAY-001", desc: "Employee A Nov Salary", debit: "Rs. 36,000", credit: "–", account: "Commercial Bank", status: "Posted" },
-];
 
 export default function TransactionsPage() {
   return (

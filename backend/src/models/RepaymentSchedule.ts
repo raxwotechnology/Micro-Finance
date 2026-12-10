@@ -7,6 +7,13 @@ export interface IRepaymentSchedule extends Document {
   amount: number;
   paidAmount: number;
   status: "pending" | "paid" | "partial" | "missed";
+  // Late Interest Tracking
+  overdueDays: number;
+  lateInterestAmount: number;
+  lateInterestPaid: number;
+  lastLateInterestCalculatedDate?: Date;
+  gracePeriodApplied: boolean;
+  totalOutstanding: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,6 +30,13 @@ const RepaymentScheduleSchema = new Schema<IRepaymentSchedule>(
       enum: ["pending", "paid", "partial", "missed"],
       default: "pending",
     },
+    // Late Interest Tracking
+    overdueDays: { type: Number, default: 0 },
+    lateInterestAmount: { type: Number, default: 0 },
+    lateInterestPaid: { type: Number, default: 0 },
+    lastLateInterestCalculatedDate: { type: Date },
+    gracePeriodApplied: { type: Boolean, default: false },
+    totalOutstanding: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

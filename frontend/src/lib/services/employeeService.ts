@@ -20,15 +20,25 @@ export interface CreateEmployeeInput {
 }
 
 export const employeeService = {
-  getAll: () => api.get<Employee[]>("/employees"),
-  
-  getById: (id: string) => api.get<Employee>(`/employees/${id}`),
-  
-  create: (data: CreateEmployeeInput) => 
-    api.post<Employee>("/employees", data),
-  
-  update: (id: string, data: Partial<Employee>) => 
-    api.put<Employee>(`/employees/${id}`, data),
-  
+  getAll: async () => {
+    const result = await api.get<{ employees: Employee[] }>("/employees");
+    return result.data ? { data: result.data.employees } : result;
+  },
+
+  getById: async (id: string) => {
+    const result = await api.get<{ employee: Employee }>(`/employees/${id}`);
+    return result.data ? { data: result.data.employee } : result;
+  },
+
+  create: async (data: CreateEmployeeInput) => {
+    const result = await api.post<{ employee: Employee }>("/employees", data);
+    return result.data ? { data: result.data.employee } : result;
+  },
+
+  update: async (id: string, data: Partial<Employee>) => {
+    const result = await api.patch<{ employee: Employee }>(`/employees/${id}`, data);
+    return result.data ? { data: result.data.employee } : result;
+  },
+
   delete: (id: string) => api.delete(`/employees/${id}`),
 };

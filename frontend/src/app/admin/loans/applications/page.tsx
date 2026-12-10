@@ -35,7 +35,7 @@ export default function LoanApplicationsPage() {
     requestedAmount: "",
     loanDuration: "60",
     repaymentFrequency: "Daily",
-    interestRate: "",
+    interestRate: "10",
     loanPurpose: "",
     professionalNotes: "",
   });
@@ -63,6 +63,23 @@ export default function LoanApplicationsPage() {
     c.fullName?.toLowerCase().includes(customerSearch.toLowerCase()) ||
     c.nic?.toLowerCase().includes(customerSearch.toLowerCase())
   );
+
+  // Calculate loan details dynamically
+  const calculateLoanDetails = () => {
+    const principal = Number(loanForm.requestedAmount) || 0;
+    const duration = Number(loanForm.loanDuration) || 60;
+    const monthlyRate = Number(loanForm.interestRate) || 10;
+    
+    // Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
+    const durationInMonths = duration / 30;
+    const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths);
+    const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
+    const dailyInstallment = Math.round((totalPayable / duration) * 100) / 100;
+    
+    return { totalInterest, totalPayable, dailyInstallment };
+  };
+
+  const loanDetails = calculateLoanDetails();
 
   function handleCustomerSelect(customer: any) {
     setSelectedCustomer(customer);
@@ -128,9 +145,8 @@ export default function LoanApplicationsPage() {
           customerId: selectedCustomer?._id,
           principalAmount: Number(loanForm.requestedAmount),
           notes: `${loanForm.loanPurpose} | ${loanForm.professionalNotes}`,
-          autoApprove: true,
           durationDays: Number(loanForm.loanDuration),
-          dailyInterestRate: Number(loanForm.interestRate) || 1,
+          monthlyInterestRate: Number(loanForm.interestRate) || 10,
         }),
       });
 
@@ -168,17 +184,17 @@ export default function LoanApplicationsPage() {
         <div className="bg-white border border-emerald-200 rounded-3xl p-8 text-center shadow-xs max-w-xl mx-auto">
           <div className="text-4xl mb-3">✅</div>
           <h2 className="text-xl font-extrabold text-deep-green">
-            Loan Approved Successfully!
+            Loan Application Submitted!
           </h2>
           <p className="text-sm text-slate-600 mt-1">
-            Loan <strong>{createdLoanId}</strong> has been created and automatically approved.
+            Loan <strong>{createdLoanId}</strong> has been created and is pending disbursement.
           </p>
           <div className="mt-6 flex justify-center gap-3">
             <Link
-              href="/admin/loans"
+              href="/admin/loans?status=pending"
               className="px-4 py-2 rounded-xl bg-primary-green text-white text-sm font-semibold"
             >
-              Go to Active Loans
+              Go to Pending Loans
             </Link>
             <button
               type="button"
@@ -383,7 +399,7 @@ export default function LoanApplicationsPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Interest Rate (%)</label>
+                      <label className="block font-semibold text-slate-600 mb-1">Interest Rate (% per month)</label>
                       <input
                         type="number"
                         value={loanForm.interestRate || ""}
@@ -411,6 +427,39 @@ export default function LoanApplicationsPage() {
                     </div>
                   </div>
                 </section>
+
+                {/* Calculation Preview */}
+                {loanForm.requestedAmount && (
+                  <section className="bg-light-green/60 border border-emerald-200 rounded-2xl p-4 text-xs">
+                    <h4 className="font-bold text-deep-green mb-3">Loan Calculation Preview</h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <p className="text-slate-600">Principal Amount</p>
+                        <p className="font-bold text-slate-900">Rs. {Number(loanForm.requestedAmount).toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-600">Interest Rate</p>
+                        <p className="font-bold text-slate-900">{loanForm.interestRate}% / month</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-600">Duration</p>
+                        <p className="font-bold text-slate-900">{loanForm.loanDuration} Days</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-600">Total Interest</p>
+                        <p className="font-bold text-amber-600">Rs. {loanDetails.totalInterest.toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-600">Total Repayable</p>
+                        <p className="font-bold text-deep-green">Rs. {loanDetails.totalPayable.toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-600">Daily Installment</p>
+                        <p className="font-bold text-primary-green">Rs. {loanDetails.dailyInstallment.toLocaleString()}</p>
+                      </div>
+                    </div>
+                  </section>
+                )}
 
                 <div className="flex justify-end">
                   <button

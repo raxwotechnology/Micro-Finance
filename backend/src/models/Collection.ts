@@ -12,9 +12,16 @@ export interface ICollection extends Document {
   documentChargeAmount: number;
   penaltyAmount?: number;
   arrearsInterestAmount?: number;
+  principalPaid?: number;
+  lateInterestPaid?: number;
   totalReceived: number;
   paymentMethod: "cash" | "bank_transfer" | "online";
   status: "paid" | "partial" | "missed" | "overdue" | "reversed";
+  paymentAllocation?: Array<{
+    installmentNumber: number;
+    type: "principal" | "late_interest";
+    amount: number;
+  }>;
   collectedAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -33,6 +40,8 @@ const CollectionSchema = new Schema<ICollection>(
     documentChargeAmount: { type: Number, default: 0 },
     penaltyAmount: { type: Number, default: 0 },
     arrearsInterestAmount: { type: Number, default: 0 },
+    principalPaid: { type: Number, default: 0 },
+    lateInterestPaid: { type: Number, default: 0 },
     totalReceived: { type: Number, required: true },
     paymentMethod: {
       type: String,
@@ -44,6 +53,11 @@ const CollectionSchema = new Schema<ICollection>(
       enum: ["paid", "partial", "missed", "overdue", "reversed"],
       default: "paid",
     },
+    paymentAllocation: [{
+      installmentNumber: { type: Number },
+      type: { type: String, enum: ["principal", "late_interest"] },
+      amount: { type: Number },
+    }],
     collectedAt: { type: Date, default: Date.now },
   },
   { timestamps: true }

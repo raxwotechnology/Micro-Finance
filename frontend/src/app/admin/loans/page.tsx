@@ -28,78 +28,9 @@ interface LoanItem {
   durationDays: number;
 }
 
-// Sample data for demonstration
-const sampleLoans: LoanItem[] = [
-  {
-    _id: "1",
-    loanId: "LN-00045",
-    principalAmount: 50000,
-    totalPayable: 60000,
-    dailyInstallment: 1200,
-    remainingBalance: 25000,
-    status: "active",
-    durationDays: 50,
-    createdAt: "2024-11-01T00:00:00.000Z",
-    customerId: { _id: "c1", fullName: "Kamal Perera", customerId: "CUS-00045" },
-    loanProductId: { name: "Personal Loan", durationDays: 50 },
-  },
-  {
-    _id: "2",
-    loanId: "LN-00046",
-    principalAmount: 100000,
-    totalPayable: 130000,
-    dailyInstallment: 2600,
-    remainingBalance: 80000,
-    status: "active",
-    durationDays: 50,
-    createdAt: "2024-11-15T00:00:00.000Z",
-    customerId: { _id: "c2", fullName: "Nimal Fernando", customerId: "CUS-00046" },
-    loanProductId: { name: "Business Loan", durationDays: 50 },
-  },
-  {
-    _id: "3",
-    loanId: "LN-00047",
-    principalAmount: 30000,
-    totalPayable: 36000,
-    dailyInstallment: 720,
-    remainingBalance: 30000,
-    status: "pending",
-    durationDays: 50,
-    createdAt: "2024-12-09T00:00:00.000Z",
-    customerId: { _id: "c3", fullName: "Sunil Silva", customerId: "CUS-00047" },
-    loanProductId: { name: "Personal Loan", durationDays: 50 },
-  },
-  {
-    _id: "4",
-    loanId: "LN-00044",
-    principalAmount: 20000,
-    totalPayable: 27000,
-    dailyInstallment: 540,
-    remainingBalance: 5000,
-    status: "overdue",
-    durationDays: 50,
-    createdAt: "2024-10-01T00:00:00.000Z",
-    customerId: { _id: "c4", fullName: "Ruwan Jayasinghe", customerId: "CUS-00044" },
-    loanProductId: { name: "Emergency Loan", durationDays: 50 },
-  },
-  {
-    _id: "5",
-    loanId: "LN-00040",
-    principalAmount: 40000,
-    totalPayable: 48000,
-    dailyInstallment: 960,
-    remainingBalance: 0,
-    status: "completed",
-    durationDays: 50,
-    createdAt: "2024-09-01T00:00:00.000Z",
-    customerId: { _id: "c5", fullName: "Priya Kumari", customerId: "CUS-00040" },
-    loanProductId: { name: "Personal Loan", durationDays: 50 },
-  },
-];
-
 function AdminLoansPageContent() {
   const searchParams = useSearchParams();
-  const [loans, setLoans] = useState<LoanItem[]>(sampleLoans);
+  const [loans, setLoans] = useState<LoanItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get("status") || "active");
   const [searchQuery, setSearchQuery] = useState("");
   const [settlingLoan, setSettlingLoan] = useState<LoanItem | null>(null);
@@ -426,11 +357,17 @@ function AdminLoansPageContent() {
                     settlingLoan.remainingBalance - Number(discountAmount || 0)
                   );
 
-                  // Check if this is sample data (string ID) or real data (MongoDB ObjectId)
-                  const isSampleData = typeof settlingLoan._id === 'string' && settlingLoan._id.length < 10;
+                  const response = await fetch(`${apiUrl}/loans/settle`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      loanId: settlingLoan._id,
+                      discountAmount: Number(discountAmount || 0),
+                      finalPaymentAmount: finalAmt,
+                    }),
+                  });
 
-                  if (isSampleData) {
-                    // Handle sample data settlement locally
+                  if (response.ok) {
                     const updatedLoan = { ...settlingLoan, status: "completed", remainingBalance: 0 };
                     setSettledLoanCert({
                       loan: updatedLoan,
@@ -439,39 +376,9 @@ function AdminLoansPageContent() {
                       settlementDate: new Date().toISOString(),
                     });
                     setSettlingLoan(null);
-
-                    // Update loans state
-                    setLoans((prevLoans) =>
-                      prevLoans.map((l) =>
-                        l._id === settlingLoan._id ? updatedLoan : l
-                      )
-                    );
+                    await loadLoans();
                   } else {
-                    // Call API for real data
-                    const response = await fetch(`${apiUrl}/loans/settle`, {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        loanId: settlingLoan._id,
-                        discountAmount: Number(discountAmount || 0),
-                        finalPaymentAmount: finalAmt,
-                      }),
-                    });
-
-                    if (response.ok) {
-                      // Update the loan status locally to "completed"
-                      const updatedLoan = { ...settlingLoan, status: "completed", remainingBalance: 0 };
-                      setSettledLoanCert({
-                        loan: updatedLoan,
-                        discountAmount: Number(discountAmount || 0),
-                        finalAmount: finalAmt,
-                        settlementDate: new Date().toISOString(),
-                      });
-                      setSettlingLoan(null);
-                      await loadLoans();
-                    } else {
-                      alert("Failed to settle loan. Please try again.");
-                    }
+                    alert("Failed to settle loan. Please try again.");
                   }
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"

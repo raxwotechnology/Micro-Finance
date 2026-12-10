@@ -27,23 +27,27 @@ const STEP_TITLES = [
   "Review & Submit",
 ];
 
-const sampleApps = [
-  { id: "APP-00045", date: "03 Dec 2026", type: "Personal Loan", amount: "Rs. 50,000", duration: "90 Days", status: "Under Verification", category: "Pending" },
-  { id: "APP-00032", date: "15 Oct 2026", type: "Small Business Loan", amount: "Rs. 50,000", duration: "90 Days", status: "Approved", category: "Approved" },
-  { id: "APP-00018", date: "02 Aug 2026", type: "Emergency Loan", amount: "Rs. 30,000", duration: "30 Days", status: "Rejected", category: "Rejected" },
-];
-
 export default function CustomerLoanApplicationsPage() {
   const [view, setView] = useState<AppView>("Overview");
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
+  const [applications, setApplications] = useState<any[]>([]);
 
   const filteredApps = useMemo(() => {
-    if (view === "Pending Applications") return sampleApps.filter((a) => a.category === "Pending");
-    if (view === "Approved Applications") return sampleApps.filter((a) => a.category === "Approved");
-    if (view === "Rejected Applications") return sampleApps.filter((a) => a.category === "Rejected");
-    return sampleApps;
-  }, [view]);
+    if (view === "Pending Applications") return applications.filter((a) => a.category === "Pending");
+    if (view === "Approved Applications") return applications.filter((a) => a.category === "Approved");
+    if (view === "Rejected Applications") return applications.filter((a) => a.category === "Rejected");
+    return applications;
+  }, [view, applications]);
+
+  const summary = useMemo(() => {
+    return {
+      total: applications.length,
+      pending: applications.filter((a) => a.category === "Pending").length,
+      approved: applications.filter((a) => a.category === "Approved").length,
+      rejected: applications.filter((a) => a.category === "Rejected").length,
+    };
+  }, [applications]);
 
   return (
     <DashboardShell
@@ -61,10 +65,10 @@ export default function CustomerLoanApplicationsPage() {
       {/* Summary Cards */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {[
-          { label: "Total Applications", value: "03", accent: "bg-sky-50 text-sky-700" },
-          { label: "Pending Applications", value: "01", accent: "bg-amber-50 text-amber-700" },
-          { label: "Approved", value: "01", accent: "bg-emerald-50 text-primary-green" },
-          { label: "Rejected", value: "01", accent: "bg-rose-50 text-rose-700" },
+          { label: "Total Applications", value: summary.total, accent: "bg-sky-50 text-sky-700" },
+          { label: "Pending Applications", value: summary.pending, accent: "bg-amber-50 text-amber-700" },
+          { label: "Approved", value: summary.approved, accent: "bg-emerald-50 text-primary-green" },
+          { label: "Rejected", value: summary.rejected, accent: "bg-rose-50 text-rose-700" },
         ].map((c) => (
           <div key={c.label} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
             <p className="text-xs text-slate-500">{c.label}</p>
@@ -285,7 +289,7 @@ export default function CustomerLoanApplicationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredApps.map((a) => (
+                {filteredApps.length > 0 ? filteredApps.map((a) => (
                   <tr key={a.id}>
                     <td className="py-3 px-4 font-bold text-deep-green">{a.id}</td>
                     <td className="py-3 px-4">{a.date}</td>
@@ -303,7 +307,11 @@ export default function CustomerLoanApplicationsPage() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                )) : (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-500">No applications found</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

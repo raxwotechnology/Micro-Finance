@@ -38,7 +38,7 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
     firstPaymentDate: new Date().toISOString().split("T")[0],
     repaymentFrequency: "Daily",
     interestType: "Flat",
-    interestRate: "",
+    monthlyInterestRate: "10",
     assignedEmployeeId: "",
     collectionArea: "",
 
@@ -112,7 +112,7 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
       ...prev,
       loanProductId: pid,
       durationDays: prod ? String(prod.durationDays) : prev.durationDays,
-      interestRate: prod ? String(prod.dailyInterestRate) : prev.interestRate,
+      monthlyInterestRate: prod ? String(prod.dailyInterestRate * 30) : prev.monthlyInterestRate,
     }));
   }
 
@@ -128,6 +128,8 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
           customerId: form.customerId,
           loanProductId: form.loanProductId,
           principalAmount: Number(form.approvedAmount || form.principalAmount),
+          durationDays: Number(form.durationDays),
+          monthlyInterestRate: Number(form.monthlyInterestRate),
           notes: `${form.loanPurpose} | ${form.assessmentRemarks} | ${form.notes}`,
         }),
       });
@@ -190,6 +192,23 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
 
   const netCapacity =
     (Number(form.monthlyIncome) || 0) - (Number(form.monthlyExpenses) || 0);
+
+  // Calculate loan details dynamically
+  const calculateLoanDetails = () => {
+    const principal = Number(form.principalAmount) || 0;
+    const duration = Number(form.durationDays) || 60;
+    const monthlyRate = Number(form.monthlyInterestRate) || 10;
+    
+    // Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
+    const durationInMonths = duration / 30;
+    const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths);
+    const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
+    const dailyInstallment = Math.round((totalPayable / duration) * 100) / 100;
+    
+    return { totalInterest, totalPayable, dailyInstallment };
+  };
+
+  const loanDetails = calculateLoanDetails();
 
   return (
     <form
@@ -276,65 +295,107 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
 
       {/* STEP 2: Loan Information */}
       {step === 2 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <select
-            required
-            value={form.loanProductId}
-            onChange={(e) => handleProductSelect(e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-          >
-            <option value="">Select Loan Product *</option>
-            {products.map((p) => (
-              <option key={p._id} value={p._id}>
-                {p.name} ({p.durationDays} Days · {p.dailyInterestRate}%/day)
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            required
-            placeholder="Requested Amount (Rs.) *"
-            value={form.principalAmount}
-            onChange={(e) => updateField("principalAmount", e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="number"
-            placeholder="Approved Amount (Rs.)"
-            value={form.approvedAmount}
-            onChange={(e) => updateField("approvedAmount", e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-          />
-          <select
-            value={form.loanPurpose}
-            onChange={(e) => updateField("loanPurpose", e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-          >
-            {LOAN_PURPOSES.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            placeholder="Duration (Days)"
-            value={form.durationDays}
-            onChange={(e) => updateField("durationDays", e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
-          />
-          <select
-            value={form.assignedEmployeeId}
-            onChange={(e) => updateField("assignedEmployeeId", e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
-          >
-            <option value="">Assigned Employee</option>
-            {employees.map((emp) => (
-              <option key={emp._id} value={emp._id}>
-                {emp.name}
-              </option>
-            ))}
-          </select>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <select
+              required
+              value={form.loanProductId}
+              onChange={(e) => handleProductSelect(e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              <option value="">Select Loan Product *</option>
+              {products.map((p) => (
+                <option key={p._id} value={p._id}>
+                  {p.name} ({p.durationDays} Days · {p.dailyInterestRate}%/day)
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              required
+              placeholder="Requested Amount (Rs.) *"
+              value={form.principalAmount}
+              onChange={(e) => updateField("principalAmount", e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+            />
+            <input
+              type="number"
+              placeholder="Approved Amount (Rs.)"
+              value={form.approvedAmount}
+              onChange={(e) => updateField("approvedAmount", e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+            />
+            <select
+              value={form.loanPurpose}
+              onChange={(e) => updateField("loanPurpose", e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              {LOAN_PURPOSES.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              placeholder="Duration (Days)"
+              value={form.durationDays}
+              onChange={(e) => updateField("durationDays", e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+            />
+            <input
+              type="number"
+              placeholder="Interest Rate (% per month)"
+              value={form.monthlyInterestRate}
+              onChange={(e) => updateField("monthlyInterestRate", e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+            />
+            <select
+              value={form.assignedEmployeeId}
+              onChange={(e) => updateField("assignedEmployeeId", e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              <option value="">Assigned Employee</option>
+              {employees.map((emp) => (
+                <option key={emp._id} value={emp._id}>
+                  {emp.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Calculation Preview */}
+          {form.principalAmount && (
+            <div className="p-4 rounded-2xl bg-light-green/60 border border-emerald-200 text-xs">
+              <h4 className="font-bold text-deep-green mb-3">Loan Calculation Preview</h4>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <p className="text-slate-600">Principal Amount</p>
+                  <p className="font-bold text-slate-900">Rs. {Number(form.principalAmount).toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-slate-600">Interest Rate</p>
+                  <p className="font-bold text-slate-900">{form.monthlyInterestRate}% / month</p>
+                </div>
+                <div>
+                  <p className="text-slate-600">Duration</p>
+                  <p className="font-bold text-slate-900">{form.durationDays} Days</p>
+                </div>
+                <div>
+                  <p className="text-slate-600">Total Interest</p>
+                  <p className="font-bold text-amber-600">Rs. {loanDetails.totalInterest.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-slate-600">Total Repayable</p>
+                  <p className="font-bold text-deep-green">Rs. {loanDetails.totalPayable.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-slate-600">Daily Installment</p>
+                  <p className="font-bold text-primary-green">Rs. {loanDetails.dailyInstallment.toLocaleString()}</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

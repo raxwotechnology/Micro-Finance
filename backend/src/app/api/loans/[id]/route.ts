@@ -4,11 +4,11 @@ import { Loan } from "@/models/Loan";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
     await connectDB();
-    const { id } = params;
+    const { id } = await context.params;
 
     const loan = await Loan.findById(id)
       .populate("customerId", "customerId fullName phone")

@@ -23,7 +23,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     description: "Customer profiles and registration",
     icon: "👥",
     accent: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    summaryMetric: "1,250 Registered Customers",
+    summaryMetric: "",
     subModules: [
       {
         title: "Customer Directory",
@@ -45,7 +45,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     description: "Loan applications and approvals",
     icon: "💳",
     accent: "bg-sky-50 text-sky-700 border-sky-200",
-    summaryMetric: "850 Active Loans",
+    summaryMetric: "",
     subModules: [
       {
         title: "All Loans & Applications",
@@ -67,7 +67,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     description: "Payments and collection monitoring",
     icon: "💵",
     accent: "bg-green-50 text-green-700 border-green-200",
-    summaryMetric: "Rs. 85K Today's Collection",
+    summaryMetric: "",
     subModules: [
       {
         title: "Collection Monitor",
@@ -89,7 +89,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     description: "Staff and customer assignments",
     icon: "🧑‍💼",
     accent: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    summaryMetric: "Staff & Field Officers",
+    summaryMetric: "",
     subModules: [
       {
         title: "Staff Directory",
@@ -105,7 +105,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     description: "Payroll and commission management",
     icon: "🏅",
     accent: "bg-amber-50 text-amber-700 border-amber-200",
-    summaryMetric: "Monthly Payroll & Incentives",
+    summaryMetric: "",
     subModules: [
       {
         title: "Generate Payroll",
@@ -121,7 +121,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     description: "Income, expenses and accounts",
     icon: "📊",
     accent: "bg-violet-50 text-violet-700 border-violet-200",
-    summaryMetric: "Rs. 2.5M Outstanding Balance",
+    summaryMetric: "",
     subModules: [
       {
         title: "Document Charges",
@@ -138,40 +138,12 @@ export const ADMIN_MODULES: AdminModule[] = [
     ],
   },
   {
-    slug: "loan-settings",
-    title: "Loan Settings",
-    description: "Loan terms and calculation rules",
-    icon: "📋",
-    accent: "bg-cyan-50 text-cyan-700 border-cyan-200",
-    summaryMetric: "Products, Interest & Fees",
-    subModules: [
-      {
-        title: "Loan Products",
-        description: "Configure loan schemes, tenures, and limits",
-        href: "/admin/loan-products",
-        icon: "📦",
-      },
-      {
-        title: "Interest Settings",
-        description: "Set flat or reducing-balance interest rates",
-        href: "/admin/interest-settings",
-        icon: "📈",
-      },
-      {
-        title: "Document Charges",
-        description: "Manage origination and documentation fees",
-        href: "/admin/document-charges",
-        icon: "📄",
-      },
-    ],
-  },
-  {
     slug: "system-management",
     title: "System Management",
     description: "Security and system configuration",
     icon: "⚙️",
     accent: "bg-slate-100 text-slate-700 border-slate-300",
-    summaryMetric: "Security, Roles & Config",
+    summaryMetric: "",
     subModules: [
       {
         title: "System & Account Settings",

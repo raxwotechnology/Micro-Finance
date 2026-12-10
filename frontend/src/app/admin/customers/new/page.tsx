@@ -555,16 +555,6 @@ export default function AddCustomerPage() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Assigned Employee
-                </label>
-                <select className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-primary-green">
-                  <option>Kasun Silva</option>
-                  <option>Ruwan Fernando</option>
-                  <option>Amali Perera</option>
-                </select>
-              </div>
             </div>
           </section>
 

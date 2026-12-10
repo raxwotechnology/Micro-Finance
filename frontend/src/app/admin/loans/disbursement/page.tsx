@@ -24,15 +24,35 @@ function DisbursementPageContent() {
   const [receiptNumber, setReceiptNumber] = useState("");
   const [showReceipt, setShowReceipt] = useState(false);
   const [disbursedLoan, setDisbursedLoan] = useState<any>(null);
+  const [pendingLoans, setPendingLoans] = useState<any[]>([]);
+  const [loadingLoans, setLoadingLoans] = useState(true);
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
-  // Sample pending loans
-  const pendingLoans = [
-    { id: "LN-00047", customer: "Sunil Silva", amount: 30000, status: "pending" },
-    { id: "LN-00048", customer: "Kamal Perera", amount: 50000, status: "pending" },
-    { id: "LN-00049", customer: "Nimal Fernando", amount: 25000, status: "pending" },
-    { id: "LN-00050", customer: "Ruwan Jayasinghe", amount: 75000, status: "pending" },
-  ];
+  // Fetch pending loans on mount
+  useEffect(() => {
+    async function fetchPendingLoans() {
+      setLoadingLoans(true);
+      try {
+        const response = await fetch(`${apiUrl}/loans?status=pending`);
+        const data = await response.json();
+        if (response.ok && data.loans) {
+          const formattedLoans = data.loans.map((loan: any) => ({
+            id: loan._id,
+            loanId: loan.loanId,
+            customer: loan.customerId?.fullName || "Unknown",
+            amount: loan.approvedAmount || loan.principalAmount,
+            status: loan.status,
+          }));
+          setPendingLoans(formattedLoans);
+        }
+      } catch (error) {
+        console.error("Failed to fetch pending loans:", error);
+      } finally {
+        setLoadingLoans(false);
+      }
+    }
+    fetchPendingLoans();
+  }, []);
 
   // Generate receipt number on load
   useEffect(() => {
@@ -60,7 +80,7 @@ function DisbursementPageContent() {
     const loan = pendingLoans.find(l => l.id === loanId);
     if (loan) {
       setDisbursementAmount(loan.amount.toString());
-      setSearchTerm(`${loan.id} - ${loan.customer}`);
+      setSearchTerm(`${loan.loanId} - ${loan.customer}`);
     }
     setShowDropdown(false);
   };
@@ -68,7 +88,7 @@ function DisbursementPageContent() {
   // Filter loans based on search term and pending status
   const filteredLoans = pendingLoans.filter(loan =>
     loan.status === "pending" &&
-    (loan.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (loan.loanId.toLowerCase().includes(searchTerm.toLowerCase()) ||
     loan.customer.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
@@ -89,40 +109,27 @@ function DisbursementPageContent() {
 
     setDisbursing(true);
     try {
-      // Check if this is sample data (string ID) or real data (MongoDB ObjectId)
-      const isSampleData = typeof selectedLoan === 'string' && selectedLoan.startsWith('LN-');
+      // Call API for real data
+      const response = await fetch(`${apiUrl}/loans/disburse`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          loanId: selectedLoan,
+          disbursementDate,
+          disbursementAmount: parseFloat(disbursementAmount),
+          notes,
+          receiptNumber,
+        }),
+      });
 
-      if (isSampleData) {
-        // Handle sample data disbursement locally
+      if (response.ok) {
+        const data = await response.json();
         const loan = pendingLoans.find(l => l.id === selectedLoan);
-        if (loan) {
-          // Update loan status to active
-          loan.status = "active";
-          setDisbursedLoan(loan);
-          setShowReceipt(true);
-        }
+        setDisbursedLoan({ ...loan, ...data.loan });
+        setShowReceipt(true);
       } else {
-        // Call API for real data
-        const response = await fetch(`${apiUrl}/loans/disburse`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            loanId: selectedLoan,
-            disbursementDate,
-            disbursementAmount: parseFloat(disbursementAmount),
-            notes,
-            receiptNumber,
-          }),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          setDisbursedLoan(data.loan);
-          setShowReceipt(true);
-        } else {
-          const errorData = await response.json();
-          alert(errorData.error || "Failed to disburse loan. Please try again.");
-        }
+        const errorData = await response.json();
+        alert(errorData.error || "Failed to disburse loan. Please try again.");
       }
     } catch (err) {
       alert("Failed to disburse loan. Please try again.");
@@ -262,7 +269,11 @@ function DisbursementPageContent() {
             />
             {showDropdown && (
               <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
-                {filteredLoans.length > 0 ? (
+                {loadingLoans ? (
+                  <div className="px-3.5 py-4 text-sm text-slate-500 text-center">
+                    Loading pending loans...
+                  </div>
+                ) : filteredLoans.length > 0 ? (
                   filteredLoans.map((loan) => (
                     <div
                       key={loan.id}
@@ -270,7 +281,7 @@ function DisbursementPageContent() {
                       className="px-3.5 py-2 hover:bg-slate-50 cursor-pointer text-sm border-b border-slate-100 last:border-b-0"
                     >
                       <div className="flex items-center justify-between">
-                        <div className="font-medium text-slate-900">{loan.id}</div>
+                        <div className="font-medium text-slate-900">{loan.loanId}</div>
                         <span className="px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-700 rounded-full">Pending</span>
                       </div>
                       <div className="text-xs text-slate-500">{loan.customer}</div>
@@ -382,7 +393,7 @@ function DisbursementPageContent() {
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-slate-600">Loan ID:</span>
-                    <span className="font-semibold text-slate-800">{disbursedLoan.id}</span>
+                    <span className="font-semibold text-slate-800">{disbursedLoan.loanId || disbursedLoan.id}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">Customer Name:</span>

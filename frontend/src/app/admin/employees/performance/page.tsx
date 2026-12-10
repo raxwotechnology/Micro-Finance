@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const empBottomNav: BottomNavItem[] = [
@@ -11,13 +11,92 @@ const empBottomNav: BottomNavItem[] = [
   { label: "Performance", href: "/admin/employees/performance", icon: "📈" },
 ];
 
-const performanceRows = [
-  { name: "Kasun Silva", efficiency: "94%", totalCollection: "Rs. 850,000", missed: 2, visits: 112, attendance: "22/22", handovers: "22 Verified" },
-  { name: "Ruwan Fernando", efficiency: "89%", totalCollection: "Rs. 720,000", missed: 4, visits: 98, attendance: "21/22", handovers: "21 Verified" },
-  { name: "Amali Perera", efficiency: "82%", totalCollection: "Rs. 540,000", missed: 6, visits: 85, attendance: "20/22", handovers: "19 Verified" },
-];
+type PerformanceRow = {
+  name: string;
+  efficiency: string;
+  totalCollection: string;
+  missed: number;
+  visits: number;
+  attendance: string;
+  handovers: string;
+};
 
 export default function EmployeePerformancePage() {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const [rows, setRows] = useState<PerformanceRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      try {
+        const [empRes, colRes, handRes] = await Promise.all([
+          fetch(`${apiUrl}/employees`),
+          fetch(`${apiUrl}/collections`),
+          fetch(`${apiUrl}/cash-handovers`),
+        ]);
+        const empData = await empRes.json();
+        const colData = await colRes.json();
+        const handData = await handRes.json();
+
+        const employees = empData.employees || [];
+        const collections = colData.collections || [];
+        const handovers = handData.handovers || [];
+
+        const mapped: PerformanceRow[] = employees.map((emp: any) => {
+          const empCollections = collections.filter(
+            (c: any) =>
+              c.employeeId?._id === emp._id ||
+              c.employeeId === emp._id ||
+              c.employeeId?.toString?.() === emp._id
+          );
+          const paid = empCollections.filter((c: any) =>
+            ["paid", "partial"].includes(String(c.status || "").toLowerCase())
+          );
+          const missed = empCollections.filter((c: any) =>
+            ["missed", "overdue"].includes(String(c.status || "").toLowerCase())
+          ).length;
+          const total = empCollections.reduce(
+            (sum: number, c: any) => sum + Number(c.totalReceived ?? c.amountPaid ?? 0),
+            0
+          );
+          const efficiency =
+            empCollections.length === 0
+              ? "0%"
+              : `${Math.round((paid.length / empCollections.length) * 100)}%`;
+
+          const empHandovers = handovers.filter(
+            (h: any) =>
+              h.employeeId?._id === emp._id ||
+              h.employeeId === emp._id ||
+              h.employeeId?.toString?.() === emp._id
+          );
+          const verified = empHandovers.filter(
+            (h: any) => String(h.status || "").toLowerCase() === "verified"
+          ).length;
+
+          return {
+            name: emp.name,
+            efficiency,
+            totalCollection: `Rs. ${total.toLocaleString()}`,
+            missed,
+            visits: empCollections.length,
+            attendance: "N/A",
+            handovers: `${verified}/${empHandovers.length || 0} Verified`,
+          };
+        });
+
+        setRows(mapped);
+      } catch (error) {
+        console.error(error);
+        setRows([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [apiUrl]);
+
   return (
     <DashboardShell
       title="Employee Performance"
@@ -48,17 +127,31 @@ export default function EmployeePerformancePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {performanceRows.map((row) => (
-                <tr key={row.name}>
-                  <td className="py-3 px-4 font-bold text-deep-green">{row.name}</td>
-                  <td className="py-3 px-4 font-bold text-emerald-700">{row.efficiency}</td>
-                  <td className="py-3 px-4 font-semibold">{row.totalCollection}</td>
-                  <td className="py-3 px-4 text-rose-600">{row.missed}</td>
-                  <td className="py-3 px-4">{row.visits}</td>
-                  <td className="py-3 px-4">{row.attendance}</td>
-                  <td className="py-3 px-4">{row.handovers}</td>
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-slate-500">
+                    Loading performance...
+                  </td>
                 </tr>
-              ))}
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-slate-500">
+                    No employee performance data available.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.name}>
+                    <td className="py-3 px-4 font-bold text-deep-green">{row.name}</td>
+                    <td className="py-3 px-4 font-bold text-emerald-700">{row.efficiency}</td>
+                    <td className="py-3 px-4 font-semibold">{row.totalCollection}</td>
+                    <td className="py-3 px-4 text-rose-600">{row.missed}</td>
+                    <td className="py-3 px-4">{row.visits}</td>
+                    <td className="py-3 px-4">{row.attendance}</td>
+                    <td className="py-3 px-4">{row.handovers}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

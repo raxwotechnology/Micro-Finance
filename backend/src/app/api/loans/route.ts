@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
       notes,
       autoApprove,
       durationDays,
-      dailyInterestRate,
+      monthlyInterestRate,
     } = body;
 
     if (!customerId || !principalAmount) {
@@ -83,15 +83,19 @@ export async function POST(req: NextRequest) {
     } else {
       // Use provided loan details when no product is selected (for admin auto-approval)
       productDuration = Number(durationDays) || 60;
-      productInterestRate = Number(dailyInterestRate) || 1;
+      productInterestRate = Number(monthlyInterestRate) || 10;
       productArrearsRate = 2;
       productDocCharge = 1;
     }
 
     const principal = Number(principalAmount);
-    const totalInterest =
-      principal * (productInterestRate / 100) * productDuration;
-    const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
+    
+    // Calculate interest using flat interest method: Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
+    const durationInMonths = productDuration / 30;
+    const totalInterestAmount = Math.round(
+      principal * (productInterestRate / 100) * durationInMonths
+    );
+    const totalPayable = Math.round((principal + totalInterestAmount) * 100) / 100;
     const dailyInstallment =
       Math.round((totalPayable / productDuration) * 100) / 100;
 
@@ -103,9 +107,11 @@ export async function POST(req: NextRequest) {
       customerId: new mongoose.Types.ObjectId(customerId),
       principalAmount: principal,
       durationDays: productDuration,
-      dailyInterestRate: productInterestRate,
+      dailyInterestRate: productInterestRate / 30, // Convert monthly to daily rate for backward compatibility
+      monthlyInterestRate: productInterestRate,
       arrearsInterestRate: productArrearsRate,
       documentChargePercent: productDocCharge,
+      totalInterestAmount,
       dailyInstallment,
       totalPayable,
       remainingBalance: totalPayable,
@@ -141,7 +147,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
-    const { loanId, status, assignedEmployeeId, approvedAmount, approvalNotes } = body;
+    const { loanId, status, assignedEmployeeId, approvedAmount, approvalNotes, monthlyInterestRate } = body;
 
     if (!loanId || !status) {
       return NextResponse.json(
@@ -161,15 +167,21 @@ export async function PATCH(req: NextRequest) {
 
     if (status === "active" || status === "approved") {
       const finalAmount = Number(approvedAmount || existingLoan.principalAmount);
-      const totalInterest =
-        finalAmount *
-        (existingLoan.dailyInterestRate / 100) *
-        existingLoan.durationDays;
-      const totalPayable = Math.round((finalAmount + totalInterest) * 100) / 100;
+      const interestRate = Number(monthlyInterestRate) || existingLoan.monthlyInterestRate || 10;
+      
+      // Calculate interest using flat interest method: Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
+      const durationInMonths = existingLoan.durationDays / 30;
+      const totalInterestAmount = Math.round(
+        finalAmount * (interestRate / 100) * durationInMonths
+      );
+      const totalPayable = Math.round((finalAmount + totalInterestAmount) * 100) / 100;
       const dailyInstallment =
         Math.round((totalPayable / existingLoan.durationDays) * 100) / 100;
 
       update.approvedAmount = finalAmount;
+      update.monthlyInterestRate = interestRate;
+      update.dailyInterestRate = interestRate / 30; // Convert monthly to daily rate
+      update.totalInterestAmount = totalInterestAmount;
       update.totalPayable = totalPayable;
       update.dailyInstallment = dailyInstallment;
       update.remainingBalance = totalPayable;

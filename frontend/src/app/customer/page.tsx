@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight, Receipt, Download, Printer, X } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
@@ -31,13 +31,51 @@ const quickActions = [
   },
 ];
 
-const upcomingPayments: any[] = [];
-const recentPayments: any[] = [];
-
 export default function CustomerDashboardPage() {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [dashboardData, setDashboardData] = useState<any>(null);
+  const [customer, setCustomer] = useState<any>(null);
+
+  useEffect(() => {
+    async function fetchDashboardData() {
+      setLoading(true);
+      try {
+        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+        if (!userStr) {
+          setLoading(false);
+          return;
+        }
+
+        const user = JSON.parse(userStr);
+        const customerId = user.customerId;
+
+        if (!customerId) {
+          setLoading(false);
+          return;
+        }
+
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const response = await fetch(`${apiUrl}/customer/dashboard?customerId=${customerId}`);
+        const data = await response.json();
+
+        if (response.ok && data.stats) {
+          setDashboardData(data.stats);
+          setCustomer(data.stats.customer);
+        }
+      } catch (error) {
+        console.error("Error fetching dashboard data:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchDashboardData();
+  }, []);
+
+  const upcomingPayments = dashboardData?.upcomingPayments || [];
+  const recentPayments = dashboardData?.paymentHistory || [];
 
   const downloadReceipt = () => {
     if (!selectedPayment) return;
@@ -54,10 +92,10 @@ export default function CustomerDashboardPage() {
 ─────────────────────────────────────────────────────────────
 පාරිභෝගික විස්තර / CUSTOMER DETAILS
 ─────────────────────────────────────────────────────────────
-නම / Name: Kamal Perera
-අනන්‍ය අංකය / ID: CUS-00045
-ණය අංකය / Loan ID: LN-00045
-දුරකථන / Phone: 077 123 4567
+නම / Name: {customer?.fullName || "Customer"}
+අනන්‍ය අංකය / ID: {customer?.customerId || "-"}
+ණය අංකය / Loan ID: {selectedPayment?.loanId || "-"}
+දුරකථන / Phone: {customer?.phone || "-"}
 ─────────────────────────────────────────────────────────────
 ගෙවීම් විස්තර / PAYMENT DETAILS
 ─────────────────────────────────────────────────────────────
@@ -116,32 +154,32 @@ export default function CustomerDashboardPage() {
               CUSTOMER PORTAL
             </p>
             <h2 className="text-2xl font-extrabold mt-1 tracking-tight">
-              Welcome
+              Welcome, {customer?.fullName || "Customer"}!
             </h2>
             <p className="text-xs text-emerald-100/80 mt-2">
               TOTAL OUTSTANDING BALANCE
             </p>
             <p className="text-3xl font-extrabold mt-0.5 tabular-nums">
-              Loading...
+              {loading ? "Loading..." : `Rs. ${dashboardData?.totalOutstanding?.toLocaleString() || "0"}`}
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl p-3">
               <p className="text-emerald-100/80">Active Loans</p>
-              <p className="text-lg font-extrabold tabular-nums">-</p>
+              <p className="text-lg font-extrabold tabular-nums">{loading ? "-" : dashboardData?.activeLoans || "0"}</p>
             </div>
             <div className="bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl p-3">
               <p className="text-emerald-100/80">Next Installment</p>
-              <p className="text-lg font-extrabold tabular-nums">-</p>
+              <p className="text-lg font-extrabold tabular-nums">{loading ? "-" : `Rs. ${dashboardData?.nextInstallment?.toLocaleString() || "0"}`}</p>
             </div>
             <div className="bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl p-3">
               <p className="text-emerald-100/80">Next Payment</p>
-              <p className="text-lg font-extrabold tabular-nums">-</p>
+              <p className="text-lg font-extrabold tabular-nums">{loading ? "-" : dashboardData?.nextPaymentDate || "-"}</p>
             </div>
             <div className="bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl p-3">
               <p className="text-emerald-100/80">Total Repaid</p>
-              <p className="text-lg font-extrabold tabular-nums">-</p>
+              <p className="text-lg font-extrabold tabular-nums">{loading ? "-" : `Rs. ${dashboardData?.totalRepaid?.toLocaleString() || "0"}`}</p>
             </div>
           </div>
         </div>
@@ -187,7 +225,7 @@ export default function CustomerDashboardPage() {
               My Active Loan Summary
             </h3>
             <p className="text-slate-500">
-              Loading loan information...
+              {loading ? "Loading loan information..." : dashboardData?.activeLoans > 0 ? `${dashboardData.activeLoans} Active Loan(s)` : "No active loans"}
             </p>
           </div>
         </div>
@@ -195,19 +233,19 @@ export default function CustomerDashboardPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
           <div>
             <span className="text-slate-500 block">Original Loan</span>
-            <strong className="text-sm tabular-nums">-</strong>
+            <strong className="text-sm tabular-nums">{loading ? "-" : `Rs. ${dashboardData?.totalBorrowed?.toLocaleString() || "0"}`}</strong>
           </div>
           <div>
             <span className="text-slate-500 block">Outstanding</span>
-            <strong className="text-sm tabular-nums">-</strong>
+            <strong className="text-sm tabular-nums">{loading ? "-" : `Rs. ${dashboardData?.totalOutstanding?.toLocaleString() || "0"}`}</strong>
           </div>
           <div>
             <span className="text-slate-500 block">Total Repaid</span>
-            <strong className="text-sm tabular-nums">-</strong>
+            <strong className="text-sm tabular-nums">{loading ? "-" : `Rs. ${dashboardData?.totalRepaid?.toLocaleString() || "0"}`}</strong>
           </div>
           <div>
             <span className="text-slate-500 block">Frequency</span>
-            <strong className="text-sm">-</strong>
+            <strong className="text-sm">{loading ? "-" : "Daily"}</strong>
           </div>
         </div>
 
@@ -216,12 +254,14 @@ export default function CustomerDashboardPage() {
             <span className="font-semibold text-slate-700">
               Repayment Progress
             </span>
-            <span className="font-bold text-emerald-700 tabular-nums">-</span>
+            <span className="font-bold text-emerald-700 tabular-nums">
+              {loading ? "-" : dashboardData?.totalBorrowed > 0 ? `${Math.round((dashboardData.totalRepaid / dashboardData.totalBorrowed) * 100)}%` : "0%"}
+            </span>
           </div>
           <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full"
-              style={{ width: "0%" }}
+              style={{ width: loading ? "0%" : dashboardData?.totalBorrowed > 0 ? `${(dashboardData.totalRepaid / dashboardData.totalBorrowed) * 100}%` : "0%" }}
             />
           </div>
         </div>
@@ -369,19 +409,19 @@ export default function CustomerDashboardPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <p className="text-slate-500">නම / Name</p>
-                    <p className="font-semibold">Kamal Perera</p>
+                    <p className="font-semibold">{customer?.fullName || "Customer"}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">අනන්‍ය අංකය / ID</p>
-                    <p className="font-semibold">CUS-00045</p>
+                    <p className="font-semibold">{customer?.customerId || "-"}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">ණය අංකය / Loan ID</p>
-                    <p className="font-semibold">LN-00045</p>
+                    <p className="font-semibold">{selectedPayment?.loanId || "-"}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">දුරකථන / Phone</p>
-                    <p className="font-semibold">077 123 4567</p>
+                    <p className="font-semibold">{customer?.phone || "-"}</p>
                   </div>
                 </div>
               </div>

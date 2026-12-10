@@ -6,7 +6,6 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
   { label: "Finance Hub", href: "/admin/modules/finance-management", icon: "📊" },
-  { label: "Cashbook", href: "/admin/finance/cashbook", icon: "💵" },
   { label: "Banks", href: "/admin/finance/bank-accounts", icon: "🏛️" },
   { label: "Transactions", href: "/admin/finance/transactions", icon: "📜" },
 ];

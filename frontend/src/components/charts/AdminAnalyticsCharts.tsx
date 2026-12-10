@@ -16,20 +16,9 @@ import {
 import { ArrowRight } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 
-const weeklyCollectionData = [
-  { day: "Mon", collected: 68000, target: 75000 },
-  { day: "Tue", collected: 74000, target: 75000 },
-  { day: "Wed", collected: 81000, target: 80000 },
-  { day: "Thu", collected: 77000, target: 80000 },
-  { day: "Fri", collected: 85000, target: 85000 },
-  { day: "Sat", collected: 62000, target: 65000 },
-];
+const weeklyCollectionData = [];
 
-const portfolioData = [
-  { name: "On-Time", value: 82, color: "#059669" },
-  { name: "Due Soon", value: 12, color: "#d97706" },
-  { name: "Arrears", value: 6, color: "#e11d48" },
-];
+const portfolioData = [];
 
 export function AdminAnalyticsCharts() {
   return (
@@ -55,64 +44,70 @@ export function AdminAnalyticsCharts() {
           </ButtonLink>
         </div>
 
-        <div className="h-56 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
-              data={weeklyCollectionData}
-              margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient id="collectedGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#059669" stopOpacity={0.28} />
-                  <stop offset="95%" stopColor="#059669" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-              <XAxis
-                dataKey="day"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fontSize: 11, fill: "#64748b" }}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fontSize: 11, fill: "#64748b" }}
-                tickFormatter={(v) => `${Math.round(v / 1000)}K`}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "#ffffff",
-                  borderRadius: "12px",
-                  border: "1px solid #e2e8f0",
-                  boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.1)",
-                  fontSize: "12px",
-                }}
-                formatter={(value) => [
-                  `Rs. ${Number(value).toLocaleString()}`,
-                  "",
-                ]}
-              />
-              <Area
-                type="monotone"
-                dataKey="collected"
-                name="Collected"
-                stroke="#059669"
-                strokeWidth={2.5}
-                fill="url(#collectedGrad)"
-              />
-              <Area
-                type="monotone"
-                dataKey="target"
-                name="Target"
-                stroke="#94a3b8"
-                strokeWidth={1.5}
-                strokeDasharray="4 4"
-                fill="none"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+        {weeklyCollectionData.length === 0 ? (
+          <div className="h-56 flex items-center justify-center text-sm text-slate-500">
+            No collection data available
+          </div>
+        ) : (
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={weeklyCollectionData}
+                margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="collectedGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#059669" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#059669" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                <XAxis
+                  dataKey="day"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  tickFormatter={(v) => `${Math.round(v / 1000)}K`}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#ffffff",
+                    borderRadius: "12px",
+                    border: "1px solid #e2e8f0",
+                    boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.1)",
+                    fontSize: "12px",
+                  }}
+                  formatter={(value) => [
+                    `Rs. ${Number(value).toLocaleString()}`,
+                    "",
+                  ]}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="collected"
+                  name="Collected"
+                  stroke="#059669"
+                  strokeWidth={2.5}
+                  fill="url(#collectedGrad)"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="target"
+                  name="Target"
+                  stroke="#94a3b8"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 4"
+                  fill="none"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       {/* Loan Portfolio Donut Chart */}
@@ -123,7 +118,7 @@ export function AdminAnalyticsCharts() {
               Loan Portfolio Health
             </h3>
             <p className="text-xs text-slate-500">
-              Active portfolio distribution across 850 loans
+              Active portfolio distribution
             </p>
           </div>
           <ButtonLink
@@ -136,65 +131,70 @@ export function AdminAnalyticsCharts() {
           </ButtonLink>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-4">
-          <div className="h-44 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={portfolioData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={48}
-                  outerRadius={70}
-                  paddingAngle={3}
-                  strokeWidth={0}
-                >
-                  {portfolioData.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#ffffff",
-                    borderRadius: "12px",
-                    border: "1px solid #e2e8f0",
-                    fontSize: "12px",
-                  }}
-                  formatter={(value) => [`${value}%`, "Share"]}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+        {portfolioData.length === 0 ? (
+          <div className="h-44 flex items-center justify-center text-sm text-slate-500">
+            No portfolio data available
           </div>
-
-          <div className="space-y-2.5">
-            {portfolioData.map((item) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/60"
-              >
-                <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  {item.name}
-                </span>
-                <span className="text-sm font-extrabold text-slate-900 tabular-nums">
-                  {item.value}%
-                </span>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-4">
+              <div className="h-44 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={portfolioData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={48}
+                      outerRadius={70}
+                      paddingAngle={3}
+                      strokeWidth={0}
+                    >
+                      {portfolioData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#ffffff",
+                        borderRadius: "12px",
+                        border: "1px solid #e2e8f0",
+                        fontSize: "12px",
+                      }}
+                      formatter={(value) => [`${value}%`, "Share"]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
               </div>
-            ))}
-          </div>
-        </div>
 
-        <p className="text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
-          Total active portfolio stands at{" "}
-          <strong className="text-slate-800 tabular-nums">Rs. 2.5M</strong>{" "}
-          across <strong className="text-slate-800 tabular-nums">850</strong>{" "}
-          active loans.
-        </p>
+              <div className="space-y-2.5">
+                {portfolioData.map((item) => (
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/60"
+                  >
+                    <span className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.name}
+                    </span>
+                    <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                      {item.value}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
+              Total active portfolio
+            </p>
+          </>
+        )}
       </div>
     </section>
   );

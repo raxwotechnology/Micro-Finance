@@ -6,7 +6,6 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
   { label: "Finance Hub", href: "/admin/modules/finance-management", icon: "📊" },
-  { label: "Cashbook", href: "/admin/finance/cashbook", icon: "💵" },
   { label: "Banks", href: "/admin/finance/bank-accounts", icon: "🏛️" },
   { label: "Transactions", href: "/admin/finance/transactions", icon: "📜" },
 ];
@@ -26,8 +25,17 @@ const CATEGORIES = [
   "Other Expenses",
 ];
 
+const BANKS = [
+  { id: "bank-1", name: "Commercial Bank", account: "10023456" },
+  { id: "bank-2", name: "Sampath Bank", account: "20098765" },
+  { id: "bank-3", name: "BOC", account: "30045678" },
+  { id: "bank-4", name: "Nations Trust Bank", account: "40011223" },
+];
+
 export default function ExpenseManagementPage() {
   const [saved, setSaved] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState("Cash");
+  const [selectedBank, setSelectedBank] = useState(BANKS[0]);
 
   return (
     <DashboardShell
@@ -80,11 +88,34 @@ export default function ExpenseManagementPage() {
           </div>
           <div>
             <label className="block font-semibold text-slate-600 mb-1">Payment Method</label>
-            <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+            >
               <option>Cash</option>
               <option>Bank Account</option>
             </select>
           </div>
+          {paymentMethod === "Bank Account" && (
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Select Bank</label>
+              <select
+                value={selectedBank.id}
+                onChange={(e) => {
+                  const bank = BANKS.find((b) => b.id === e.target.value);
+                  if (bank) setSelectedBank(bank);
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                {BANKS.map((bank) => (
+                  <option key={bank.id} value={bank.id}>
+                    {bank.name} · {bank.account}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="block font-semibold text-slate-600 mb-1">Paid To</label>
             <input type="text" placeholder="CEB / Landlord / Vendor" className="w-full px-3 py-2 rounded-xl border border-slate-200" />

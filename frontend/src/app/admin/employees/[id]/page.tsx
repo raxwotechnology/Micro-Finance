@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Button } from "@/components/ui/Button";
+import { employeeService } from "@/lib/services/employeeService";
 
 const empBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -19,32 +20,57 @@ function EmployeeProfilePageContent() {
   const empId = params.id || "EMP-001";
   const isEditMode = searchParams.get("edit") === "1";
 
+  const [employee, setEmployee] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [formData, setFormData] = useState({
-    fullName: "Kasun Silva",
-    nic: "199012345678",
-    phone: "077 111 2233",
-    address: "No. 123, Main Street, Colombo",
-    email: "kasun.silva@example.com",
-    joiningDate: "2024-03-10",
-    role: "Field Collection Officer",
-    basicSalary: "25000",
-    commission: "5000",
-    status: "Active",
+    name: "",
+    email: "",
+    phone: "",
+    isActive: true,
   });
   const [isSaving, setIsSaving] = useState(false);
 
+  useEffect(() => {
+    loadEmployee();
+  }, [empId]);
+
+  async function loadEmployee() {
+    try {
+      setLoading(true);
+      const result = await employeeService.getById(empId);
+      if (result.data) {
+        setEmployee(result.data);
+        setFormData({
+          name: result.data.name || "",
+          email: result.data.email || "",
+          phone: result.data.phone || "",
+          isActive: result.data.isActive !== false,
+        });
+      }
+    } catch (error) {
+      console.error("Failed to load employee:", error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const handleSave = async () => {
     setIsSaving(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setIsSaving(false);
-    window.location.href = `/admin/employees/${empId}`;
+    try {
+      await employeeService.update(empId, formData);
+      await loadEmployee();
+      window.location.href = `/admin/employees/${empId}`;
+    } catch (error) {
+      alert("Failed to save employee");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <DashboardShell
-      title={`${empId} – Employee A`}
-      subtitle="Field Collection Officer · Active"
+      title={employee?.name || empId}
+      subtitle={employee?.isActive ? "Active" : "Inactive"}
       roleLabel="Admin"
       homeHref="/admin"
       bottomNavItems={empBottomNav}
@@ -57,19 +83,29 @@ function EmployeeProfilePageContent() {
         { label: empId },
       ]}
     >
+      {loading ? (
+        <div className="p-8 text-center text-slate-500">Loading employee...</div>
+      ) : (
+        <>
       {/* Profile KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <p className="text-xs text-slate-500">Assigned Customers</p>
-          <p className="text-2xl font-extrabold text-deep-green mt-1">45</p>
+          <p className="text-2xl font-extrabold text-deep-green mt-1">
+            {employee?.assignedCustomers?.length || 0}
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-xs text-slate-500">Monthly Salary (Basic + Commission)</p>
-          <p className="text-2xl font-extrabold text-slate-900 mt-1">Rs. 30,000</p>
+          <p className="text-xs text-slate-500">Status</p>
+          <p className="text-2xl font-extrabold text-slate-900 mt-1">
+            {employee?.isActive ? "Active" : "Inactive"}
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-xs text-slate-500">Today&apos;s Collection</p>
-          <p className="text-2xl font-extrabold text-primary-green mt-1">Rs. 40,000</p>
+          <p className="text-xs text-slate-500">Role</p>
+          <p className="text-2xl font-extrabold text-primary-green mt-1 capitalize">
+            {employee?.role || "Employee"}
+          </p>
         </div>
       </div>
 
@@ -94,18 +130,18 @@ function EmployeeProfilePageContent() {
                 <label className="block text-slate-500 mb-1">Full Name</label>
                 <input
                   type="text"
-                  value={formData.fullName}
-                  onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">NIC</label>
+                <label className="block text-slate-500 mb-1">Employee ID</label>
                 <input
                   type="text"
-                  value={formData.nic}
-                  onChange={(e) => setFormData({ ...formData, nic: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                  value={empId}
+                  disabled
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-500"
                 />
               </div>
               <div>
@@ -126,24 +162,6 @@ function EmployeeProfilePageContent() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <label className="block text-slate-500 mb-1">Address</label>
-                <input
-                  type="text"
-                  value={formData.address}
-                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-500 mb-1">Joining Date</label>
-                <input
-                  type="date"
-                  value={formData.joiningDate}
-                  onChange={(e) => setFormData({ ...formData, joiningDate: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-              </div>
             </div>
           </section>
 
@@ -155,46 +173,21 @@ function EmployeeProfilePageContent() {
                 <label className="block text-slate-500 mb-1">Role</label>
                 <input
                   type="text"
-                  value={formData.role}
-                  onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                  value={employee?.role || "employee"}
+                  disabled
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 capitalize"
                 />
               </div>
               <div>
                 <label className="block text-slate-500 mb-1">Status</label>
                 <select
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                  value={formData.isActive ? "Active" : "Inactive"}
+                  onChange={(e) => setFormData({ ...formData, isActive: e.target.value === "Active" })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 >
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
                 </select>
-              </div>
-            </div>
-          </section>
-
-          {/* Salary Details Form */}
-          <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
-            <h3 className="text-sm font-bold text-deep-green mb-4">Salary Details</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label className="block text-slate-500 mb-1">Basic Salary (Rs.)</label>
-                <input
-                  type="number"
-                  value={formData.basicSalary}
-                  onChange={(e) => setFormData({ ...formData, basicSalary: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-500 mb-1">Commission (Rs.)</label>
-                <input
-                  type="number"
-                  value={formData.commission}
-                  onChange={(e) => setFormData({ ...formData, commission: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
               </div>
             </div>
           </section>
@@ -230,27 +223,21 @@ function EmployeeProfilePageContent() {
             </div>
             <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-slate-500">Full Name</span>
-              <span className="font-semibold">Kasun Silva (Employee A)</span>
-            </div>
-            <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-500">NIC</span>
-              <span className="font-semibold">199012345678</span>
+              <span className="font-semibold">{employee?.name || "-"}</span>
             </div>
             <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-slate-500">Phone</span>
-              <span className="font-semibold">077 111 2233</span>
+              <span className="font-semibold">{employee?.phone || "-"}</span>
             </div>
             <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-slate-500">Email</span>
-              <span className="font-semibold">kasun.silva@example.com</span>
+              <span className="font-semibold">{employee?.email || "-"}</span>
             </div>
             <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-500">Joining Date</span>
-              <span className="font-semibold">2024-03-10</span>
-            </div>
-            <div className="sm:col-span-2 flex justify-between p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-500">Address</span>
-              <span className="font-semibold">No. 123, Main Street, Colombo</span>
+              <span className="text-slate-500">Joined Date</span>
+              <span className="font-semibold">
+                {employee?.createdAt ? new Date(employee.createdAt).toLocaleDateString() : "-"}
+              </span>
             </div>
           </div>
         </section>
@@ -261,30 +248,13 @@ function EmployeeProfilePageContent() {
           <div className="text-xs text-slate-600 space-y-2">
             <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-slate-500">Role</span>
-              <span className="font-semibold">Field Collection Officer</span>
+              <span className="font-semibold capitalize">{employee?.role || "Employee"}</span>
             </div>
             <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-slate-500">Status</span>
-              <span className="font-semibold text-emerald-600">Active</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Salary Details */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
-          <h3 className="text-sm font-bold text-deep-green mb-4">Salary Details</h3>
-          <div className="text-xs text-slate-600 space-y-2">
-            <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-500">Basic Salary</span>
-              <span className="font-semibold">Rs. 25,000</span>
-            </div>
-            <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-500">Commission</span>
-              <span className="font-semibold">Rs. 5,000</span>
-            </div>
-            <div className="flex justify-between p-3 bg-emerald-50 rounded-xl border border-emerald-200">
-              <span className="text-emerald-700 font-semibold">Total Monthly Salary</span>
-              <span className="font-bold text-emerald-700">Rs. 30,000</span>
+              <span className={`font-semibold ${employee?.isActive ? "text-emerald-600" : "text-slate-600"}`}>
+                {employee?.isActive ? "Active" : "Inactive"}
+              </span>
             </div>
           </div>
         </section>
@@ -293,48 +263,31 @@ function EmployeeProfilePageContent() {
         <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
           <h3 className="text-sm font-bold text-deep-green mb-4">Assigned Customers</h3>
           <div className="text-xs text-slate-600">
-            <p className="mb-3">45 active customers assigned to this employee:</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="p-3 bg-slate-50 rounded-xl">CUS-1001 - Nimal Perera</div>
-              <div className="p-3 bg-slate-50 rounded-xl">CUS-1003 - Sunil Bandara</div>
-              <div className="p-3 bg-slate-50 rounded-xl">CUS-1005 - Priya Kumari</div>
-              <div className="p-3 bg-slate-50 rounded-xl">CUS-1007 - Kamala Jayawardena</div>
-            </div>
-          </div>
-        </section>
-
-        {/* Collection History */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
-          <h3 className="text-sm font-bold text-deep-green mb-4">Collection History</h3>
-          <div className="text-xs text-slate-600 space-y-2">
-            <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-500">Today's Collection</span>
-              <span className="font-bold text-emerald-600">Rs. 40,000</span>
-            </div>
-            <div className="flex justify-between p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-500">Cash Handover Status</span>
-              <span className="font-semibold text-amber-600">Submitted</span>
-            </div>
-          </div>
-        </section>
-
-        {/* Activity Logs */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
-          <h3 className="text-sm font-bold text-deep-green mb-4">Activity Logs</h3>
-          <div className="text-xs text-slate-600 space-y-2">
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-400">09:42 AM</span> - Recorded payment PAY-9001 (Rs. 1,000) for CUS-1001
-            </div>
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-400">10:15 AM</span> - Recorded payment PAY-9002 (Rs. 1,500) for CUS-1002
-            </div>
-            <div className="p-3 bg-slate-50 rounded-xl">
-              <span className="text-slate-400">11:30 AM</span> - Cash handover submitted for verification
-            </div>
+            {employee?.assignedCustomers?.length === 0 ? (
+              <p className="text-slate-500">No customers assigned yet.</p>
+            ) : (
+              <>
+                <p className="mb-3">{employee?.assignedCustomers?.length || 0} customers assigned to this employee:</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {employee?.assignedCustomers?.slice(0, 8).map((c: any) => (
+                    <div key={c._id} className="p-3 bg-slate-50 rounded-xl">
+                      {c.customerId} - {c.fullName}
+                    </div>
+                  ))}
+                  {(employee?.assignedCustomers?.length || 0) > 8 && (
+                    <div className="p-3 bg-slate-50 rounded-xl text-slate-500">
+                      +{employee.assignedCustomers.length - 8} more...
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </section>
       </div>
         </>
+      )}
+      </>
       )}
     </DashboardShell>
   );

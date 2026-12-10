@@ -37,93 +37,6 @@ interface CollectionRow {
   status: PaymentStatus;
 }
 
-const initialCollections: CollectionRow[] = [
-  {
-    paymentId: "PAY-9001",
-    customerId: "CUS-1001",
-    customerName: "Nimal Perera",
-    nic: "198812345678",
-    loanId: "LN1001",
-    employee: "Employee A",
-    dueAmount: 1000,
-    paidAmount: 1000,
-    paymentTime: "09:42 AM",
-    paymentDate: new Date().toISOString().split('T')[0],
-    method: "Cash",
-    status: "Paid",
-  },
-  {
-    paymentId: "PAY-9002",
-    customerId: "CUS-1002",
-    customerName: "Kamala Jayawardena",
-    nic: "199256789012",
-    loanId: "LN1002",
-    employee: "Employee B",
-    dueAmount: 1500,
-    paidAmount: 1000,
-    paymentTime: "11:15 AM",
-    paymentDate: new Date().toISOString().split('T')[0],
-    method: "Cash",
-    status: "Partial",
-  },
-  {
-    paymentId: "PAY-9003",
-    customerId: "CUS-1003",
-    customerName: "Sunil Bandara",
-    nic: "198534567890",
-    loanId: "LN1003",
-    employee: "Employee C",
-    dueAmount: 1200,
-    paidAmount: 0,
-    paymentTime: "-",
-    paymentDate: new Date().toISOString().split('T')[0],
-    method: "Cash",
-    status: "Pending",
-  },
-  {
-    paymentId: "PAY-9004",
-    customerId: "CUS-1004",
-    customerName: "Ruwan Jayasinghe",
-    nic: "199078901234",
-    loanId: "LN1004",
-    employee: "Employee A",
-    dueAmount: 2000,
-    paidAmount: 2000,
-    paymentTime: "10:30 AM",
-    paymentDate: new Date(Date.now() - 86400000).toISOString().split('T')[0],
-    method: "Cash",
-    status: "Paid",
-  },
-  {
-    paymentId: "PAY-9005",
-    customerId: "CUS-1005",
-    customerName: "Priya Kumari",
-    nic: "199389012345",
-    loanId: "LN1005",
-    employee: "Employee B",
-    dueAmount: 1800,
-    paidAmount: 1500,
-    paymentTime: "02:45 PM",
-    paymentDate: new Date(Date.now() - 86400000).toISOString().split('T')[0],
-    method: "Bank Transfer",
-    status: "Partial",
-  },
-  {
-    paymentId: "PAY-9006",
-    customerId: "CUS-1006",
-    customerName: "Kasun Perera",
-    nic: "199012345678",
-    loanId: "LN1006",
-    employee: "Employee C",
-    dueAmount: 2500,
-    paidAmount: 2500,
-    paymentTime: "08:15 AM",
-    paymentDate: new Date(Date.now() - 172800000).toISOString().split('T')[0],
-    method: "Cash",
-    status: "Paid",
-  },
-];
-
 const statusTone: Record<PaymentStatus, BadgeTone> = {
   Paid: "emerald",
   Partial: "amber",
@@ -151,13 +64,89 @@ function TodaysCollectionsPageContent() {
   const [isLoading, setIsLoading] = useState(false);
   const [customerSuggestions, setCustomerSuggestions] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [collections, setCollections] = useState<CollectionRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [employees, setEmployees] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchCollections();
+    fetchEmployees();
+  }, []);
+
+  const fetchEmployees = async () => {
+    try {
+      const response = await fetch(`${API_URL}/employees`);
+      const data = await response.json();
+      if (data.employees) {
+        setEmployees(data.employees);
+      }
+    } catch (error) {
+      console.error("Failed to fetch employees:", error);
+    }
+  };
+
+  const mapCollectionToRow = (c: any): CollectionRow => {
+    const collectedAt = c.collectedAt ? new Date(c.collectedAt) : null;
+    const statusRaw = String(c.status || "paid").toLowerCase();
+    const status: PaymentStatus =
+      statusRaw === "partial"
+        ? "Partial"
+        : statusRaw === "paid"
+          ? "Paid"
+          : "Pending";
+
+    const methodRaw = String(c.paymentMethod || "cash").toLowerCase();
+    const method: "Cash" | "Bank Transfer" =
+      methodRaw === "bank_transfer" || methodRaw === "online"
+        ? "Bank Transfer"
+        : "Cash";
+
+    const dueAmount =
+      Number(c.expectedPayment) ||
+      Number(c.loanId?.dailyInstallment) ||
+      Number(c.amountPaid) ||
+      0;
+
+    return {
+      paymentId: c.receiptNumber || c._id || "-",
+      customerId: c.customerId?.customerId || c.customerId?._id || "-",
+      customerName: c.customerId?.fullName || "Unknown",
+      nic: c.customerId?.nic || "-",
+      loanId: c.loanId?.loanId || "-",
+      employee: c.employeeId?.name || "Unassigned",
+      dueAmount,
+      paidAmount: Number(c.totalReceived ?? c.amountPaid ?? 0),
+      paymentTime: collectedAt
+        ? collectedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+        : "-",
+      paymentDate: collectedAt ? collectedAt.toISOString().split("T")[0] : "-",
+      method,
+      status,
+    };
+  };
+
+  const fetchCollections = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/collections`);
+      const data = await response.json();
+      if (data.collections) {
+        setCollections(data.collections.map(mapCollectionToRow));
+      }
+    } catch (error) {
+      console.error("Failed to fetch collections:", error);
+      toast.error("Failed to load collections");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const filtered = useMemo(() => {
-    return initialCollections.filter((row) => {
+    return collections.filter((row) => {
       if (
         customerQuery &&
         !row.customerName.toLowerCase().includes(customerQuery.toLowerCase()) &&
-        !row.nic.includes(customerQuery)
+        !row.nic.toLowerCase().includes(customerQuery.toLowerCase())
       ) {
         return false;
       }
@@ -178,7 +167,7 @@ function TodaysCollectionsPageContent() {
       }
       return true;
     });
-  }, [customerQuery, loanQuery, employeeFilter, statusFilter, methodFilter, selectedDate]);
+  }, [collections, customerQuery, loanQuery, employeeFilter, statusFilter, methodFilter, selectedDate]);
 
   // Payment History Functions
   const searchCustomer = async () => {
@@ -739,9 +728,11 @@ function TodaysCollectionsPageContent() {
           className="px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
         >
           <option value="All">Employee: All</option>
-          <option value="Employee A">Employee A</option>
-          <option value="Employee B">Employee B</option>
-          <option value="Employee C">Employee C</option>
+          {employees.map((emp) => (
+            <option key={emp._id} value={emp.name || emp.fullName}>
+              {emp.name || emp.fullName}
+            </option>
+          ))}
         </select>
         <select
           value={statusFilter}
@@ -783,7 +774,16 @@ function TodaysCollectionsPageContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filtered.map((row) => (
+              {/* Loading and empty states */}
+              {loading ? (
+                <tr>
+                  <td colSpan={10} className="py-8 text-center text-slate-500">Loading collections...</td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="py-8 text-center text-slate-500">No collection records found</td>
+                </tr>
+              ) : filtered.map((row) => (
                 <tr key={row.paymentId} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-4 font-bold text-emerald-700 tabular-nums">
                     {row.paymentId}

@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import jsPDF from "jspdf";
 
 const salaryBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -11,7 +12,298 @@ const salaryBottomNav: BottomNavItem[] = [
   { label: "Payslips", href: "/admin/salary/payslips", icon: "📄" },
 ];
 
+const months = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 export default function PayslipsPage() {
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
+  const [selectedYear, setSelectedYear] = useState(2026);
+  const [selectedMonth, setSelectedMonth] = useState(months[10]);
+  const [loading, setLoading] = useState(false);
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+  const gross = (selectedEmployee?.basicSalary || 0) + (selectedEmployee?.commission || 0) + (selectedEmployee?.allowances || 0) + (selectedEmployee?.bonus || 0);
+  const net = Math.max(0, gross - (selectedEmployee?.deductions || 0));
+
+  useEffect(() => {
+    fetchEmployees();
+  }, []);
+
+  const fetchEmployees = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${apiUrl}/employees`);
+      const data = await response.json();
+      if (data.employees) {
+        setEmployees(data.employees);
+        if (data.employees.length > 0) {
+          setSelectedEmployee(data.employees[0]);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to fetch employees:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownloadPDF = () => {
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    let y = 15;
+
+    // Header
+    pdf.setFontSize(16);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('Microfinance Management System', 20, y);
+    y += 6;
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('123 Business Park, Colombo, Sri Lanka', 20, y);
+    y += 5;
+    pdf.text('Tel: +94 11 234 5678 | Email: finance@microfinance.lk', 20, y);
+    y += 10;
+
+    // Right side header info
+    pdf.setFontSize(8);
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('PAYSLIP', pageWidth - 20, 20, { align: 'right' });
+    pdf.setFontSize(14);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(`${selectedMonth} ${selectedYear}`, pageWidth - 20, 26, { align: 'right' });
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text(`Generated: ${new Date().toLocaleDateString()}`, pageWidth - 20, 32, { align: 'right' });
+
+    // Line separator
+    y = 42;
+    pdf.setDrawColor(30, 41, 59);
+    pdf.setLineWidth(0.5);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 12;
+
+    // Employee Information Box
+    pdf.setFillColor(248, 250, 252);
+    pdf.rect(20, y, pageWidth - 40, 25, 'F');
+    y += 6;
+    pdf.setFontSize(11);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('Employee Information', 25, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(25, y, pageWidth - 25, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Employee ID', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedEmployee?.employeeId || selectedEmployee?.id || 'N/A', 70, y);
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Employee Name', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedEmployee?.fullName || selectedEmployee?.name || 'N/A', 70, y);
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Pay Period', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`${selectedMonth} ${selectedYear}`, 70, y);
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Payment Status', 25, y);
+    pdf.setTextColor(16, 185, 129);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('Paid', 70, y);
+    y += 15;
+
+    // Earnings Section
+    pdf.setFontSize(11);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('Earnings', 20, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Basic Salary', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${(selectedEmployee?.basicSalary || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Commission', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${(selectedEmployee?.commission || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Allowances (Transport / Fuel / Meal)', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${(selectedEmployee?.allowances || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Performance Bonus', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${(selectedEmployee?.bonus || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 6;
+
+    pdf.setFillColor(248, 250, 252);
+    pdf.rect(20, y, pageWidth - 40, 8, 'F');
+    y += 6;
+    pdf.setDrawColor(30, 41, 59);
+    pdf.setLineWidth(0.5);
+    pdf.line(20, y - 4, pageWidth - 20, y - 4);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('Total Earnings', 25, y);
+    pdf.text(`Rs. ${gross.toLocaleString()}`, pageWidth - 25, y, { align: 'right' });
+    y += 12;
+
+    // Deductions Section
+    pdf.setFontSize(11);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('Deductions', 20, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('No-pay Leave / Advance / Statutory', 20, y);
+    pdf.setTextColor(220, 38, 38);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`- Rs. ${(selectedEmployee?.deductions || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 15;
+
+    // Net Salary Box
+    pdf.setFillColor(236, 253, 245);
+    pdf.setDrawColor(167, 243, 208);
+    pdf.setLineWidth(1);
+    pdf.rect(20, y, pageWidth - 40, 15, 'FD');
+    y += 10;
+    pdf.setFontSize(12);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('Net Salary Payable', 30, y);
+    pdf.setFontSize(16);
+    pdf.setTextColor(4, 120, 87);
+    pdf.text(`Rs. ${net.toLocaleString()}`, pageWidth - 30, y, { align: 'right' });
+    y += 18;
+
+    // Payment Details
+    pdf.setFontSize(11);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('Payment Details', 20, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Payment Method', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('Bank Transfer', 70, y);
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Bank Name', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('Commercial Bank', 70, y);
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Branch', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('Colombo Main', 70, y);
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Account Number', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('10023456', 70, y);
+    y += 15;
+
+    // Signatures
+    pdf.setDrawColor(30, 41, 59);
+    pdf.setLineWidth(0.5);
+    pdf.line(20, y, 70, y);
+    y += 5;
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Employee Signature', 20, y);
+
+    pdf.line(pageWidth - 70, y - 5, pageWidth - 20, y - 5);
+    pdf.text('Authorized Signature', pageWidth - 70, y);
+    y += 20;
+
+    // Footer
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('This is a computer-generated payslip. No signature required.', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.text(`Generated on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}`, pageWidth / 2, y, { align: 'center' });
+
+    pdf.save(`Payslip_${selectedEmployee?.employeeId || selectedEmployee?.id || 'EMP'}_${selectedMonth}_${selectedYear}.pdf`);
+  };
   return (
     <DashboardShell
       title="Payslips"
@@ -27,46 +319,197 @@ export default function PayslipsPage() {
         { label: "Payslips" },
       ]}
     >
-      <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-xs max-w-xl mx-auto text-xs space-y-5">
-        <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-primary-green">
-              MICROFINANCE MANAGEMENT SYSTEM
-            </p>
-            <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">SALARY SLIP</h2>
+      <div className="max-w-4xl mx-auto">
+        {/* Selection Controls */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-6 shadow-xs">
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1.5 text-sm">Select Employee</label>
+              <select
+                value={selectedEmployee?._id || ""}
+                onChange={(e) => {
+                  const emp = employees.find((employee) => employee._id === e.target.value);
+                  if (emp) setSelectedEmployee(emp);
+                }}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 font-semibold bg-white text-sm"
+              >
+                {loading ? (
+                  <option>Loading...</option>
+                ) : employees.length === 0 ? (
+                  <option>No employees found</option>
+                ) : employees.map((emp) => (
+                  <option key={emp._id} value={emp._id}>
+                    {emp.employeeId || emp.id} · {emp.fullName || emp.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1.5 text-sm">Year</label>
+              <input
+                type="number"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value) || 2026)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 font-semibold text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1.5 text-sm">Month</label>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 font-semibold bg-white text-sm"
+              >
+                {months.map((month) => (
+                  <option key={month} value={month}>
+                    {month}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-            Paid · PAY-001
-          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-slate-600">
-          <div>Employee: <strong className="text-slate-900">Employee A</strong></div>
-          <div>Employee ID: <strong className="text-slate-900">EMP-001</strong></div>
-          <div>Payroll Month: <strong className="text-slate-900">November 2026</strong></div>
+        {/* Professional Salary Slip */}
+        <div className="bg-white border-2 border-slate-300 rounded-lg shadow-lg p-8 text-sm">
+          {/* Header */}
+          <div className="flex justify-between items-start border-b-2 border-slate-800 pb-4 mb-6">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Microfinance Management System</h1>
+              <p className="text-slate-600 mt-1">123 Business Park, Colombo, Sri Lanka</p>
+              <p className="text-slate-600">Tel: +94 11 234 5678 | Email: finance@microfinance.lk</p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-slate-500">PAYSLIP</p>
+              <p className="text-lg font-bold text-slate-900">{selectedMonth} {selectedYear}</p>
+              <p className="text-xs text-slate-500 mt-1">Generated: {new Date().toLocaleDateString()}</p>
+            </div>
+          </div>
+
+          {/* Employee Information */}
+          <div className="bg-slate-50 rounded-lg p-4 mb-6">
+            <h2 className="text-base font-bold text-slate-900 mb-3 border-b border-slate-200 pb-2">Employee Information</h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div>
+                <p className="text-xs text-slate-500">Employee ID</p>
+                <p className="font-semibold text-slate-900">{selectedEmployee?.employeeId || selectedEmployee?.id || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Employee Name</p>
+                <p className="font-semibold text-slate-900">{selectedEmployee?.fullName || selectedEmployee?.name || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Pay Period</p>
+                <p className="font-semibold text-slate-900">{selectedMonth} {selectedYear}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Payment Status</p>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold">Paid</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Earnings Section */}
+          <div className="mb-6">
+            <h2 className="text-base font-bold text-slate-900 mb-3 border-b border-slate-200 pb-2">Earnings</h2>
+            <table className="w-full">
+              <tbody>
+                <tr className="border-b border-slate-100">
+                  <td className="py-2 text-slate-600">Basic Salary</td>
+                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.basicSalary || 0).toLocaleString()}</td>
+                </tr>
+                <tr className="border-b border-slate-100">
+                  <td className="py-2 text-slate-600">Commission</td>
+                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.commission || 0).toLocaleString()}</td>
+                </tr>
+                <tr className="border-b border-slate-100">
+                  <td className="py-2 text-slate-600">Allowances (Transport / Fuel / Meal)</td>
+                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.allowances || 0).toLocaleString()}</td>
+                </tr>
+                <tr className="border-b border-slate-100">
+                  <td className="py-2 text-slate-600">Performance Bonus</td>
+                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.bonus || 0).toLocaleString()}</td>
+                </tr>
+                <tr className="border-b-2 border-slate-800 bg-slate-50">
+                  <td className="py-2 font-bold text-slate-900">Total Earnings</td>
+                  <td className="py-2 text-right font-bold text-slate-900">Rs. {gross.toLocaleString()}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          {/* Deductions Section */}
+          <div className="mb-6">
+            <h2 className="text-base font-bold text-slate-900 mb-3 border-b border-slate-200 pb-2">Deductions</h2>
+            <table className="w-full">
+              <tbody>
+                <tr className="border-b border-slate-100">
+                  <td className="py-2 text-slate-600">No-pay Leave / Advance / Statutory</td>
+                  <td className="py-2 text-right font-semibold text-rose-600">- Rs. {(selectedEmployee?.deductions || 0).toLocaleString()}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          {/* Net Salary */}
+          <div className="bg-emerald-50 border-2 border-emerald-200 rounded-lg p-4 mb-6">
+            <div className="flex justify-between items-center">
+              <span className="text-lg font-bold text-slate-900">Net Salary Payable</span>
+              <span className="text-2xl font-extrabold text-emerald-700">Rs. {net.toLocaleString()}</span>
+            </div>
+          </div>
+
+          {/* Payment Details */}
+          <div className="mb-6">
+            <h2 className="text-base font-bold text-slate-900 mb-3 border-b border-slate-200 pb-2">Payment Details</h2>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-xs text-slate-500">Payment Method</p>
+                <p className="font-semibold text-slate-900">Bank Transfer</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Bank Name</p>
+                <p className="font-semibold text-slate-900">Commercial Bank</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Branch</p>
+                <p className="font-semibold text-slate-900">Colombo Main</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Account Number</p>
+                <p className="font-semibold text-slate-900">10023456</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Signatures */}
+          <div className="grid grid-cols-2 gap-8 mt-8 pt-6 border-t-2 border-slate-800">
+            <div>
+              <p className="text-xs text-slate-500 mb-8">Employee Signature</p>
+              <div className="border-b border-slate-400"></div>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 mb-8">Authorized Signature</p>
+              <div className="border-b border-slate-400"></div>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="mt-8 pt-4 border-t border-slate-200 text-center text-xs text-slate-500">
+            <p>This is a computer-generated payslip. No signature required.</p>
+            <p>Generated on {new Date().toLocaleDateString()} at {new Date().toLocaleTimeString()}</p>
+          </div>
         </div>
 
-        <div className="border-t border-b border-slate-200 py-3 space-y-2">
-          <div className="flex justify-between"><span>Basic Salary</span><span className="font-semibold">Rs. 30,000</span></div>
-          <div className="flex justify-between"><span>Commission</span><span className="font-semibold">Rs. 5,000</span></div>
-          <div className="flex justify-between"><span>Allowances</span><span className="font-semibold">Rs. 2,000</span></div>
-          <div className="flex justify-between"><span>Bonus</span><span className="font-semibold">Rs. 1,000</span></div>
-          <div className="flex justify-between font-bold text-slate-800 pt-1 border-t border-slate-100"><span>Total Earnings</span><span>Rs. 38,000</span></div>
-          <div className="flex justify-between text-rose-600"><span>Deductions</span><span>- Rs. 2,000</span></div>
-        </div>
-
-        <div className="flex items-center justify-between text-base font-extrabold text-deep-green">
-          <span>Net Salary</span>
-          <span>Rs. 36,000</span>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
+        {/* Download Button */}
+        <div className="flex justify-end mt-6">
           <button
             type="button"
-            onClick={() => window.print()}
-            className="px-4 py-2 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold"
+            onClick={handleDownloadPDF}
+            className="px-6 py-3 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold flex items-center gap-2"
           >
-            🖨️ Print / Download PDF
+            <span>📄</span>
+            Download PDF
           </button>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
 import { Loan } from "@/models/Loan";
 import { Collection } from "@/models/Collection";
+import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 
 export async function GET(
   _req: NextRequest,
@@ -12,10 +13,19 @@ export async function GET(
     const { id } = await context.params;
     await connectDB();
 
-    const customer = await Customer.findById(id).populate(
+    // Try to find by customerId first, then by _id
+    let customer = await Customer.findOne({ customerId: id }).populate(
       "assignedEmployeeId",
       "name email phone"
     );
+
+    if (!customer) {
+      // If not found by customerId, try by _id
+      customer = await Customer.findById(id).populate(
+        "assignedEmployeeId",
+        "name email phone"
+      );
+    }
 
     if (!customer) {
       return NextResponse.json(
@@ -24,32 +34,62 @@ export async function GET(
       );
     }
 
-    const loans = await Loan.find({ customerId: id })
+    const loans = await Loan.find({ customerId: customer._id })
       .populate("loanProductId", "name durationDays")
       .sort({ createdAt: -1 });
 
-    const collections = await Collection.find({ customerId: id })
+    const collections = await Collection.find({ customerId: customer._id })
       .populate("loanId", "loanId dailyInstallment")
       .populate("employeeId", "name")
       .sort({ collectedAt: -1 });
 
-    const totalLoans = loans.reduce((sum, l) => sum + l.principalAmount, 0);
+    const loanIds = loans.map((l) => l._id);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const overdueSchedules = await RepaymentSchedule.find({
+      loanId: { $in: loanIds },
+      status: { $in: ["pending", "partial", "missed"] },
+      dueDate: { $lt: today },
+    });
+
+    const arrearsAmount = overdueSchedules.reduce((sum, s) => {
+      const remaining = Math.max(0, (s.amount || 0) - (s.paidAmount || 0));
+      return sum + remaining + (s.lateInterestAmount || 0) - (s.lateInterestPaid || 0);
+    }, 0);
+
+    const totalLoanAmount = loans.reduce((sum, l) => sum + l.principalAmount, 0);
     const outstandingBalance = loans.reduce(
       (sum, l) => sum + l.remainingBalance,
       0
     );
-    const totalPaid = collections.reduce((sum, c) => sum + c.amountPaid, 0);
-    const totalArrears = 0;
+    const totalPaid = collections.reduce(
+      (sum, c) => sum + (c.totalReceived || c.amountPaid || 0),
+      0
+    );
+    const lastPayment = collections[0];
+    const lastPaymentDate = lastPayment?.collectedAt
+      ? new Date(lastPayment.collectedAt).toISOString().split("T")[0]
+      : "-";
+    const lastPaymentAmount = lastPayment
+      ? lastPayment.totalReceived || lastPayment.amountPaid || 0
+      : 0;
 
     return NextResponse.json({
       customer,
       loans,
       collections,
       summary: {
-        totalLoans,
+        totalLoans: loans.length,
+        activeLoans: loans.filter((l) => l.status === "active").length,
+        totalLoanAmount,
         outstandingBalance,
         totalPaid,
-        totalArrears,
+        lastPaymentDate,
+        lastPaymentAmount,
+        arrearsCount: overdueSchedules.length,
+        arrearsAmount,
+        totalArrears: arrearsAmount,
       },
     });
   } catch (error) {

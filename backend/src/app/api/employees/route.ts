@@ -1,18 +1,69 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { User } from "@/models/User";
+import bcrypt from "bcryptjs";
 
 export async function GET() {
   try {
     await connectDB();
-    const employees = await User.find({ role: "employee", isActive: true })
-      .select("_id name email phone")
+    const employees = await User.find({ role: "employee" })
+      .select(
+        "_id name email phone isActive basicSalary bankAccount bankName commissionRate salaryEffectiveDate"
+      )
       .sort({ name: 1 });
     return NextResponse.json({ employees });
   } catch (error) {
     console.error("GET /api/employees error:", error);
     return NextResponse.json(
       { error: "Failed to fetch employees" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    await connectDB();
+    const body = await request.json();
+    const { name, email, phone, password } = body;
+
+    if (!name || !email || !phone || !password) {
+      return NextResponse.json(
+        { error: "Name, email, phone, and password are required" },
+        { status: 400 }
+      );
+    }
+
+    // Check if employee with email already exists
+    const existingEmployee = await User.findOne({ email });
+    if (existingEmployee) {
+      return NextResponse.json(
+        { error: "Employee with this email already exists" },
+        { status: 400 }
+      );
+    }
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Create new employee
+    const employee = await User.create({
+      name,
+      email,
+      phone,
+      password: hashedPassword,
+      role: "employee",
+      isActive: true,
+    });
+
+    return NextResponse.json(
+      { employee },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error("POST /api/employees error:", error);
+    return NextResponse.json(
+      { error: "Failed to create employee" },
       { status: 500 }
     );
   }

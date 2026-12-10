@@ -4,15 +4,24 @@ export interface IInterestSettings extends Document {
   interestType: "flat" | "reducing";
   normalInterestRate: number;
   calculationBasis: "daily" | "monthly" | "loan_period";
+  // Late Interest Settings
+  lateInterestEnabled: boolean;
+  gracePeriodDays: number;
+  lateInterestCalculationType: "daily" | "weekly" | "monthly" | "one_time";
+  lateInterestRate: number;
+  lateInterestRateType: "percentage" | "fixed";
+  lateInterestCalculationBase: "overdue_installment" | "outstanding_balance";
+  maxLateInterestAmount: number;
+  compoundingMethod: "simple" | "compound";
+  // Legacy fields for backward compatibility
   latePaymentInterestRate: number;
   arrearsInterestRate: number;
   penaltyMethod: "fixed" | "percentage";
   penaltyValue: number;
-  gracePeriodDays: number;
   arrearsStartAfterDays: number;
   lateInterestFrequency: "daily" | "per_missed_installment";
-  compoundingMethod: "simple" | "compound";
   maxPenaltyAmount: number;
+  // General Settings
   dailyCollectionEnabled?: boolean;
   partialPaymentsEnabled?: boolean;
   advancePaymentsEnabled?: boolean;
@@ -30,6 +39,32 @@ const InterestSettingsSchema = new Schema<IInterestSettings>(
       enum: ["daily", "monthly", "loan_period"],
       default: "daily",
     },
+    // Late Interest Settings
+    lateInterestEnabled: { type: Boolean, default: true },
+    gracePeriodDays: { type: Number, default: 0 },
+    lateInterestCalculationType: {
+      type: String,
+      enum: ["daily", "weekly", "monthly", "one_time"],
+      default: "daily",
+    },
+    lateInterestRate: { type: Number, default: 2 },
+    lateInterestRateType: {
+      type: String,
+      enum: ["percentage", "fixed"],
+      default: "percentage",
+    },
+    lateInterestCalculationBase: {
+      type: String,
+      enum: ["overdue_installment", "outstanding_balance"],
+      default: "overdue_installment",
+    },
+    maxLateInterestAmount: { type: Number, default: 5000 },
+    compoundingMethod: {
+      type: String,
+      enum: ["simple", "compound"],
+      default: "simple",
+    },
+    // Legacy fields for backward compatibility
     latePaymentInterestRate: { type: Number, default: 2 },
     arrearsInterestRate: { type: Number, default: 2 },
     penaltyMethod: {
@@ -38,19 +73,14 @@ const InterestSettingsSchema = new Schema<IInterestSettings>(
       default: "percentage",
     },
     penaltyValue: { type: Number, default: 2 },
-    gracePeriodDays: { type: Number, default: 0 },
     arrearsStartAfterDays: { type: Number, default: 1 },
     lateInterestFrequency: {
       type: String,
       enum: ["daily", "per_missed_installment"],
       default: "daily",
     },
-    compoundingMethod: {
-      type: String,
-      enum: ["simple", "compound"],
-      default: "simple",
-    },
     maxPenaltyAmount: { type: Number, default: 5000 },
+    // General Settings
     dailyCollectionEnabled: { type: Boolean, default: true },
     partialPaymentsEnabled: { type: Boolean, default: true },
     advancePaymentsEnabled: { type: Boolean, default: true },

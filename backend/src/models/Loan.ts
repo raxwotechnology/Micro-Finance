@@ -22,8 +22,10 @@ export interface ILoan extends Document {
   approvalNotes?: string;
   durationDays: number;
   dailyInterestRate: number;
+  monthlyInterestRate: number;
   arrearsInterestRate: number;
   documentChargePercent: number;
+  totalInterestAmount: number;
   dailyInstallment: number;
   totalPayable: number;
   remainingBalance: number;
@@ -50,8 +52,10 @@ const LoanSchema = new Schema<ILoan>(
     approvalNotes: { type: String, trim: true },
     durationDays: { type: Number, required: true },
     dailyInterestRate: { type: Number, required: true },
+    monthlyInterestRate: { type: Number, required: true },
     arrearsInterestRate: { type: Number, required: true },
     documentChargePercent: { type: Number, required: true },
+    totalInterestAmount: { type: Number, required: true },
     dailyInstallment: { type: Number, required: true },
     totalPayable: { type: Number, required: true },
     remainingBalance: { type: Number, required: true },

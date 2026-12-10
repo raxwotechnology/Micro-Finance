@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const collectionBottomNav: BottomNavItem[] = [
@@ -11,53 +11,33 @@ const collectionBottomNav: BottomNavItem[] = [
   { label: "Handovers", href: "/admin/cash", icon: "🤝" },
 ];
 
-const employees = [
-  { 
-    name: "Employee A", 
-    expected: 45000, 
-    collected: 40000, 
-    customers: 32, 
-    loans: 28, 
-    handover: "Submitted (Rs. 40,000)",
-    overdue: 3,
-    partial: 2,
-    visits: 25,
-    region: "Colombo North",
-    lastCollection: "2:30 PM",
-    avgPerCustomer: 1250
-  },
-  { 
-    name: "Employee B", 
-    expected: 35000, 
-    collected: 35000, 
-    customers: 25, 
-    loans: 22, 
-    handover: "Verified (Rs. 35,000)",
-    overdue: 0,
-    partial: 1,
-    visits: 22,
-    region: "Colombo South",
-    lastCollection: "1:45 PM",
-    avgPerCustomer: 1400
-  },
-  { 
-    name: "Employee C", 
-    expected: 45000, 
-    collected: 23500, 
-    customers: 30, 
-    loans: 26, 
-    handover: "Pending",
-    overdue: 8,
-    partial: 4,
-    visits: 18,
-    region: "Colombo Central",
-    lastCollection: "12:15 PM",
-    avgPerCustomer: 783
-  },
-];
-
 export default function EmployeeCollectionsPage() {
-  const [selected, setSelected] = useState(employees[0]);
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [selected, setSelected] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+  useEffect(() => {
+    fetchEmployees();
+  }, []);
+
+  const fetchEmployees = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${apiUrl}/employees`);
+      const data = await response.json();
+      if (data.employees) {
+        setEmployees(data.employees);
+        if (data.employees.length > 0) {
+          setSelected(data.employees[0]);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to fetch employees:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <DashboardShell
@@ -86,7 +66,15 @@ export default function EmployeeCollectionsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {employees.map((emp) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-slate-500">Loading employees...</td>
+                </tr>
+              ) : employees.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-slate-500">No employees found</td>
+                </tr>
+              ) : employees.map((emp) => (
                 <tr
                   key={emp.name}
                   onClick={() => setSelected(emp)}
@@ -100,12 +88,15 @@ export default function EmployeeCollectionsPage() {
                   <td className="py-3 px-4 text-rose-600">Rs. {(emp.expected - emp.collected).toLocaleString()}</td>
                 </tr>
               ))}
+              )}
             </tbody>
           </table>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs text-xs space-y-2.5">
-          <h3 className="text-base font-bold text-deep-green">{selected.name} · Summary</h3>
+          {selected ? (
+            <>
+              <h3 className="text-base font-bold text-deep-green">{selected.name} · Summary</h3>
           
           <div className="flex justify-between"><span className="text-slate-500">Assigned Customers</span><span className="font-bold">{selected.customers}</span></div>
           <div className="flex justify-between"><span className="text-slate-500">Today&apos;s Assigned Loans</span><span className="font-bold">{selected.loans}</span></div>
@@ -123,7 +114,11 @@ export default function EmployeeCollectionsPage() {
             <div className="flex justify-between"><span className="text-slate-500">Avg per Customer</span><span className="font-bold">Rs. {(selected.avgPerCustomer || 0).toLocaleString()}</span></div>
           </div>
           
-          <div className="flex justify-between border-t border-slate-100 pt-2"><span className="text-slate-500">Cash Handover Status</span><span className={`font-bold ${selected.handover.includes('Submitted') || selected.handover.includes('Verified') ? 'text-deep-green' : 'text-amber-600'}`}>{selected.handover}</span></div>
+          <div className="flex justify-between border-t border-slate-100 pt-2"><span className="text-slate-500">Cash Handover Status</span><span className={`font-bold ${selected.handover?.includes('Submitted') || selected.handover?.includes('Verified') ? 'text-deep-green' : 'text-amber-600'}`}>{selected.handover || 'N/A'}</span></div>
+            </>
+          ) : (
+            <p className="text-slate-500 text-center py-8">Select an employee to view details</p>
+          )}
         </div>
       </div>
     </DashboardShell>

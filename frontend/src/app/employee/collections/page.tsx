@@ -57,18 +57,19 @@ interface LoanOption {
   documentChargePercent: number;
 }
 
-const UPCOMING_DATES = [
-  "2026-12-06",
-  "2026-12-07",
-  "2026-12-08",
-  "2026-12-09",
-  "2026-12-10",
-  "2026-12-11",
-  "2026-12-12",
-  "2026-12-13",
-  "2026-12-14",
-  "2026-12-15",
-];
+// Generate upcoming dates dynamically (next 10 days from today)
+const generateUpcomingDates = () => {
+  const dates = [];
+  const today = new Date();
+  for (let i = 0; i < 10; i++) {
+    const date = new Date(today);
+    date.setDate(today.getDate() + i);
+    dates.push(date.toISOString().split('T')[0]);
+  }
+  return dates;
+};
+
+const UPCOMING_DATES = generateUpcomingDates();
 
 export default function EmployeeCollectPaymentPage() {
   const [activeTab, setActiveTab] = useState<CollectTab>("New Collection");

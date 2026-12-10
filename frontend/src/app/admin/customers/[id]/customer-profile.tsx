@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { X, ZoomIn, Download } from "lucide-react";
 
@@ -13,12 +14,42 @@ const customerBottomNav: BottomNavItem[] = [
   { label: "Reports", href: "/admin/reports", icon: "📑" },
 ];
 
+type UiStatus = "Active" | "Inactive" | "Suspended" | "Blacklisted";
+
+const statusToApi: Record<UiStatus, string> = {
+  Active: "active",
+  Inactive: "inactive",
+  Suspended: "restricted",
+  Blacklisted: "blacklisted",
+};
+
+const apiToUiStatus = (value?: string): UiStatus => {
+  const v = String(value || "active").toLowerCase();
+  if (v === "inactive") return "Inactive";
+  if (v === "restricted") return "Suspended";
+  if (v === "blacklisted") return "Blacklisted";
+  return "Active";
+};
+
+function toWhatsAppNumber(phone?: string) {
+  if (!phone) return "";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("94")) return digits;
+  if (digits.startsWith("0")) return `94${digits.slice(1)}`;
+  return digits;
+}
+
 export default function CustomerProfilePage({ customerId }: { customerId: string }) {
-  const [status, setStatus] = useState<"Active" | "Inactive" | "Suspended" | "Blacklisted">("Active");
-  const [assignedEmployee, setAssignedEmployee] = useState("Kasun Silva");
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const [status, setStatus] = useState<UiStatus>("Active");
+  const [assignedEmployee, setAssignedEmployee] = useState("Unassigned");
+  const [assignedEmployeeId, setAssignedEmployeeId] = useState("");
+  const [employees, setEmployees] = useState<any[]>([]);
   const [blacklistReason, setBlacklistReason] = useState("");
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [savingAssign, setSavingAssign] = useState(false);
   const [payments, setPayments] = useState<
     {
       _id: string;
@@ -53,56 +84,135 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
   const [loans, setLoans] = useState<any[]>([]);
 
   useEffect(() => {
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-
-    // Fetch customer data
     setCustomerLoading(true);
+    setPaymentsLoading(true);
+
     fetch(`${apiUrl}/customers/${customerId}`)
       .then((r) => r.json())
       .then((data) => {
         if (data.customer) {
           setCustomerData(data.customer);
-          setStatus(data.customer.accountStatus || "Active");
+          setStatus(apiToUiStatus(data.customer.accountStatus));
           if (data.customer.assignedEmployeeId?.name) {
             setAssignedEmployee(data.customer.assignedEmployeeId.name);
+            setAssignedEmployeeId(data.customer.assignedEmployeeId._id || "");
+          } else {
+            setAssignedEmployee("Unassigned");
+            setAssignedEmployeeId("");
           }
         }
         if (data.summary) {
-          setFinancialSummary(data.summary);
+          setFinancialSummary({
+            totalLoans: data.summary.totalLoans || 0,
+            activeLoans: data.summary.activeLoans || 0,
+            totalLoanAmount: data.summary.totalLoanAmount || 0,
+            outstandingBalance: data.summary.outstandingBalance || 0,
+            lastPaymentDate: data.summary.lastPaymentDate || "-",
+            lastPaymentAmount: data.summary.lastPaymentAmount || 0,
+            arrearsCount: data.summary.arrearsCount || 0,
+            arrearsAmount: data.summary.arrearsAmount || data.summary.totalArrears || 0,
+          });
         }
         if (data.loans) {
           setLoans(data.loans);
-          setFinancialSummary((prev: any) => ({
-            ...prev,
-            totalLoans: data.loans.length,
-            activeLoans: data.loans.filter((l: any) => l.status === "active").length,
-          }));
         }
+        // Use this customer's collections only — never fall back to other customers
+        setPayments(Array.isArray(data.collections) ? data.collections : []);
       })
       .catch(() => {
         console.error("Failed to fetch customer data");
-      })
-      .finally(() => setCustomerLoading(false));
-
-    // Load payments for Summary and Payments tabs
-    setPaymentsLoading(true);
-    fetch(`${apiUrl}/collections`)
-      .then((r) => r.json())
-      .then((data) => {
-        const list = Array.isArray(data.collections) ? data.collections : [];
-        const matched = list.filter(
-          (c: { customerId?: { customerId?: string; _id?: string } }) =>
-            c.customerId?.customerId === customerId ||
-            c.customerId?._id === customerId
-        );
-        setPayments(matched.length > 0 ? matched : list.slice(0, 10));
-      })
-      .catch(() => {
+        toast.error("Failed to load customer profile");
         setPayments([]);
       })
-      .finally(() => setPaymentsLoading(false));
-  }, [customerId]);
+      .finally(() => {
+        setCustomerLoading(false);
+        setPaymentsLoading(false);
+      });
+
+    fetch(`${apiUrl}/employees`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.employees) setEmployees(data.employees);
+      })
+      .catch(() => {});
+  }, [customerId, apiUrl]);
+
+  const whatsappHref = useMemo(() => {
+    const number = toWhatsAppNumber(
+      customerData?.whatsappNumber || customerData?.phone
+    );
+    if (!number) return "#";
+    const name = encodeURIComponent(customerData?.fullName || "Customer");
+    return `https://wa.me/${number}?text=Hello%20${name}%2C%20friendly%20reminder%20regarding%20your%20MicroFinance%20installment.`;
+  }, [customerData]);
+
+  const saveStatus = async (nextStatus: UiStatus) => {
+    if (!customerData?._id) {
+      toast.error("Customer not loaded");
+      return;
+    }
+    setSavingStatus(true);
+    setStatus(nextStatus);
+    try {
+      const response = await fetch(`${apiUrl}/customers`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: customerData._id,
+          accountStatus: statusToApi[nextStatus],
+          adminRemarks:
+            nextStatus === "Blacklisted"
+              ? blacklistReason || "Blacklisted by admin"
+              : customerData.adminRemarks,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error || "Failed to update status");
+        return;
+      }
+      setCustomerData(data.customer);
+      toast.success("Customer status updated");
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to update status");
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
+  const saveAssignment = async () => {
+    if (!customerData?._id) {
+      toast.error("Customer not loaded");
+      return;
+    }
+    setSavingAssign(true);
+    try {
+      const response = await fetch(`${apiUrl}/customers/assign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerIds: [customerData._id],
+          employeeId: assignedEmployeeId || null,
+          remarks: "Assigned from customer profile",
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error || "Failed to assign employee");
+        return;
+      }
+      const emp = employees.find((e) => e._id === assignedEmployeeId);
+      setAssignedEmployee(emp?.name || "Unassigned");
+      setShowAssignModal(false);
+      toast.success("Employee assignment updated");
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to assign employee");
+    } finally {
+      setSavingAssign(false);
+    }
+  };
 
   return (
     <DashboardShell
@@ -162,9 +272,15 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
               🔄 Change Status
             </button>
             <a
-              href="https://wa.me/94771234567?text=Hello%20Nimal%2C%20friendly%20reminder%20regarding%20your%20MicroFinance%20installment."
+              href={whatsappHref}
               target="_blank"
               rel="noreferrer"
+              onClick={(e) => {
+                if (whatsappHref === "#") {
+                  e.preventDefault();
+                  toast.error("Customer phone number not available");
+                }
+              }}
               className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-700"
             >
               💬 WhatsApp Reminder
@@ -186,8 +302,9 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
               <button
                 key={s}
                 type="button"
-                onClick={() => setStatus(s)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                disabled={savingStatus}
+                onClick={() => saveStatus(s)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border disabled:opacity-60 ${
                   status === s
                     ? "bg-deep-green text-white border-deep-green"
                     : "bg-white text-slate-700 border-slate-200"
@@ -212,23 +329,24 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
           <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
             <span className="text-xs font-semibold text-slate-700">Assign Employee:</span>
             <select
-              value={assignedEmployee}
-              onChange={(e) => setAssignedEmployee(e.target.value)}
+              value={assignedEmployeeId}
+              onChange={(e) => setAssignedEmployeeId(e.target.value)}
               className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-primary-green"
             >
               <option value="">Unassigned</option>
-              <option value="Kasun Silva">Kasun Silva</option>
-              <option value="Ruwan Fernando">Ruwan Fernando</option>
-              <option value="Amali Perera">Amali Perera</option>
-              <option value="Nimal Kumara">Nimal Kumara</option>
-              <option value="Sunil Jayasinghe">Sunil Jayasinghe</option>
+              {employees.map((emp) => (
+                <option key={emp._id} value={emp._id}>
+                  {emp.name}
+                </option>
+              ))}
             </select>
             <button
               type="button"
-              onClick={() => setShowAssignModal(false)}
-              className="px-3 py-1.5 rounded-lg bg-primary-green text-white text-xs font-semibold"
+              disabled={savingAssign}
+              onClick={saveAssignment}
+              className="px-3 py-1.5 rounded-lg bg-primary-green text-white text-xs font-semibold disabled:opacity-60"
             >
-              Save
+              {savingAssign ? "Saving..." : "Save"}
             </button>
             <button
               type="button"
@@ -254,13 +372,13 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
               </div>
               <div className="p-4 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200">
                 <p className="text-[11px] font-semibold text-blue-700 mb-1">Outstanding Balance</p>
-                <p className="text-2xl font-extrabold text-blue-900">Rs. {financialSummary.outstandingBalance.toLocaleString()}</p>
-                <p className="text-[10px] text-blue-600 mt-1">Total: Rs. {financialSummary.totalLoanAmount.toLocaleString()}</p>
+                <p className="text-2xl font-extrabold text-blue-900">Rs. {(financialSummary.outstandingBalance || 0).toLocaleString()}</p>
+                <p className="text-[10px] text-blue-600 mt-1">Total: Rs. {(financialSummary.totalLoanAmount || 0).toLocaleString()}</p>
               </div>
               <div className="p-4 rounded-xl bg-gradient-to-br from-amber-50 to-amber-100 border border-amber-200">
                 <p className="text-[11px] font-semibold text-amber-700 mb-1">Last Payment</p>
-                <p className="text-2xl font-extrabold text-amber-900">Rs. {financialSummary.lastPaymentAmount.toLocaleString()}</p>
-                <p className="text-[10px] text-amber-600 mt-1">{financialSummary.lastPaymentDate}</p>
+                <p className="text-2xl font-extrabold text-amber-900">Rs. {(financialSummary.lastPaymentAmount || 0).toLocaleString()}</p>
+                <p className="text-[10px] text-amber-600 mt-1">{financialSummary.lastPaymentDate || "-"}</p>
               </div>
               <div className={`p-4 rounded-xl bg-gradient-to-br ${financialSummary.arrearsCount > 0 ? 'from-rose-50 to-rose-100 border-rose-200' : 'from-slate-50 to-slate-100 border-slate-200'} border`}>
                 <p className={`text-[11px] font-semibold ${financialSummary.arrearsCount > 0 ? 'text-rose-700' : 'text-slate-700'} mb-1`}>Arrears</p>

@@ -105,3 +105,27 @@ export async function PATCH(req: NextRequest) {
     );
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    await connectDB();
+    const { searchParams } = new URL(req.url);
+    const clearAll = searchParams.get("clearAll");
+
+    if (clearAll === "true") {
+      await CashHandover.deleteMany({});
+      return NextResponse.json({ message: "All cash handovers cleared" });
+    }
+
+    return NextResponse.json(
+      { error: "Use ?clearAll=true to clear all handovers" },
+      { status: 400 }
+    );
+  } catch (error) {
+    console.error("DELETE /api/cash-handovers error:", error);
+    return NextResponse.json(
+      { error: "Failed to clear cash handovers" },
+      { status: 500 }
+    );
+  }
+}

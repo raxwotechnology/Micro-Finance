@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useState, useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -16,98 +16,14 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { AdminAnalyticsCharts } from "@/components/charts/AdminAnalyticsCharts";
-
-const financialOverviewCards = [
-  {
-    label: "Total Customers",
-    value: "1,250",
-    change: "+4.2%",
-    positive: true,
-    icon: "users",
-    accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
-  },
-  {
-    label: "Active Loans",
-    value: "850",
-    change: "+2.8%",
-    positive: true,
-    icon: "loans",
-    accent: "bg-sky-50 text-sky-700 border-sky-200/70",
-  },
-  {
-    label: "Outstanding Balance",
-    value: "Rs. 2.5M",
-    change: "-1.5%",
-    positive: false,
-    icon: "wallet",
-    accent: "bg-violet-50 text-violet-700 border-violet-200/70",
-  },
-  {
-    label: "Today's Collection",
-    value: "Rs. 85K",
-    change: "+12.4%",
-    positive: true,
-    icon: "collections",
-    accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
-  },
-];
-
-const recentTransactions: {
-  title: string;
-  ref: string;
-  amount: string;
-  status: string;
-  tone: BadgeTone;
-  amountClass: string;
-}[] = [
-  {
-    title: "Customer Payment",
-    ref: "Loan #LN1001",
-    amount: "+ Rs. 500",
-    status: "Paid",
-    tone: "emerald",
-    amountClass: "text-emerald-700",
-  },
-  {
-    title: "Loan Disbursement",
-    ref: "Loan #LN1002",
-    amount: "- Rs. 25,000",
-    status: "Approved",
-    tone: "sky",
-    amountClass: "text-rose-600",
-  },
-  {
-    title: "Employee Handover",
-    ref: "Employee #EMP04",
-    amount: "+ Rs. 15,000",
-    status: "Verified",
-    tone: "violet",
-    amountClass: "text-emerald-700",
-  },
-];
-
-const notifications = [
-  {
-    title: "3 Loan Applications Pending Approval",
-    time: "10 mins ago",
-    href: "/admin/loans",
-  },
-  {
-    title: "Employee #EMP04 submitted cash handover (Rs. 15,000)",
-    time: "45 mins ago",
-    href: "/admin/cash",
-  },
-  {
-    title: "Daily collection target reached 85% for today",
-    time: "2 hours ago",
-    href: "/admin/collections",
-  },
-];
+import api from "@/lib/api";
 
 const emptySubscribe = () => () => {};
 
 export default function AdminDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [stats, setStats] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const todayStr = useSyncExternalStore(
     emptySubscribe,
     () =>
@@ -119,6 +35,64 @@ export default function AdminDashboardPage() {
       }),
     () => ""
   );
+
+  useEffect(() => {
+    async function fetchDashboardStats() {
+      setLoading(true);
+      const response = await api.get<{ stats: any }>("/dashboard/stats");
+      if (response.data) {
+        setStats(response.data.stats);
+      }
+      setLoading(false);
+    }
+    fetchDashboardStats();
+  }, []);
+
+  const financialOverviewCards = stats ? [
+    {
+      label: "Total Customers",
+      value: stats.totalCustomers.toLocaleString(),
+      change: "0%",
+      positive: true,
+      icon: "users",
+      accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
+    },
+    {
+      label: "Active Loans",
+      value: stats.activeLoans.toLocaleString(),
+      change: "0%",
+      positive: true,
+      icon: "loans",
+      accent: "bg-sky-50 text-sky-700 border-sky-200/70",
+    },
+    {
+      label: "Outstanding Balance",
+      value: `Rs. ${(stats.outstandingBalance / 1000000).toFixed(1)}M`,
+      change: "0%",
+      positive: false,
+      icon: "wallet",
+      accent: "bg-violet-50 text-violet-700 border-violet-200/70",
+    },
+    {
+      label: "Today's Collection",
+      value: `Rs. ${(stats.todayCollectionAmount / 1000).toFixed(0)}K`,
+      change: "0%",
+      positive: true,
+      icon: "collections",
+      accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
+    },
+  ] : [];
+
+  const recentTransactions = stats?.recentTransactions?.map((tx: any) => ({
+    title: "Collection",
+    ref: tx.ref,
+    amount: tx.amount,
+    status: tx.status.charAt(0).toUpperCase() + tx.status.slice(1),
+    tone: "emerald" as BadgeTone,
+    amountClass: "text-emerald-700",
+  })) || [];
+
+  const notifications = [];
 
   const filteredModules = ADMIN_MODULES.filter((mod) => {
     const q = searchQuery.trim().toLowerCase();
@@ -190,40 +164,46 @@ export default function AdminDashboardPage() {
 
       {/* Financial Summary Cards */}
       <section className="mb-8">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-          {financialOverviewCards.map((card) => (
-            <div
-              key={card.label}
-              className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-shadow flex items-center gap-3.5"
-            >
+        {financialOverviewCards.length === 0 ? (
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-8 text-center text-sm text-slate-500">
+            No financial data available
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            {financialOverviewCards.map((card) => (
               <div
-                className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${card.accent}`}
+                key={card.label}
+                className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-shadow flex items-center gap-3.5"
               >
-                <AppIcon name={card.icon} className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-slate-500 truncate">
-                  {card.label}
-                </p>
-                <p className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight tabular-nums mt-0.5">
-                  {card.value}
-                </p>
-                <p
-                  className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-0.5 tabular-nums ${
-                    card.positive ? "text-emerald-600" : "text-rose-600"
-                  }`}
+                <div
+                  className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${card.accent}`}
                 >
-                  {card.positive ? (
-                    <TrendingUp className="w-3 h-3" />
-                  ) : (
-                    <TrendingDown className="w-3 h-3" />
-                  )}
-                  {card.change}
-                </p>
+                  <AppIcon name={card.icon} className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-slate-500 truncate">
+                    {card.label}
+                  </p>
+                  <p className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight tabular-nums mt-0.5">
+                    {card.value}
+                  </p>
+                  <p
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-0.5 tabular-nums ${
+                      card.positive ? "text-emerald-600" : "text-rose-600"
+                    }`}
+                  >
+                    {card.positive ? (
+                      <TrendingUp className="w-3 h-3" />
+                    ) : (
+                      <TrendingDown className="w-3 h-3" />
+                    )}
+                    {card.change}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Management Modules */}
@@ -299,49 +279,61 @@ export default function AdminDashboardPage() {
               All Activity
             </ButtonLink>
           </div>
-          <div className="divide-y divide-slate-100">
-            {recentTransactions.map((tx) => (
-              <div
-                key={tx.ref}
-                className="py-3 flex items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    {tx.title}
-                  </p>
-                  <p className="text-xs text-slate-500">{tx.ref}</p>
+          {recentTransactions.length === 0 ? (
+            <div className="text-center py-8 text-sm text-slate-500">
+              No recent transactions
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {recentTransactions.map((tx) => (
+                <div
+                  key={tx.ref}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {tx.title}
+                    </p>
+                    <p className="text-xs text-slate-500">{tx.ref}</p>
+                  </div>
+                  <div className="text-right flex items-center gap-3">
+                    <span
+                      className={`text-sm font-bold tabular-nums ${tx.amountClass}`}
+                    >
+                      {tx.amount}
+                    </span>
+                    <Badge tone={tx.tone}>{tx.status}</Badge>
+                  </div>
                 </div>
-                <div className="text-right flex items-center gap-3">
-                  <span
-                    className={`text-sm font-bold tabular-nums ${tx.amountClass}`}
-                  >
-                    {tx.amount}
-                  </span>
-                  <Badge tone={tx.tone}>{tx.status}</Badge>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
           <h3 className="text-base font-bold text-slate-900 mb-4">
             Notifications
           </h3>
-          <div className="space-y-2.5">
-            {notifications.map((note) => (
-              <Link
-                key={note.title}
-                href={note.href}
-                className="block p-3 rounded-xl bg-slate-50/80 hover:bg-emerald-50/70 border border-slate-200/60 hover:border-emerald-200 transition-colors"
-              >
-                <p className="text-xs font-semibold text-slate-800">
-                  {note.title}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-1">{note.time}</p>
-              </Link>
-            ))}
-          </div>
+          {notifications.length === 0 ? (
+            <div className="text-center py-8 text-sm text-slate-500">
+              No notifications
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {notifications.map((note) => (
+                <Link
+                  key={note.title}
+                  href={note.href}
+                  className="block p-3 rounded-xl bg-slate-50/80 hover:bg-emerald-50/70 border border-slate-200/60 hover:border-emerald-200 transition-colors"
+                >
+                  <p className="text-xs font-semibold text-slate-800">
+                    {note.title}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-1">{note.time}</p>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </DashboardShell>

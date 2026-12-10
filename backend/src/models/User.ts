@@ -9,6 +9,12 @@ export interface IUser extends Document {
   password: string;
   role: UserRole;
   isActive: boolean;
+  basicSalary?: number;
+  bankAccount?: string;
+  bankName?: string;
+  commissionRate?: number;
+  salaryEffectiveDate?: string;
+  assignedCustomers?: any[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -25,6 +31,12 @@ const UserSchema = new Schema<IUser>(
       default: "customer",
     },
     isActive: { type: Boolean, default: true },
+    basicSalary: { type: Number, default: 0 },
+    bankAccount: { type: String, trim: true, default: "" },
+    bankName: { type: String, trim: true, default: "" },
+    commissionRate: { type: Number, default: 2 },
+    salaryEffectiveDate: { type: String, trim: true },
+    assignedCustomers: [{ type: Schema.Types.ObjectId, ref: "Customer" }],
   },
   { timestamps: true }
 );

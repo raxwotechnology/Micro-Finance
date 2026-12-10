@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
-import { Schedule } from "@/models/Schedule";
+import { RepaymentSchedule } from "@/models/RepaymentSchedule";
+import { Expense } from "@/models/Expense";
 import { AuditLog } from "@/models/AuditLog";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { loanId, disbursementDate } = body;
+    const { loanId, disbursementDate, disbursementAmount } = body;
 
     if (!loanId) {
       return NextResponse.json(
@@ -36,10 +37,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const amount = disbursementAmount || loan.approvedAmount || loan.principalAmount;
+
     // Update loan status to active
     loan.status = "active";
     loan.disbursementDate = new Date(disbursementDate);
     await loan.save();
+
+    // Create expense entry for loan disbursement
+    await Expense.create({
+      title: `Loan Disbursement - ${loan.loanId}`,
+      description: `Disbursed loan to customer for ${loan.customerId?.fullName || "Customer"}`,
+      category: "loan_disbursement",
+      amount: amount,
+      date: new Date(disbursementDate),
+      status: "approved",
+      reference: loan.loanId,
+      createdBy: "Admin",
+    });
 
     // Generate repayment schedule starting from disbursement date
     const startDate = new Date(disbursementDate);
@@ -54,15 +69,13 @@ export async function POST(req: NextRequest) {
         installmentNumber: i,
         dueDate: dueDate,
         amount: loan.dailyInstallment,
-        principal: Math.round(loan.principalAmount / loan.durationDays),
-        interest: Math.round((loan.dailyInstallment - (loan.principalAmount / loan.durationDays))),
         paidAmount: 0,
         status: "pending",
       });
     }
 
-    // Save schedule to database
-    await Schedule.insertMany(schedule);
+    await RepaymentSchedule.deleteMany({ loanId: loan._id });
+    await RepaymentSchedule.insertMany(schedule);
 
     // Log the action
     await AuditLog.create({
@@ -72,13 +85,13 @@ export async function POST(req: NextRequest) {
       previousValue: "pending",
       newValue: "active",
       performedBy: "Admin",
-      remarks: `Loan disbursed on ${disbursementDate} · ${schedule.length} installments scheduled`,
+      remarks: `Loan disbursed on ${disbursementDate} · ${schedule.length} installments scheduled · Rs. ${amount.toLocaleString()}`,
     });
 
     return NextResponse.json({ 
       loan, 
       scheduleCount: schedule.length,
-      message: "Loan disbursed successfully and schedule generated" 
+      message: "Loan disbursed successfully, expense created, and schedule generated" 
     });
   } catch (error) {
     console.error("POST /api/loans/disburse error:", error);

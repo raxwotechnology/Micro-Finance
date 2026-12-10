@@ -10,19 +10,30 @@ import {
   Plus,
   RotateCcw,
   Search,
+  User,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { DashboardShell } from "@/components/DashboardShell";
+import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { downloadCsv } from "@/lib/exportCsv";
 import { customerService, type Customer } from "@/lib/services/customerService";
+import { employeeService, type Employee } from "@/lib/services/employeeService";
+
+const customerBottomNav: BottomNavItem[] = [
+  { label: "Dashboard", href: "/admin", icon: "🏠" },
+  { label: "Customer Hub", href: "/admin/modules/customer-management", icon: "👥" },
+  { label: "All Customers", href: "/admin/customers", icon: "📋" },
+  { label: "Add Customer", href: "/admin/customers/new", icon: "➕" },
+];
 
 type LoanStatus = "Active" | "No Loan" | "Completed";
 type CustomerStatus = "Active" | "Inactive" | "Suspended" | "Blacklisted";
 
 interface CustomerRow {
   id: string;
+  _id: string;
   fullName: string;
   nic: string;
   phone: string;
@@ -37,13 +48,14 @@ const mapCustomerToRow = (customer: Customer): CustomerRow => {
   // - undefined/null (no employee assigned)
   // - an object (when populated from backend)
   let assignedEmployee = "Not Assigned";
-  
+
   if (customer.assignedEmployeeId && typeof customer.assignedEmployeeId === 'object') {
     assignedEmployee = customer.assignedEmployeeId.name || "Not Assigned";
   }
 
   return {
     id: customer.customerId || customer._id,
+    _id: customer._id,
     fullName: customer.fullName,
     nic: customer.nic,
     phone: customer.phone,
@@ -69,6 +81,7 @@ const customerStatusTone: Record<CustomerStatus, BadgeTone> = {
 
 export default function AllCustomersPage() {
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [nameQuery, setNameQuery] = useState("");
   const [nicQuery, setNicQuery] = useState("");
@@ -78,22 +91,34 @@ export default function AllCustomersPage() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerRow | null>(null);
+  const [selectedEmployee, setSelectedEmployee] = useState("");
+  const [assigning, setAssigning] = useState(false);
 
   useEffect(() => {
-    async function fetchCustomers() {
+    async function fetchData() {
       setLoading(true);
-      const result = await customerService.getAll();
-      if (result.data) {
-        setCustomers(result.data.map(mapCustomerToRow));
-      } else if (result.error) {
-        toast.error(result.error);
+      const [customersResult, employeesResult] = await Promise.all([
+        customerService.getAll(),
+        employeeService.getAll(),
+      ]);
+      if (customersResult.data) {
+        setCustomers(customersResult.data.map(mapCustomerToRow));
+      } else if (customersResult.error) {
+        toast.error(customersResult.error);
+      }
+      if (employeesResult.data) {
+        setEmployees(Array.isArray(employeesResult.data) ? employeesResult.data : []);
+      } else if (employeesResult.error) {
+        toast.error(employeesResult.error);
       }
       setLoading(false);
     }
-    fetchCustomers();
+    fetchData();
   }, []);
 
-  const employees = useMemo(
+  const employeeOptions = useMemo(
     () => [
       "All",
       ...Array.from(new Set(customers.map((c) => c.assignedEmployee))),
@@ -172,6 +197,41 @@ export default function AllCustomersPage() {
   const copyText = (text: string, label: string) => {
     navigator.clipboard?.writeText(text);
     toast.success(`${label} copied: ${text}`);
+  };
+
+  const openAssignModal = (customer: CustomerRow) => {
+    setSelectedCustomer(customer);
+    setSelectedEmployee("");
+    if (!Array.isArray(employees) || employees.length === 0) {
+      toast.error("No employees available. Please add employees first.");
+    }
+    setAssignModalOpen(true);
+  };
+
+  const handleAssignEmployee = async () => {
+    if (!selectedCustomer || !selectedEmployee) return;
+    setAssigning(true);
+    try {
+      const result = await customerService.assignEmployee(
+        selectedCustomer._id,
+        selectedEmployee
+      );
+      if (result.data) {
+        toast.success(`Employee assigned to ${selectedCustomer.fullName}`);
+        // Refresh customers to show updated assignment
+        const customersResult = await customerService.getAll();
+        if (customersResult.data) {
+          setCustomers(customersResult.data.map(mapCustomerToRow));
+        }
+        setAssignModalOpen(false);
+      } else if (result.error) {
+        toast.error(result.error);
+      }
+    } catch (error) {
+      toast.error("Failed to assign employee");
+    } finally {
+      setAssigning(false);
+    }
   };
 
   return (
@@ -281,7 +341,7 @@ export default function AllCustomersPage() {
             onChange={(e) => setEmployeeFilter(e.target.value)}
             className="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
           >
-            {employees.map((emp) => (
+            {employeeOptions.map((emp) => (
               <option key={emp} value={emp}>
                 Employee: {emp}
               </option>
@@ -444,6 +504,14 @@ export default function AllCustomersPage() {
                           >
                             View
                           </ButtonLink>
+                          <Button
+                            variant="soft"
+                            size="xs"
+                            leftIcon={<User className="w-3.5 h-3.5" />}
+                            onClick={() => openAssignModal(c)}
+                          >
+                            Assign
+                          </Button>
                           <ButtonLink
                             href={`/admin/customers/${c.id}?edit=1`}
                             variant="secondary"
@@ -462,6 +530,74 @@ export default function AllCustomersPage() {
           </table>
         </div>
       </section>
+
+      {/* Assign Employee Modal */}
+      {assignModalOpen && selectedCustomer && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-slate-900">
+                Assign Employee
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAssignModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-500">Customer</p>
+                <p className="text-sm font-semibold text-slate-900">
+                  {selectedCustomer.fullName}
+                </p>
+                <p className="text-xs text-slate-600">{selectedCustomer.id}</p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Select Employee *
+                </label>
+                <select
+                  value={selectedEmployee}
+                  onChange={(e) => setSelectedEmployee(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                >
+                  <option value="">Choose an employee...</option>
+                  {(Array.isArray(employees) && employees.length > 0 ? employees : []).map((emp) => (
+                    <option key={emp._id} value={emp._id}>
+                      {emp.name} ({emp.email})
+                    </option>
+                  ))}
+                </select>
+                {(!Array.isArray(employees) || employees.length === 0) && (
+                  <p className="text-[11px] text-amber-600 mt-1">
+                    No employees available. Please add employees first.
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setAssignModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleAssignEmployee}
+                  disabled={!selectedEmployee || assigning}
+                >
+                  {assigning ? "Assigning..." : "Assign Employee"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardShell>
   );
 }

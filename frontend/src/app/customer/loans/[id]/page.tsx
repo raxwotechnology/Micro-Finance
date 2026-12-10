@@ -29,6 +29,8 @@ function CustomerLoanDetailsPageContent() {
   const [loan, setLoan] = useState<Loan | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [payments, setPayments] = useState<any[]>([]);
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
   useEffect(() => {
     async function fetchLoan() {
@@ -46,7 +48,20 @@ function CustomerLoanDetailsPageContent() {
       }
     }
 
+    async function fetchPayments() {
+      try {
+        const response = await fetch(`${apiUrl}/loans/${loanId}/payments`);
+        const data = await response.json();
+        if (response.ok) {
+          setPayments(data.payments || []);
+        }
+      } catch (err) {
+        console.error("Failed to fetch payments:", err);
+      }
+    }
+
     fetchLoan();
+    fetchPayments();
   }, [loanId]);
 
   const downloadReceipt = () => {
@@ -110,7 +125,7 @@ function CustomerLoanDetailsPageContent() {
     URL.revokeObjectURL(url);
   };
 
-  const samplePayments: any[] = [];
+
 
   return (
     <DashboardShell
@@ -417,7 +432,7 @@ function CustomerLoanDetailsPageContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {samplePayments.map((payment) => (
+                    {payments.length > 0 ? payments.map((payment) => (
                       <React.Fragment key={payment.id}>
                         <tr
                           className="hover:bg-slate-50/80 transition-colors cursor-pointer"
@@ -491,7 +506,11 @@ function CustomerLoanDetailsPageContent() {
                           </tr>
                         )}
                       </React.Fragment>
-                    ))}
+                    )) : (
+                      <tr>
+                        <td colSpan={6} className="p-8 text-center text-slate-500">No payment history available</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -499,7 +518,7 @@ function CustomerLoanDetailsPageContent() {
 
             {/* Mobile Card Layout */}
             <div className="lg:hidden space-y-3">
-              {samplePayments.map((payment) => (
+              {payments.length > 0 ? payments.map((payment) => (
                 <div key={payment.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
                   <div className="flex items-center justify-between mb-3">
                     <div>
@@ -540,7 +559,11 @@ function CustomerLoanDetailsPageContent() {
                     </button>
                   </div>
                 </div>
-              ))}
+              )) : (
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm text-center text-slate-500">
+                  No payment history available
+                </div>
+              )}
             </div>
 
             {/* Action Buttons */}

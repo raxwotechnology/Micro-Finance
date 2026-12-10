@@ -8,11 +8,16 @@ export interface IExpense extends Document {
     | "food"
     | "mobile_internet"
     | "office"
+    | "loan_disbursement"
+    | "salary"
+    | "commission"
     | "other";
   amount: number;
   description: string;
   date: Date;
   status: "pending" | "approved" | "rejected";
+  reference?: string;
+  payrollMonth?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -22,7 +27,17 @@ const ExpenseSchema = new Schema<IExpense>(
     employeeId: { type: Schema.Types.ObjectId, ref: "User" },
     category: {
       type: String,
-      enum: ["fuel", "transport", "food", "mobile_internet", "office", "other"],
+      enum: [
+        "fuel",
+        "transport",
+        "food",
+        "mobile_internet",
+        "office",
+        "loan_disbursement",
+        "salary",
+        "commission",
+        "other",
+      ],
       required: true,
     },
     amount: { type: Number, required: true },
@@ -33,6 +48,8 @@ const ExpenseSchema = new Schema<IExpense>(
       enum: ["pending", "approved", "rejected"],
       default: "pending",
     },
+    reference: { type: String, trim: true },
+    payrollMonth: { type: String, trim: true },
   },
   { timestamps: true }
 );

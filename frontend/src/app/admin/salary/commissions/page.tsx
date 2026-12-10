@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const salaryBottomNav: BottomNavItem[] = [
@@ -14,8 +15,60 @@ const salaryBottomNav: BottomNavItem[] = [
 export default function CommissionSettingsPage() {
   const [eligibleAmount, setEligibleAmount] = useState(100000);
   const [rate, setRate] = useState(2);
+  const [method, setMethod] = useState<
+    "percentage" | "fixed_per_collection" | "target" | "performance"
+  >("percentage");
+  const [fixedPerCollection, setFixedPerCollection] = useState(50);
+  const [monthlyTargetBonus, setMonthlyTargetBonus] = useState(5000);
+  const [saving, setSaving] = useState(false);
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
   const calculatedCommission = Math.round((eligibleAmount * rate) / 100);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const response = await fetch(`${apiUrl}/salary/commission-settings`);
+        const data = await response.json();
+        if (data.settings) {
+          setMethod(data.settings.method || "percentage");
+          setRate(Number(data.settings.percentageRate) || 2);
+          setFixedPerCollection(Number(data.settings.fixedPerCollection) || 50);
+          setMonthlyTargetBonus(Number(data.settings.monthlyTargetBonus) || 5000);
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    load();
+  }, [apiUrl]);
+
+  const saveSettings = async () => {
+    setSaving(true);
+    try {
+      const response = await fetch(`${apiUrl}/salary/commission-settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          method,
+          percentageRate: rate,
+          fixedPerCollection,
+          monthlyTargetBonus,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error || "Failed to save settings");
+        return;
+      }
+      toast.success("Commission settings saved");
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to save settings");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <DashboardShell
@@ -33,25 +86,56 @@ export default function CommissionSettingsPage() {
       ]}
     >
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Commission Methods */}
         <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
           {[
-            { title: "Method 1 – Percentage Based", value: "2%", desc: "Percentage of eligible collected amount (e.g. Rs. 100,000 × 2% = Rs. 2,000)" },
-            { title: "Method 2 – Fixed Per Collection", value: "Rs. 50", desc: "Fixed commission per eligible collection receipt" },
-            { title: "Method 3 – Target Based", value: "Rs. 5,000", desc: "Bonus upon achieving monthly collection target" },
-            { title: "Method 4 – Performance Based", value: "Tiered", desc: "Based on collection efficiency & verified handovers" },
+            {
+              id: "percentage" as const,
+              title: "Method 1 – Percentage Based",
+              value: `${rate}%`,
+              desc: `Percentage of eligible collected amount (e.g. Rs. 100,000 × ${rate}% = Rs. ${Math.round(
+                (100000 * rate) / 100
+              ).toLocaleString()})`,
+            },
+            {
+              id: "fixed_per_collection" as const,
+              title: "Method 2 – Fixed Per Collection",
+              value: `Rs. ${fixedPerCollection}`,
+              desc: "Fixed commission per eligible collection receipt",
+            },
+            {
+              id: "target" as const,
+              title: "Method 3 – Target Based",
+              value: `Rs. ${monthlyTargetBonus.toLocaleString()}`,
+              desc: "Bonus upon achieving monthly collection target",
+            },
+            {
+              id: "performance" as const,
+              title: "Method 4 – Performance Based",
+              value: "Tiered",
+              desc: "Based on collection efficiency & verified handovers",
+            },
           ].map((m) => (
-            <div key={m.title} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setMethod(m.id)}
+              className={`text-left bg-white border rounded-2xl p-5 shadow-xs ${
+                method === m.id
+                  ? "border-emerald-400 ring-2 ring-emerald-100"
+                  : "border-slate-200"
+              }`}
+            >
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-bold text-deep-green">{m.title}</h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">{m.value}</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
+                  {m.value}
+                </span>
               </div>
               <p className="text-xs text-slate-500">{m.desc}</p>
-            </div>
+            </button>
           ))}
         </div>
 
-        {/* Interactive Commission Calculator */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs text-xs space-y-4">
           <h3 className="text-base font-bold text-deep-green">Commission Calculator</h3>
           <div>
@@ -79,10 +163,28 @@ export default function CommissionSettingsPage() {
               onChange={(e) => setRate(Number(e.target.value))}
               className="w-full accent-primary-green"
             />
-            <div className="flex justify-between text-[11px] text-slate-400">
-              <span>0%</span>
-              <span>10%</span>
-            </div>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">
+              Fixed Per Collection (Rs.)
+            </label>
+            <input
+              type="number"
+              value={fixedPerCollection}
+              onChange={(e) => setFixedPerCollection(Number(e.target.value) || 0)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">
+              Monthly Target Bonus (Rs.)
+            </label>
+            <input
+              type="number"
+              value={monthlyTargetBonus}
+              onChange={(e) => setMonthlyTargetBonus(Number(e.target.value) || 0)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            />
           </div>
           <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
             <span className="font-semibold text-deep-green">Calculated Commission</span>
@@ -90,6 +192,14 @@ export default function CommissionSettingsPage() {
               Rs. {calculatedCommission.toLocaleString()}
             </span>
           </div>
+          <button
+            type="button"
+            onClick={saveSettings}
+            disabled={saving}
+            className="w-full px-4 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save Commission Settings"}
+          </button>
         </div>
       </div>
     </DashboardShell>
