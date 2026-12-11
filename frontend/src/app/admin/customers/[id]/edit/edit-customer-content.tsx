@@ -350,7 +350,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
                 type="text"
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                placeholder="Colombo"
+                placeholder="Bandarawela"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
               />
             </div>

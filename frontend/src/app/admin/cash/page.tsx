@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Button } from "@/components/ui/Button";
 
@@ -38,7 +39,7 @@ export default function AdminCashPage() {
       const data = await res.json();
       setHandovers(data.handovers || []);
     } catch {
-      // ignore
+      toast.error("Failed to load cash handovers");
     }
   }
 
@@ -48,13 +49,13 @@ export default function AdminCashPage() {
       const data = await res.json();
       setEmployees(data.employees || []);
     } catch {
-      // ignore
+      toast.error("Failed to load employees");
     }
   }
 
   async function submitHandover() {
     if (!selectedEmployee || !cashAmount) {
-      alert("Please select an employee and enter cash amount");
+      toast.error("Please select an employee and enter cash amount");
       return;
     }
     setIsSubmitting(true);
@@ -73,9 +74,12 @@ export default function AdminCashPage() {
         setCashAmount("");
         setSelectedEmployee("");
         await loadHandovers();
+        toast.success("Cash handover submitted successfully");
+      } else {
+        toast.error(data.error || "Failed to submit handover");
       }
     } catch (error) {
-      alert("Failed to submit handover");
+      toast.error("Failed to submit handover");
     } finally {
       setIsSubmitting(false);
     }
@@ -327,18 +331,28 @@ export default function AdminCashPage() {
             <button
               type="button"
               onClick={async () => {
-                await fetch(`${apiUrl}/cash-handovers`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    handoverId: verifying._id,
-                    status: "verified",
-                    cashActuallyReceived: Number(actualCash),
-                    remarks,
-                  }),
-                });
-                setVerifying(null);
-                await loadHandovers();
+                try {
+                  const res = await fetch(`${apiUrl}/cash-handovers`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      handoverId: verifying._id,
+                      status: "verified",
+                      cashActuallyReceived: Number(actualCash),
+                      remarks,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (data.handover) {
+                    setVerifying(null);
+                    await loadHandovers();
+                    toast.success("Handover verified successfully");
+                  } else {
+                    toast.error(data.error || "Failed to verify handover");
+                  }
+                } catch (error) {
+                  toast.error("Failed to verify handover");
+                }
               }}
               className="w-full py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"
             >

@@ -36,7 +36,7 @@ export default function PayslipsPage() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
   const gross = (selectedEmployee?.basicSalary || 0) + (selectedEmployee?.commission || 0) + (selectedEmployee?.allowances || 0) + (selectedEmployee?.bonus || 0);
-  const net = Math.max(0, gross - (selectedEmployee?.deductions || 0));
+  const net = Math.max(0, gross - (selectedEmployee?.deductions || 0) - (selectedEmployee?.epf || 0) - (selectedEmployee?.etf || 0));
 
   useEffect(() => {
     fetchEmployees();
@@ -69,14 +69,14 @@ export default function PayslipsPage() {
     pdf.setFontSize(16);
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(15, 23, 42);
-    pdf.text('Microfinance Management System', 20, y);
+    pdf.text('N.E.R.C Investment', 20, y);
     y += 6;
     pdf.setFontSize(9);
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(100, 116, 139);
-    pdf.text('123 Business Park, Colombo, Sri Lanka', 20, y);
+    pdf.text('Bandarawela, Sri Lanka', 20, y);
     y += 5;
-    pdf.text('Tel: +94 11 234 5678 | Email: finance@microfinance.lk', 20, y);
+    pdf.text('Tel: 0719040639 | WhatsApp: 0713031236', 20, y);
     y += 10;
 
     // Right side header info
@@ -217,6 +217,22 @@ export default function PayslipsPage() {
     pdf.setTextColor(220, 38, 38);
     pdf.setFont('helvetica', 'bold');
     pdf.text(`- Rs. ${(selectedEmployee?.deductions || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('EPF (Employees\' Provident Fund - 8%)', 20, y);
+    pdf.setTextColor(220, 38, 38);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`- Rs. ${(selectedEmployee?.epf || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('ETF (Employees\' Trust Fund - 3%)', 20, y);
+    pdf.setTextColor(220, 38, 38);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`- Rs. ${(selectedEmployee?.etf || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 15;
 
     // Net Salary Box
@@ -250,7 +266,7 @@ export default function PayslipsPage() {
     pdf.text('Payment Method', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text('Bank Transfer', 70, y);
+    pdf.text(selectedEmployee?.paymentMethod || 'Bank Transfer', 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -258,7 +274,7 @@ export default function PayslipsPage() {
     pdf.text('Bank Name', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text('Commercial Bank', 70, y);
+    pdf.text(selectedEmployee?.bankName || 'Commercial Bank', 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -266,7 +282,7 @@ export default function PayslipsPage() {
     pdf.text('Branch', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text('Colombo Main', 70, y);
+    pdf.text(selectedEmployee?.branch || 'Bandarawela', 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -274,7 +290,15 @@ export default function PayslipsPage() {
     pdf.text('Account Number', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text('10023456', 70, y);
+    pdf.text(selectedEmployee?.accountNumber || '10023456', 70, y);
+    y += 6;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Payment Status', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedEmployee?.paymentStatus || 'Paid', 70, y);
     y += 15;
 
     // Signatures
@@ -375,9 +399,9 @@ export default function PayslipsPage() {
           {/* Header */}
           <div className="flex justify-between items-start border-b-2 border-slate-800 pb-4 mb-6">
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">Microfinance Management System</h1>
-              <p className="text-slate-600 mt-1">123 Business Park, Colombo, Sri Lanka</p>
-              <p className="text-slate-600">Tel: +94 11 234 5678 | Email: finance@microfinance.lk</p>
+              <h1 className="text-2xl font-bold text-slate-900">N.E.R.C Investment</h1>
+              <p className="text-slate-600 mt-1">Bandarawela, Sri Lanka</p>
+              <p className="text-slate-600">Tel: 0719040639 | Email: </p>
             </div>
             <div className="text-right">
               <p className="text-xs text-slate-500">PAYSLIP</p>
@@ -447,6 +471,14 @@ export default function PayslipsPage() {
                   <td className="py-2 text-slate-600">No-pay Leave / Advance / Statutory</td>
                   <td className="py-2 text-right font-semibold text-rose-600">- Rs. {(selectedEmployee?.deductions || 0).toLocaleString()}</td>
                 </tr>
+                <tr className="border-b border-slate-100">
+                  <td className="py-2 text-slate-600">EPF (Employees' Provident Fund - 8%)</td>
+                  <td className="py-2 text-right font-semibold text-rose-600">- Rs. {(selectedEmployee?.epf || 0).toLocaleString()}</td>
+                </tr>
+                <tr className="border-b border-slate-100">
+                  <td className="py-2 text-slate-600">ETF (Employees' Trust Fund - 3%)</td>
+                  <td className="py-2 text-right font-semibold text-rose-600">- Rs. {(selectedEmployee?.etf || 0).toLocaleString()}</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -465,19 +497,23 @@ export default function PayslipsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-xs text-slate-500">Payment Method</p>
-                <p className="font-semibold text-slate-900">Bank Transfer</p>
+                <p className="font-semibold text-slate-900">{selectedEmployee?.paymentMethod || 'Bank Transfer'}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Bank Name</p>
-                <p className="font-semibold text-slate-900">Commercial Bank</p>
+                <p className="font-semibold text-slate-900">{selectedEmployee?.bankName || 'Commercial Bank'}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Branch</p>
-                <p className="font-semibold text-slate-900">Colombo Main</p>
+                <p className="font-semibold text-slate-900">{selectedEmployee?.branch || 'Bandarawela'}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Account Number</p>
-                <p className="font-semibold text-slate-900">10023456</p>
+                <p className="font-semibold text-slate-900">{selectedEmployee?.accountNumber || '10023456'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Payment Status</p>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold">{selectedEmployee?.paymentStatus || 'Paid'}</span>
               </div>
             </div>
           </div>

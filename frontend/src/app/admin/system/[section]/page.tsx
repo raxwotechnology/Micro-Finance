@@ -143,7 +143,7 @@ export default function SystemSectionPage() {
         >
           <h2 className="text-base font-bold text-violet-950">{title}</h2>
           <p className="text-slate-500">
-            Configure {title.toLowerCase()} for the Microfinance Management System.
+            Configure {title.toLowerCase()} for the N.E.R.C Investment.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

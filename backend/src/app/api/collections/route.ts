@@ -5,6 +5,7 @@ import { Collection } from "@/models/Collection";
 import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { InterestSettings } from "@/models/InterestSettings";
+import { requireAuth, authErrorResponse } from "@/utils/auth";
 
 function getSriLankaHour(): number {
   const now = new Date();
@@ -17,6 +18,11 @@ function getSriLankaHour(): number {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) {
+    return authErrorResponse();
+  }
+
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -49,9 +55,14 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) {
+    return authErrorResponse();
+  }
+
   try {
     const body = await req.json();
-    const { loanId, employeeId, amountPaid, paymentMethod, adminOverride } = body;
+    const { loanId, employeeId, amountPaid, paymentMethod, adminOverride, installmentDates, notes } = body;
 
     // Server-side 7:00 AM - 7:00 PM Sri Lanka Time restriction
     const currentHour = getSriLankaHour();
@@ -227,6 +238,44 @@ export async function POST(req: NextRequest) {
           await schedule.save();
         }
       }
+    } else {
+      // When late interest is disabled, still allocate payment to schedules
+      const schedules = await RepaymentSchedule.find({
+        loanId: loan._id,
+        status: { $in: ["pending", "partial", "missed"] },
+      }).sort({ installmentNumber: 1 });
+
+      let remainingPayment = paid;
+
+      for (const schedule of schedules) {
+        if (remainingPayment <= 0) break;
+
+        const overdueAmount = Math.max(0, schedule.amount - schedule.paidAmount);
+        if (overdueAmount > 0) {
+          const installmentPayment = Math.min(remainingPayment, overdueAmount);
+          schedule.paidAmount += installmentPayment;
+          remainingPayment -= installmentPayment;
+          totalPrincipalPaid += installmentPayment;
+
+          // Update status
+          if (schedule.paidAmount >= schedule.amount) {
+            schedule.status = "paid";
+          } else if (schedule.paidAmount > 0) {
+            schedule.status = "partial";
+          }
+
+          // Recalculate total outstanding
+          schedule.totalOutstanding = Math.max(0, schedule.amount - schedule.paidAmount);
+
+          paymentAllocation.push({
+            installmentNumber: schedule.installmentNumber,
+            type: "principal",
+            amount: installmentPayment,
+          });
+
+          await schedule.save();
+        }
+      }
     }
 
     const totalReceived = Math.round((paid + documentChargeAmount) * 100) / 100;
@@ -263,6 +312,8 @@ export async function POST(req: NextRequest) {
       paymentMethod: paymentMethod || "cash",
       status,
       paymentAllocation,
+      installmentDates,
+      notes,
     });
 
     return NextResponse.json({ collection, loan, paymentAllocation }, { status: 201 });

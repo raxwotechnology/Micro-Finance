@@ -391,7 +391,7 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder="Colombo"
+                  placeholder="Bandarawela"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
                 />
               </div>

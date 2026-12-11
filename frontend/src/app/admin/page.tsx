@@ -39,9 +39,14 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     async function fetchDashboardStats() {
       setLoading(true);
-      const response = await api.get<{ stats: any }>("/dashboard/stats");
-      if (response.data) {
-        setStats(response.data.stats);
+      try {
+        const response = await api.get<{ stats: any }>("/dashboard/stats");
+        if (response.data) {
+          setStats(response.data.stats);
+        }
+      } catch (error) {
+        console.error("Failed to fetch dashboard stats:", error);
+        setStats(null);
       }
       setLoading(false);
     }
@@ -52,32 +57,24 @@ export default function AdminDashboardPage() {
     {
       label: "Total Customers",
       value: stats.totalCustomers.toLocaleString(),
-      change: "0%",
-      positive: true,
       icon: "users",
       accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
     },
     {
       label: "Active Loans",
       value: stats.activeLoans.toLocaleString(),
-      change: "0%",
-      positive: true,
       icon: "loans",
       accent: "bg-sky-50 text-sky-700 border-sky-200/70",
     },
     {
       label: "Outstanding Balance",
       value: `Rs. ${(stats.outstandingBalance / 1000000).toFixed(1)}M`,
-      change: "0%",
-      positive: false,
       icon: "wallet",
       accent: "bg-violet-50 text-violet-700 border-violet-200/70",
     },
     {
       label: "Today's Collection",
       value: `Rs. ${(stats.todayCollectionAmount / 1000).toFixed(0)}K`,
-      change: "0%",
-      positive: true,
       icon: "collections",
       accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
     },
@@ -92,7 +89,7 @@ export default function AdminDashboardPage() {
     amountClass: "text-emerald-700",
   })) || [];
 
-  const notifications = [];
+  const notifications: any[] = [];
 
   const filteredModules = ADMIN_MODULES.filter((mod) => {
     const q = searchQuery.trim().toLowerCase();
@@ -109,6 +106,7 @@ export default function AdminDashboardPage() {
       subtitle="Manage your finance operations"
       roleLabel="Admin"
       homeHref="/admin"
+      bottomNavItems={[]}
       isAdmin
     >
       {/* Search Bar */}
@@ -186,18 +184,6 @@ export default function AdminDashboardPage() {
                   </p>
                   <p className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight tabular-nums mt-0.5">
                     {card.value}
-                  </p>
-                  <p
-                    className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-0.5 tabular-nums ${
-                      card.positive ? "text-emerald-600" : "text-rose-600"
-                    }`}
-                  >
-                    {card.positive ? (
-                      <TrendingUp className="w-3 h-3" />
-                    ) : (
-                      <TrendingDown className="w-3 h-3" />
-                    )}
-                    {card.change}
                   </p>
                 </div>
               </div>
@@ -285,7 +271,7 @@ export default function AdminDashboardPage() {
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {recentTransactions.map((tx) => (
+              {recentTransactions.map((tx: any) => (
                 <div
                   key={tx.ref}
                   className="py-3 flex items-center justify-between gap-3"

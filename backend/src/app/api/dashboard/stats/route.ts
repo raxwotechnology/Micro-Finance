@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
 
     const todayCollections = await Collection.find({
       collectedAt: { $gte: today, $lt: tomorrow },
-      status: "paid",
+      status: { $in: ["paid", "partial"] },
     });
     const todayCollectionAmount = todayCollections.reduce(
       (sum, coll) => sum + coll.totalReceived,

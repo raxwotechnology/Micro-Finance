@@ -6,10 +6,10 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { toast } from "sonner";
 
 const employeeBottomNav: BottomNavItem[] = [
-  { label: "Home", href: "/employee", icon: "home" },
-  { label: "Customers", href: "/employee/customers", icon: "users" },
-  { label: "Loans", href: "/employee/loans", icon: "loans" },
-  { label: "Collect", href: "/employee/collections", icon: "collections" },
+  { label: "Home", href: "/employee", icon: "🏠" },
+  { label: "Customers", href: "/employee/customers", icon: "👥" },
+  { label: "Loans", href: "/employee/loans", icon: "💵" },
+  { label: "Collect", href: "/employee/collections", icon: "💰" },
 ];
 
 type LoanTab = "All My Loans" | "Active Loans" | "Overdue Loans" | "Repayment Schedule" | "Completed Loans";
@@ -35,6 +35,7 @@ export default function EmployeeMyLoansPage() {
   const [activeTab, setActiveTab] = useState<LoanTab>("All My Loans");
   const [query, setQuery] = useState("");
   const [loans, setLoans] = useState<Loan[]>([]);
+  const [loansWithSchedule, setLoansWithSchedule] = useState<(Loan & { schedule?: any[] })[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -57,7 +58,24 @@ export default function EmployeeMyLoansPage() {
         const data = await response.json();
 
         if (response.ok) {
-          setLoans(data.loans || []);
+          const apiLoans = data.loans || [];
+
+          // Fetch schedule for each loan
+          const loansWithScheduleData = await Promise.all(apiLoans.map(async (l: any) => {
+            try {
+              const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
+              if (scheduleRes.ok) {
+                const scheduleData = await scheduleRes.json();
+                return { ...l, schedule: scheduleData.schedule || [] };
+              }
+              return { ...l, schedule: [] };
+            } catch {
+              return { ...l, schedule: [] };
+            }
+          }));
+
+          setLoans(apiLoans);
+          setLoansWithSchedule(loansWithScheduleData);
         } else {
           console.error("Failed to fetch loans:", data.error);
           toast.error("Failed to load loans");
@@ -74,20 +92,30 @@ export default function EmployeeMyLoansPage() {
   }, []);
 
   const filtered = useMemo(() => {
-    return loans.filter((l) => {
+    const source = activeTab === "Repayment Schedule" ? loansWithSchedule : loans;
+    return source.filter((l) => {
       if (activeTab === "Active Loans" && l.status !== "active") return false;
       if (activeTab === "Overdue Loans" && l.status !== "overdue") return false;
       if (activeTab === "Completed Loans" && l.status !== "completed") return false;
+      if (activeTab === "Repayment Schedule") {
+        // Show loans with active schedules (upcoming payments)
+        const today = new Date();
+        const hasUpcomingSchedule = (l.schedule || []).some((s: any) => {
+          const dueDate = new Date(s.dueDate);
+          return dueDate >= today && s.status !== "paid" && s.status !== "partial";
+        });
+        return hasUpcomingSchedule;
+      }
       if (
         query &&
         !l.loanId.toLowerCase().includes(query.toLowerCase()) &&
-        !l.customerId.fullName.toLowerCase().includes(query.toLowerCase())
+        !l.customerId?.fullName?.toLowerCase().includes(query.toLowerCase())
       ) {
         return false;
       }
       return true;
     });
-  }, [activeTab, query, loans]);
+  }, [activeTab, query, loans, loansWithSchedule]);
 
   return (
     <DashboardShell
@@ -158,11 +186,11 @@ export default function EmployeeMyLoansPage() {
                   return (
                     <tr key={l._id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-bold text-emerald-700">
-                        <Link href={`/employee/loans/${l.loanId}`} className="hover:underline">
+                        <Link href={`/employee/loans/${l._id}`} className="hover:underline">
                           {l.loanId}
                         </Link>
                       </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">{l.customerId.fullName}</td>
+                      <td className="py-3 px-4 font-semibold text-slate-900">{l.customerId?.fullName || "Unknown"}</td>
                       <td className="py-3 px-4 tabular-nums">Rs. {(l.approvedAmount || l.principalAmount).toLocaleString()}</td>
                       <td className="py-3 px-4">{l.durationDays} Days</td>
                       <td className="py-3 px-4 font-semibold tabular-nums">Rs. {l.dailyInstallment.toLocaleString()}</td>
@@ -181,7 +209,7 @@ export default function EmployeeMyLoansPage() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                        <Link href={`/employee/loans/${l.loanId}`} className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
+                        <Link href={`/employee/loans/${l._id}`} className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
                           View
                         </Link>
                         {l.status !== "completed" && (

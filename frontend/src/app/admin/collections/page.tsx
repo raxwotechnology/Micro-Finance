@@ -9,6 +9,7 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { downloadCsv } from "@/lib/exportCsv";
+import jsPDF from "jspdf";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
@@ -266,165 +267,416 @@ function TodaysCollectionsPageContent() {
   };
 
   const handlePrintReceipt = () => {
-    const printContent = document.getElementById("receipt-content");
-    if (printContent) {
-      const printWindow = window.open("", "_blank");
-      if (printWindow) {
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>Payment Receipt - ${selectedReceipt?.paymentId}</title>
-              <style>
-                body { font-family: 'Arial', sans-serif; padding: 0; margin: 0; max-width: 400px; margin: 0 auto; }
-                .bg-gradient-to-r { background: linear-gradient(to right, #059669, #047857); }
-                .text-white { color: white; }
-                .p-6 { padding: 24px; }
-                .text-2xl { font-size: 24px; }
-                .font-bold { font-weight: bold; }
-                .tracking-wide { letter-spacing: 0.05em; }
-                .text-emerald-100 { color: #d1fae5; }
-                .text-sm { font-size: 14px; }
-                .mt-1 { margin-top: 4px; }
-                .mt-3 { margin-top: 12px; }
-                .inline-block { display: inline-block; }
-                .bg-white\\/20 { background: rgba(255,255,255,0.2); }
-                .px-4 { padding-left: 16px; padding-right: 16px; }
-                .py-1 { padding-top: 4px; padding-bottom: 4px; }
-                .rounded-full { border-radius: 9999px; }
-                .text-xs { font-size: 12px; }
-                .font-semibold { font-weight: 600; }
-                .p-0 { padding: 0; }
-                .space-y-4 > * + * { margin-top: 16px; }
-                .flex { display: flex; }
-                .justify-between { justify-content: space-between; }
-                .items-center { align-items: center; }
-                .text-slate-500 { color: #64748b; }
-                .border-b { border-bottom: 1px solid; }
-                .border-dashed { border-style: dashed; }
-                .border-slate-200 { border-color: #e2e8f0; }
-                .pb-3 { padding-bottom: 12px; }
-                .bg-slate-50 { background: #f8fafc; }
-                .rounded-lg { border-radius: 8px; }
-                .p-4 { padding: 16px; }
-                .text-slate-400 { color: #94a3b8; }
-                .uppercase { text-transform: uppercase; }
-                .tracking-wider { letter-spacing: 0.1em; }
-                .mb-2 { margin-bottom: 8px; }
-                .text-sm { font-size: 14px; }
-                .text-slate-800 { color: #1e293b; }
-                .mt-1 { margin-top: 4px; }
-                .border-2 { border-width: 2px; }
-                .border-emerald-200 { border-color: #a7f3d0; }
-                .bg-emerald-50\\/50 { background: rgba(236, 253, 245, 0.5); }
-                .items-baseline { align-items: baseline; }
-                .mb-2 { margin-bottom: 8px; }
-                .text-2xl { font-size: 24px; }
-                .text-emerald-600 { color: #059669; }
-                .pt-2 { padding-top: 8px; }
-                .border-t { border-top: 1px solid; }
-                .text-center { text-align: center; }
-                .italic { font-style: italic; }
-                .grid { display: grid; }
-                .grid-cols-2 { grid-template-columns: repeat(2, 1fr); }
-                .gap-4 { gap: 16px; }
-                .pt-4 { padding-top: 16px; }
-                .mt-4 { margin-top: 16px; }
-                .h-12 { height: 48px; }
-                .border-slate-300 { border-color: #cbd5e1; }
-                .mb-1 { margin-bottom: 4px; }
-              </style>
-            </head>
-            <body>
-              ${printContent.innerHTML}
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
-        printWindow.print();
-      }
-    }
+    if (!selectedReceipt) return;
+
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    let y = 15;
+
+    // Header
+    pdf.setFontSize(18);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(5, 150, 105);
+    pdf.text('N.E.R.C Investment', pageWidth / 2, y, { align: 'center' });
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Daily Collection Receipt', pageWidth / 2, y, { align: 'center' });
+    y += 5;
+    pdf.text('Bandarawela, Sri Lanka', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.text('Tel: 0719040639 | WhatsApp: 0713031236', pageWidth / 2, y, { align: 'center' });
+    y += 10;
+
+    // Line separator
+    pdf.setDrawColor(5, 150, 105);
+    pdf.setLineWidth(0.5);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    // Receipt Title
+    pdf.setFontSize(14);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('PAYMENT RECEIPT', pageWidth / 2, y, { align: 'center' });
+    y += 10;
+
+    // Receipt Number & Date
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Receipt No', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.paymentId, 70, y);
+    y += 6;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Date', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.paymentDate, 70, y);
+    y += 6;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Time', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.paymentTime, 70, y);
+    y += 10;
+
+    // Customer Details
+    pdf.setFillColor(248, 250, 252);
+    pdf.rect(20, y, pageWidth - 40, 25, 'F');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('CUSTOMER INFORMATION', 25, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(25, y, pageWidth - 25, y);
+    y += 6;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Name', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.customerName, 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('ID', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.customerId, 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('NIC', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.nic, 70, y);
+    y += 12;
+
+    // Loan Details
+    pdf.setFillColor(248, 250, 252);
+    pdf.rect(20, y, pageWidth - 40, 20, 'F');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('LOAN INFORMATION', 25, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(25, y, pageWidth - 25, y);
+    y += 6;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Loan ID', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.loanId, 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Collected By', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.employee, 70, y);
+    y += 12;
+
+    // Payment Details
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('PAYMENT DETAILS', 20, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Due Amount', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${selectedReceipt.dueAmount.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Paid Amount', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${selectedReceipt.paidAmount.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Payment Method', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.method, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Status', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.status, pageWidth - 20, y, { align: 'right' });
+    y += 8;
+
+    // Total
+    pdf.setFillColor(236, 253, 245);
+    pdf.setDrawColor(167, 243, 208);
+    pdf.setLineWidth(0.5);
+    pdf.rect(20, y, pageWidth - 40, 10, 'FD');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('TOTAL PAID', 25, y);
+    pdf.setFontSize(12);
+    pdf.setTextColor(4, 120, 87);
+    pdf.text(`Rs. ${selectedReceipt.paidAmount.toLocaleString()}`, pageWidth - 25, y, { align: 'right' });
+    y += 15;
+
+    // Footer
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('⚠️ OFFICIAL COPY', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.text('Please keep this receipt for your records', pageWidth / 2, y, { align: 'center' });
+    y += 6;
+    pdf.text('Need help? Contact us: 0719040639 | WhatsApp: 0713031236', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(4, 120, 87);
+    pdf.text('Thank You!', pageWidth / 2, y, { align: 'center' });
+
+    pdf.autoPrint();
+    window.open(pdf.output('bloburl'), '_blank');
   };
 
   const handleDownloadPDF = () => {
-    const printContent = document.getElementById("receipt-content");
-    if (printContent) {
-      const printWindow = window.open("", "_blank");
-      if (printWindow) {
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>Payment Receipt - ${selectedReceipt?.paymentId}</title>
-              <style>
-                body { font-family: 'Arial', sans-serif; padding: 0; margin: 0; max-width: 400px; margin: 0 auto; }
-                .bg-gradient-to-r { background: linear-gradient(to right, #059669, #047857); }
-                .text-white { color: white; }
-                .p-6 { padding: 24px; }
-                .text-2xl { font-size: 24px; }
-                .font-bold { font-weight: bold; }
-                .tracking-wide { letter-spacing: 0.05em; }
-                .text-emerald-100 { color: #d1fae5; }
-                .text-sm { font-size: 14px; }
-                .mt-1 { margin-top: 4px; }
-                .mt-3 { margin-top: 12px; }
-                .inline-block { display: inline-block; }
-                .bg-white\\/20 { background: rgba(255,255,255,0.2); }
-                .px-4 { padding-left: 16px; padding-right: 16px; }
-                .py-1 { padding-top: 4px; padding-bottom: 4px; }
-                .rounded-full { border-radius: 9999px; }
-                .text-xs { font-size: 12px; }
-                .font-semibold { font-weight: 600; }
-                .p-0 { padding: 0; }
-                .space-y-4 > * + * { margin-top: 16px; }
-                .flex { display: flex; }
-                .justify-between { justify-content: space-between; }
-                .items-center { align-items: center; }
-                .text-slate-500 { color: #64748b; }
-                .border-b { border-bottom: 1px solid; }
-                .border-dashed { border-style: dashed; }
-                .border-slate-200 { border-color: #e2e8f0; }
-                .pb-3 { padding-bottom: 12px; }
-                .bg-slate-50 { background: #f8fafc; }
-                .rounded-lg { border-radius: 8px; }
-                .p-4 { padding: 16px; }
-                .text-slate-400 { color: #94a3b8; }
-                .uppercase { text-transform: uppercase; }
-                .tracking-wider { letter-spacing: 0.1em; }
-                .mb-2 { margin-bottom: 8px; }
-                .text-sm { font-size: 14px; }
-                .text-slate-800 { color: #1e293b; }
-                .mt-1 { margin-top: 4px; }
-                .border-2 { border-width: 2px; }
-                .border-emerald-200 { border-color: #a7f3d0; }
-                .bg-emerald-50\\/50 { background: rgba(236, 253, 245, 0.5); }
-                .items-baseline { align-items: baseline; }
-                .mb-2 { margin-bottom: 8px; }
-                .text-2xl { font-size: 24px; }
-                .text-emerald-600 { color: #059669; }
-                .pt-2 { padding-top: 8px; }
-                .border-t { border-top: 1px solid; }
-                .text-center { text-align: center; }
-                .italic { font-style: italic; }
-                .grid { display: grid; }
-                .grid-cols-2 { grid-template-columns: repeat(2, 1fr); }
-                .gap-4 { gap: 16px; }
-                .pt-4 { padding-top: 16px; }
-                .mt-4 { margin-top: 16px; }
-                .h-12 { height: 48px; }
-                .border-slate-300 { border-color: #cbd5e1; }
-                .mb-1 { margin-bottom: 4px; }
-              </style>
-            </head>
-            <body>
-              ${printContent.innerHTML}
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
-        setTimeout(() => {
-          printWindow.print();
-        }, 250);
-      }
-    }
+    if (!selectedReceipt) return;
+
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    let y = 15;
+
+    // Header
+    pdf.setFontSize(18);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(5, 150, 105);
+    pdf.text('N.E.R.C Investment', pageWidth / 2, y, { align: 'center' });
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Daily Collection Receipt', pageWidth / 2, y, { align: 'center' });
+    y += 5;
+    pdf.text('Bandarawela, Sri Lanka', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.text('Tel: 0719040639 | WhatsApp: 0713031236', pageWidth / 2, y, { align: 'center' });
+    y += 10;
+
+    // Line separator
+    pdf.setDrawColor(5, 150, 105);
+    pdf.setLineWidth(0.5);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    // Receipt Title
+    pdf.setFontSize(14);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('PAYMENT RECEIPT', pageWidth / 2, y, { align: 'center' });
+    y += 10;
+
+    // Receipt Number & Date
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Receipt No', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.paymentId, 70, y);
+    y += 6;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Date', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.paymentDate, 70, y);
+    y += 6;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Time', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.paymentTime, 70, y);
+    y += 10;
+
+    // Customer Details
+    pdf.setFillColor(248, 250, 252);
+    pdf.rect(20, y, pageWidth - 40, 25, 'F');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('CUSTOMER INFORMATION', 25, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(25, y, pageWidth - 25, y);
+    y += 6;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Name', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.customerName, 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('ID', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.customerId, 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('NIC', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.nic, 70, y);
+    y += 12;
+
+    // Loan Details
+    pdf.setFillColor(248, 250, 252);
+    pdf.rect(20, y, pageWidth - 40, 20, 'F');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('LOAN INFORMATION', 25, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(25, y, pageWidth - 25, y);
+    y += 6;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Loan ID', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.loanId, 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Collected By', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.employee, 70, y);
+    y += 12;
+
+    // Payment Details
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('PAYMENT DETAILS', 20, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Due Amount', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${selectedReceipt.dueAmount.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Paid Amount', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${selectedReceipt.paidAmount.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Payment Method', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.method, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Status', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedReceipt.status, pageWidth - 20, y, { align: 'right' });
+    y += 8;
+
+    // Total
+    pdf.setFillColor(236, 253, 245);
+    pdf.setDrawColor(167, 243, 208);
+    pdf.setLineWidth(0.5);
+    pdf.rect(20, y, pageWidth - 40, 10, 'FD');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('TOTAL PAID', 25, y);
+    pdf.setFontSize(12);
+    pdf.setTextColor(4, 120, 87);
+    pdf.text(`Rs. ${selectedReceipt.paidAmount.toLocaleString()}`, pageWidth - 25, y, { align: 'right' });
+    y += 15;
+
+    // Footer
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('⚠️ OFFICIAL COPY', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.text('Please keep this receipt for your records', pageWidth / 2, y, { align: 'center' });
+    y += 6;
+    pdf.text('Need help? Contact us: 0719040639 | WhatsApp: 0713031236', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(4, 120, 87);
+    pdf.text('Thank You!', pageWidth / 2, y, { align: 'center' });
+
+    pdf.save(`Receipt_${selectedReceipt.paymentId}.pdf`);
   };
 
   return (

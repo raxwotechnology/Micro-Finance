@@ -1,9 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { User } from "@/models/User";
 import bcrypt from "bcryptjs";
+import { requireAuth } from "@/utils/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Login required." },
+      { status: 401 }
+    );
+  }
+
   try {
     await connectDB();
     const employees = await User.find({ role: "employee" })
@@ -21,10 +30,18 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(req: NextRequest) {
+  const auth = requireAuth(req, ["admin"]);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Admin access required." },
+      { status: 401 }
+    );
+  }
+
   try {
     await connectDB();
-    const body = await request.json();
+    const body = await req.json();
     const { name, email, phone, password } = body;
 
     if (!name || !email || !phone || !password) {

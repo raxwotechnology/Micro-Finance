@@ -190,7 +190,7 @@ export default function AddEmployeePage() {
               </div>
               <div>
                 <label className="block font-semibold text-slate-600 mb-1">Residential Address</label>
-                <input type="text" name="address" placeholder="Colombo" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                <input type="text" name="address" placeholder="Bandarawela" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
               </div>
             </div>
           </section>

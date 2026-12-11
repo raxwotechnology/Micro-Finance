@@ -413,7 +413,7 @@ function AdminLoansPageContent() {
             <div className="p-8 space-y-6" id="certificate-content">
               {/* Company Header */}
               <div className="text-center border-b-2 border-emerald-600 pb-6">
-                <h2 className="text-2xl font-bold text-emerald-900">MICROFINANCE SYSTEM</h2>
+                <h2 className="text-2xl font-bold text-emerald-900">N.E.R.C Investment</h2>
                 <p className="text-slate-600 mt-1">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
                 <p className="text-xs text-slate-500 mt-2">Certificate of Loan Settlement</p>
                 <p className="text-xs text-slate-500">ණය පිරිසිඳුම් සහතික පත්‍රය</p>
@@ -509,7 +509,7 @@ function AdminLoansPageContent() {
               <div className="text-center text-xs text-slate-500 pt-4 border-t">
                 <p>This certificate is issued as proof of loan settlement.</p>
                 <p>මෙම සහතික පත්‍රය ණය පිරිසිඳුම් සාක්ෂියක් ලෙස නිකුත් කර ඇත.</p>
-                <p className="mt-2">📞 011 234 5678 | 📧 info@microfinance.lk</p>
+                <p className="mt-2">📞 0719040639 | WhatsApp: 0713031236</p>
               </div>
             </div>
 

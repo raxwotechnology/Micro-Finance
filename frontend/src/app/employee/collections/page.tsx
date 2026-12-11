@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Calendar,
   CheckCircle2,
@@ -20,10 +21,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 
 const employeeBottomNav: BottomNavItem[] = [
-  { label: "Home", href: "/employee", icon: "home" },
-  { label: "Customers", href: "/employee/customers", icon: "users" },
-  { label: "Loans", href: "/employee/loans", icon: "loans" },
-  { label: "Collect", href: "/employee/collections", icon: "collections" },
+  { label: "Home", href: "/employee", icon: "🏠" },
+  { label: "Customers", href: "/employee/customers", icon: "👥" },
+  { label: "Loans", href: "/employee/loans", icon: "💵" },
+  { label: "Collect", href: "/employee/collections", icon: "💰" },
 ];
 
 type CollectTab =
@@ -55,6 +56,7 @@ interface LoanOption {
   diPerDay: number;
   isFirstPayment: boolean;
   documentChargePercent: number;
+  schedule?: any[];
 }
 
 // Generate upcoming dates dynamically (next 10 days from today)
@@ -71,15 +73,30 @@ const generateUpcomingDates = () => {
 
 const UPCOMING_DATES = generateUpcomingDates();
 
+// Check if current time is within allowed collection window (7:00 AM - 7:00 PM Sri Lanka Time)
+const isWithinCollectionWindow = (): boolean => {
+  const now = new Date();
+  const slTime = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Colombo",
+    hour: "numeric",
+    hour12: false,
+  }).format(now);
+  const hour = Number(slTime);
+  return hour >= 7 && hour < 19;
+};
+
 export default function EmployeeCollectPaymentPage() {
+  const searchParams = useSearchParams();
+  const urlLoanId = searchParams.get("loanId");
+
   const [activeTab, setActiveTab] = useState<CollectTab>("New Collection");
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loans, setLoans] = useState<LoanOption[]>([]);
   const [loansLoading, setLoansLoading] = useState(false);
   const [selectedLoanId, setSelectedLoanId] = useState("");
-  const [payDate, setPayDate] = useState("2026-12-06");
+  const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0]);
   const [showMoreDates, setShowMoreDates] = useState(false);
-  const [selectedDates, setSelectedDates] = useState<string[]>(["2026-12-06"]);
+  const [selectedDates, setSelectedDates] = useState<string[]>([new Date().toISOString().split('T')[0]]);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -103,6 +120,7 @@ export default function EmployeeCollectPaymentPage() {
     installmentsLabel: string;
     forwardBalance: number;
   } | null>(null);
+  const [allowedTimeWindow, setAllowedTimeWindow] = useState(isWithinCollectionWindow());
 
   const selectedLoan = useMemo(
     () => loans.find((l) => l._id === selectedLoanId) || loans[0],
@@ -133,6 +151,15 @@ export default function EmployeeCollectPaymentPage() {
     }
   }, []);
 
+  // Update time window status every minute
+  useEffect(() => {
+    setAllowedTimeWindow(isWithinCollectionWindow());
+    const interval = setInterval(() => {
+      setAllowedTimeWindow(isWithinCollectionWindow());
+    }, 60000); // Check every minute
+    return () => clearInterval(interval);
+  }, []);
+
   useEffect(() => {
     const fetchLoans = async () => {
       setLoansLoading(true);
@@ -152,41 +179,85 @@ export default function EmployeeCollectPaymentPage() {
 
         if (response.ok) {
           const apiLoans = data.loans || [];
-          // Transform API data to LoanOption format
-          const transformedLoans: LoanOption[] = apiLoans.map((l: any) => ({
-            _id: l._id,
-            id: l.loanId,
-            docNo: l.loanId.replace("LN-", ""),
-            customerName: l.customerId?.fullName || "Unknown",
-            customerId: l.customerId?.customerId || "Unknown",
-            customerPhone: l.customerId?.phone || "Unknown",
-            loanAmount: l.principalAmount || l.approvedAmount || 0,
-            paidInstallments: 0, // Calculate from collections if needed
-            totalInstallments: l.durationDays || 60,
-            forwardBalance: l.remainingBalance || 0,
-            capitalPerDay: (l.dailyInstallment || 0) * 0.8, // Approximate split
-            interestPerDay: (l.dailyInstallment || 0) * 0.2, // Approximate split
-            diPerDay: 0,
-            isFirstPayment: !l.documentChargePaid,
-            documentChargePercent: l.documentChargePercent || 0,
+
+          // Fetch schedule for each loan
+          const loansWithSchedule = await Promise.all(apiLoans.map(async (l: any) => {
+            try {
+              const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
+              if (scheduleRes.ok) {
+                const scheduleData = await scheduleRes.json();
+                return {
+                  ...l,
+                  schedule: scheduleData.schedule || []
+                };
+              }
+              return { ...l, schedule: [] };
+            } catch {
+              return { ...l, schedule: [] };
+            }
           }));
 
+          // Transform API data to LoanOption format
+          const transformedLoans: LoanOption[] = loansWithSchedule.map((l: any) => {
+            const dailyInstallment = l.dailyInstallment || 0;
+            const paidSchedules = (l.schedule || []).filter((s: any) => s.status === "paid" || s.status === "partial");
+            const paidCount = paidSchedules.length;
+
+            // Calculate capital/interest based on loan settings
+            // Interest per day = principalAmount * (dailyInterestRate / 100)
+            // Capital per day = dailyInstallment - interest per day
+            const principalAmount = l.principalAmount || l.approvedAmount || 0;
+            const dailyInterestRate = l.dailyInterestRate || 0;
+            const interestPerDay = Math.round((principalAmount * (dailyInterestRate / 100)) * 100) / 100;
+            const capitalPerDay = Math.max(0, Math.round((dailyInstallment - interestPerDay) * 100) / 100);
+
+            return {
+              _id: l._id,
+              id: l.loanId,
+              docNo: l.loanId.replace("LN-", ""),
+              customerName: l.customerId?.fullName || "Unknown",
+              customerId: l.customerId?.customerId || "Unknown",
+              customerPhone: l.customerId?.phone || "Unknown",
+              loanAmount: principalAmount,
+              paidInstallments: paidCount,
+              totalInstallments: l.durationDays || 60,
+              forwardBalance: l.remainingBalance || 0,
+              capitalPerDay,
+              interestPerDay,
+              diPerDay: 0,
+              isFirstPayment: !l.documentChargePaid,
+              documentChargePercent: l.documentChargePercent || 0,
+              schedule: l.schedule || [],
+            };
+          });
+
           setLoans(transformedLoans);
-          if (transformedLoans.length > 0 && !selectedLoanId) {
+
+          // Preselect loan if URL parameter exists
+          if (urlLoanId) {
+            const matchingLoan = transformedLoans.find((l) => l._id === urlLoanId || l.id === urlLoanId);
+            if (matchingLoan) {
+              setSelectedLoanId(matchingLoan._id);
+            } else if (transformedLoans.length > 0) {
+              setSelectedLoanId(transformedLoans[0]._id);
+            }
+          } else if (transformedLoans.length > 0 && !selectedLoanId) {
             setSelectedLoanId(transformedLoans[0]._id);
           }
         } else {
           console.error("Failed to fetch loans:", data.error);
+          toast.error("Failed to load loans");
         }
       } catch (error) {
         console.error("Error fetching loans:", error);
+        toast.error("Failed to load loans");
       } finally {
         setLoansLoading(false);
       }
     };
 
     fetchLoans();
-  }, [savedReceipt, selectedLoanId]);
+  }, [savedReceipt, urlLoanId]);
 
   useEffect(() => {
     if (activeTab !== "Today's Collections") return;
@@ -211,9 +282,11 @@ export default function EmployeeCollectPaymentPage() {
           setTodaysCollections(data.collections || []);
         } else {
           console.error("Failed to fetch collections:", data.error);
+          toast.error("Failed to load today's collections");
         }
       } catch (error) {
         console.error("Error fetching collections:", error);
+        toast.error("Failed to load today's collections");
       } finally {
         setCollectionsLoading(false);
       }
@@ -245,9 +318,11 @@ export default function EmployeeCollectPaymentPage() {
           setCollectionHistory(data.collections || []);
         } else {
           console.error("Failed to fetch collection history:", data.error);
+          toast.error("Failed to load collection history");
         }
       } catch (error) {
         console.error("Error fetching collection history:", error);
+        toast.error("Failed to load collection history");
       } finally {
         setHistoryLoading(false);
       }
@@ -310,20 +385,15 @@ export default function EmployeeCollectPaymentPage() {
     const totalDI = Math.round(selectedLoan.diPerDay * count * 100) / 100;
     const basePayment =
       Math.round((totalCapital + totalInterest + totalDI) * 100) / 100;
-    const docCharge =
-      selectedLoan.isFirstPayment && count > 0
-        ? Math.round(
-            ((basePayment * selectedLoan.documentChargePercent) / 100) * 100
-          ) / 100
-        : 0;
-    const totalPayment = Math.round((basePayment + docCharge) * 100) / 100;
+    // Note: Document charge is handled by the backend, not calculated here
+    const totalPayment = basePayment;
 
     return {
       count,
       totalCapital,
       totalInterest,
       totalDI,
-      docCharge,
+      docCharge: 0, // Backend handles document charge
       totalPayment,
     };
   }, [selectedDates, selectedLoan]);
@@ -358,6 +428,8 @@ export default function EmployeeCollectPaymentPage() {
           employeeId,
           amountPaid: totals.totalPayment,
           paymentMethod: "cash",
+          notes,
+          installmentDates: selectedDates,
         }),
       });
 
@@ -401,11 +473,28 @@ export default function EmployeeCollectPaymentPage() {
     }
   };
 
+  const formatPhoneForWhatsApp = (phone: string): string => {
+    // Remove all non-digit characters
+    let cleaned = phone.replace(/\D/g, '');
+
+    // If number starts with 0, replace with +94 (Sri Lanka country code)
+    if (cleaned.startsWith('0')) {
+      cleaned = '94' + cleaned.substring(1);
+    }
+
+    // If number doesn't start with country code, add +94
+    if (!cleaned.startsWith('94')) {
+      cleaned = '94' + cleaned;
+    }
+
+    return cleaned;
+  };
+
   const shareOnWhatsApp = () => {
     if (!savedReceipt) return;
     const text = `
 ═══════════════════════════════════════════════════════════════
-          MICROFINANCE SYSTEM
+          N.E.R.C Investment
           මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
 ═══════════════════════════════════════════════════════════════
 ගෙවීම් බිල්පත / PAYMENT RECEIPT
@@ -441,13 +530,14 @@ export default function EmployeeCollectPaymentPage() {
 ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
 ─────────────────────────────────────────────────────────────
 ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
-📞 011 234 5678 | 📧 info@microfinance.lk
+📞 0719040639 | WhatsApp: 0713031236
 ─────────────────────────────────────────────────────────────
 ස්තුතියි! / Thank You!
 ═══════════════════════════════════════════════════════════════
 `;
+    const formattedPhone = formatPhoneForWhatsApp(savedReceipt.customerPhone);
     window.open(
-      `https://wa.me/${savedReceipt.customerPhone}?text=${encodeURIComponent(text)}`,
+      `https://wa.me/${formattedPhone}?text=${encodeURIComponent(text)}`,
       "_blank",
       "noopener,noreferrer"
     );
@@ -458,7 +548,7 @@ export default function EmployeeCollectPaymentPage() {
 
     const receiptContent = `
 ═══════════════════════════════════════════════════════════════
-          MICROFINANCE SYSTEM
+          N.E.R.C Investment
           මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
 ═══════════════════════════════════════════════════════════════
 ගෙවීම් බිල්පත / PAYMENT RECEIPT
@@ -494,7 +584,7 @@ export default function EmployeeCollectPaymentPage() {
 ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
 ─────────────────────────────────────────────────────────────
 ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
-📞 011 234 5678 | 📧 info@microfinance.lk
+📞 0719040639 | WhatsApp: 0713031236
 ─────────────────────────────────────────────────────────────
 ස්තුතියි! / Thank You!
 ═══════════════════════════════════════════════════════════════
@@ -522,7 +612,7 @@ export default function EmployeeCollectPaymentPage() {
 
     const receiptContent = `
 ═══════════════════════════════════════════════════════════════
-          MICROFINANCE SYSTEM
+          N.E.R.C Investment
           මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
 ═══════════════════════════════════════════════════════════════
 ගෙවීම් බිල්පත / PAYMENT RECEIPT
@@ -558,7 +648,7 @@ export default function EmployeeCollectPaymentPage() {
 ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
 ─────────────────────────────────────────────────────────────
 ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
-📞 011 234 5678 | 📧 info@microfinance.lk
+📞 0719040639 | WhatsApp: 0713031236
 ─────────────────────────────────────────────────────────────
 ස්තුතියි! / Thank You!
 ═══════════════════════════════════════════════════════════════
@@ -589,7 +679,7 @@ export default function EmployeeCollectPaymentPage() {
   const generateReceiptContent = (collection: any) => {
     return `
 ═══════════════════════════════════════════════════════════════
-          MICROFINANCE SYSTEM
+          N.E.R.C Investment
           මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
 ═══════════════════════════════════════════════════════════════
 ගෙවීම් බිල්පත / PAYMENT RECEIPT
@@ -781,7 +871,7 @@ export default function EmployeeCollectPaymentPage() {
                   leftIcon={<Download className="w-3.5 h-3.5 text-emerald-600" />}
                   onClick={downloadPdfBill}
                 >
-                  Download PDF
+                  Download Text
                 </Button>
                 <Button
                   variant="secondary"
@@ -805,7 +895,7 @@ export default function EmployeeCollectPaymentPage() {
                   leftIcon={<Plus className="w-3.5 h-3.5" />}
                   onClick={() => {
                     setSavedReceipt(null);
-                    setSelectedDates(["2026-12-06"]);
+                    setSelectedDates([new Date().toISOString().split('T')[0]]);
                     setNotes("");
                   }}
                 >
@@ -884,11 +974,17 @@ export default function EmployeeCollectPaymentPage() {
                 <h2 className="text-base font-extrabold text-slate-900">
                   New Payment
                 </h2>
-                <Badge tone="amber">
+                <Badge tone={allowedTimeWindow ? "emerald" : "rose"}>
                   <Clock className="w-3 h-3" />
-                  7:00 AM – 7:00 PM
+                  {allowedTimeWindow ? "7:00 AM – 7:00 PM (Open)" : "Closed (7:00 AM – 7:00 PM)"}
                 </Badge>
               </div>
+
+              {!allowedTimeWindow && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/80 text-xs text-rose-800">
+                  <strong>Collection Closed:</strong> Payment entries are only allowed between 7:00 AM – 7:00 PM (Sri Lanka Time). Please try again during the collection window.
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -900,7 +996,8 @@ export default function EmployeeCollectPaymentPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Enter Customer ID or Loan ID..."
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    disabled={!allowedTimeWindow}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                   />
                   {filteredLoans.length > 0 && searchQuery && (
                     <div className="mt-2 max-h-40 overflow-y-auto border border-slate-200 rounded-xl bg-white">
@@ -911,7 +1008,7 @@ export default function EmployeeCollectPaymentPage() {
                           onClick={() => {
                             setSelectedLoanId(l._id);
                             setSearchQuery("");
-                            setSelectedDates(["2026-12-06"]);
+                            setSelectedDates([new Date().toISOString().split('T')[0]]);
                           }}
                           className="w-full px-3 py-2 text-left hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-xs"
                         >
@@ -943,7 +1040,8 @@ export default function EmployeeCollectPaymentPage() {
                       type="date"
                       value={payDate}
                       onChange={(e) => setPayDate(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                      disabled={!allowedTimeWindow}
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -965,8 +1063,9 @@ export default function EmployeeCollectPaymentPage() {
                               )
                             }
                             onChange={toggleAllVisible}
+                            disabled={!allowedTimeWindow}
                             aria-label="Select all visible installments"
-                            className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:bg-slate-100 disabled:cursor-not-allowed"
                           />
                         </th>
                         <th className="py-2.5 px-2">Date</th>
@@ -985,12 +1084,12 @@ export default function EmployeeCollectPaymentPage() {
                         return (
                           <tr
                             key={date}
-                            onClick={() => toggleDate(date)}
-                            className={`cursor-pointer transition-colors ${
+                            onClick={() => allowedTimeWindow && toggleDate(date)}
+                            className={`transition-colors ${
                               checked
                                 ? "bg-emerald-50/50"
-                                : "hover:bg-slate-50"
-                            }`}
+                                : allowedTimeWindow ? "hover:bg-slate-50" : ""
+                            } ${!allowedTimeWindow ? "opacity-60" : ""}`}
                           >
                             <td
                               className="py-2.5 px-3"
@@ -1000,7 +1099,8 @@ export default function EmployeeCollectPaymentPage() {
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => toggleDate(date)}
-                                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                disabled={!allowedTimeWindow}
+                                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:bg-slate-100 disabled:cursor-not-allowed"
                               />
                             </td>
                             <td className="py-2.5 px-2 font-semibold text-slate-800 tabular-nums">
@@ -1037,6 +1137,7 @@ export default function EmployeeCollectPaymentPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setShowMoreDates((v) => !v)}
+                    disabled={!allowedTimeWindow}
                     rightIcon={
                       showMoreDates ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -1104,8 +1205,9 @@ export default function EmployeeCollectPaymentPage() {
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
+                  disabled={!allowedTimeWindow}
                   placeholder="Optional collection note..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -1115,6 +1217,7 @@ export default function EmployeeCollectPaymentPage() {
                   variant="primary"
                   size="lg"
                   isLoading={saving}
+                  disabled={!allowedTimeWindow || saving}
                   leftIcon={<Save className="w-4 h-4" />}
                   className="w-full sm:w-auto"
                 >

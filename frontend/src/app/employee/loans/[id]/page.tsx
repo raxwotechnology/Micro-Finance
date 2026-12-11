@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
@@ -9,32 +9,123 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 
 const employeeBottomNav: BottomNavItem[] = [
-  { label: "Home", href: "/employee", icon: "home" },
-  { label: "Customers", href: "/employee/customers", icon: "users" },
-  { label: "Loans", href: "/employee/loans", icon: "loans" },
-  { label: "Collect", href: "/employee/collections", icon: "collections" },
-];
-
-const scheduleRows = [
-  { no: "01", dueDate: "08 Nov", amount: "Rs. 2,500", status: "Paid" },
-  { no: "02", dueDate: "15 Nov", amount: "Rs. 2,500", status: "Paid" },
-  { no: "03", dueDate: "22 Nov", amount: "Rs. 2,500", status: "Pending" },
-  { no: "04", dueDate: "29 Nov", amount: "Rs. 2,500", status: "Upcoming" },
-];
-
-const paymentHistory = [
-  { date: "08 Nov 2024", amount: "Rs. 2,500", method: "Cash", receipt: "RCP-000001" },
-  { date: "15 Nov 2024", amount: "Rs. 2,500", method: "Cash", receipt: "RCP-000002" },
+  { label: "Home", href: "/employee", icon: "🏠" },
+  { label: "Customers", href: "/employee/customers", icon: "👥" },
+  { label: "Loans", href: "/employee/loans", icon: "💵" },
+  { label: "Collect", href: "/employee/collections", icon: "💰" },
 ];
 
 export default function EmployeeLoanDetailsPage() {
   const params = useParams<{ id: string }>();
-  const loanId = params.id || "LN-00045";
+  const loanId = params.id;
+  const [loanData, setLoanData] = useState<any>(null);
+  const [scheduleData, setScheduleData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+  useEffect(() => {
+    async function fetchData() {
+      if (!loanId) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const [loanRes, scheduleRes] = await Promise.all([
+          fetch(`${apiUrl}/loans/${loanId}`),
+          fetch(`${apiUrl}/loans/${loanId}/schedule`),
+        ]);
+
+        const loanResult = await loanRes.json();
+        const scheduleResult = await scheduleRes.json();
+
+        if (loanRes.ok) {
+          setLoanData(loanResult);
+        } else {
+          setError(loanResult.error || "Failed to fetch loan details");
+        }
+
+        if (scheduleRes.ok) {
+          setScheduleData(scheduleResult);
+        }
+      } catch (err) {
+        console.error("Error fetching loan data:", err);
+        setError("Failed to fetch loan data");
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchData();
+  }, [loanId]);
+
+  if (loading) {
+    return (
+      <DashboardShell
+        title="Loading..."
+        subtitle="Fetching loan information"
+        roleLabel="Employee"
+        homeHref="/employee"
+        bottomNavItems={employeeBottomNav}
+        showBack
+        breadcrumbs={[
+          { label: "Employee Dashboard", href: "/employee" },
+          { label: "My Loans", href: "/employee/loans" },
+          { label: loanId || "..." },
+        ]}
+      >
+        <div className="text-center py-8 text-slate-500">Loading...</div>
+      </DashboardShell>
+    );
+  }
+
+  if (error || !loanData?.loan) {
+    return (
+      <DashboardShell
+        title="Error"
+        subtitle="Could not load loan data"
+        roleLabel="Employee"
+        homeHref="/employee"
+        bottomNavItems={employeeBottomNav}
+        showBack
+        breadcrumbs={[
+          { label: "Employee Dashboard", href: "/employee" },
+          { label: "My Loans", href: "/employee/loans" },
+          { label: loanId || "..." },
+        ]}
+      >
+        <div className="text-center py-8 text-rose-600">{error || "Loan not found"}</div>
+      </DashboardShell>
+    );
+  }
+
+  const loan = loanData.loan;
+  const schedule = scheduleData?.schedule || [];
+  const customer = loan.customerId || {};
+
+  const paidSchedules = schedule.filter((s: any) => s.status === "paid" || s.status === "partial");
+  const totalPaid = paidSchedules.reduce((sum: number, s: any) => sum + (s.paidAmount || 0), 0);
+  const originalAmount = loan.principalAmount || loan.approvedAmount || 0;
+  const outstandingBalance = loan.remainingBalance || 0;
+  const progressPercent = originalAmount > 0 ? ((originalAmount - outstandingBalance) / originalAmount) * 100 : 0;
+
+  const scheduleRows = schedule.slice(0, 10).map((s: any) => ({
+    no: String(s.installmentNumber).padStart(2, "0"),
+    dueDate: new Date(s.dueDate).toLocaleDateString("en-US", { day: "numeric", month: "short" }),
+    amount: `Rs. ${(s.amount || 0).toLocaleString()}`,
+    status: s.status === "paid" ? "Paid" : s.status === "partial" ? "Partial" : s.status === "missed" ? "Missed" : "Pending",
+  }));
+
+  const paymentHistory = paidSchedules.slice(0, 5).map((s: any) => ({
+    date: new Date(s.paidDate || s.dueDate).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }),
+    amount: `Rs. ${(s.paidAmount || 0).toLocaleString()}`,
+    method: "Cash",
+    receipt: s.receiptNumber || "-",
+  }));
 
   return (
     <DashboardShell
-      title={`Loan Details · ${loanId}`}
-      subtitle="Customer: Kamal Perera · CUS-00045"
+      title={`Loan Details · ${loan.loanId}`}
+      subtitle={`Customer: ${customer.fullName || "Unknown"} · ${customer.customerId || "Unknown"}`}
       roleLabel="Employee"
       homeHref="/employee"
       bottomNavItems={employeeBottomNav}
@@ -42,37 +133,37 @@ export default function EmployeeLoanDetailsPage() {
       breadcrumbs={[
         { label: "Employee Dashboard", href: "/employee" },
         { label: "My Loans", href: "/employee/loans" },
-        { label: loanId },
+        { label: loan.loanId },
       ]}
     >
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
           <p className="text-xs font-medium text-slate-500">Original Loan</p>
-          <p className="text-lg sm:text-xl font-extrabold text-slate-900 mt-1 tabular-nums">Rs. 50,000</p>
+          <p className="text-lg sm:text-xl font-extrabold text-slate-900 mt-1 tabular-nums">Rs. {originalAmount.toLocaleString()}</p>
         </div>
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
           <p className="text-xs font-medium text-slate-500">Outstanding</p>
-          <p className="text-lg sm:text-xl font-extrabold text-rose-600 mt-1 tabular-nums">Rs. 25,000</p>
+          <p className="text-lg sm:text-xl font-extrabold text-rose-600 mt-1 tabular-nums">Rs. {outstandingBalance.toLocaleString()}</p>
         </div>
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
           <p className="text-xs font-medium text-slate-500">Total Repaid</p>
-          <p className="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">Rs. 25,000</p>
+          <p className="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">Rs. {totalPaid.toLocaleString()}</p>
         </div>
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
           <p className="text-xs font-medium text-slate-500">Installment</p>
-          <p className="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">Rs. 2,500</p>
+          <p className="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">Rs. {(loan.dailyInstallment || 0).toLocaleString()}</p>
         </div>
       </div>
 
       {/* Repayment Progress */}
       <div className="bg-white border border-slate-200/80 rounded-2xl p-4 mb-6 shadow-2xs text-xs">
         <div className="flex justify-between mb-1.5">
-          <span className="font-bold text-slate-800">Repayment Progress · 50% completed</span>
-          <span className="font-bold text-emerald-700 tabular-nums">Rs. 25,000 / Rs. 50,000</span>
+          <span className="font-bold text-slate-800">Repayment Progress · {progressPercent.toFixed(0)}% completed</span>
+          <span className="font-bold text-emerald-700 tabular-nums">Rs. {totalPaid.toLocaleString()} / Rs. {originalAmount.toLocaleString()}</span>
         </div>
         <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-          <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full" style={{ width: "50%" }} />
+          <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full" style={{ width: `${Math.min(100, progressPercent)}%` }} />
         </div>
       </div>
 
@@ -87,7 +178,7 @@ export default function EmployeeLoanDetailsPage() {
                 <AppIcon name="calendar" className="w-4 h-4 text-emerald-600" />
                 Repayment Schedule
               </h3>
-              <Badge tone="emerald">4 Installments</Badge>
+              <Badge tone="emerald">{schedule.length} Installments</Badge>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
@@ -107,17 +198,15 @@ export default function EmployeeLoanDetailsPage() {
                       <td className="py-2.5 px-3">{r.dueDate}</td>
                       <td className="py-2.5 px-3 font-semibold tabular-nums">{r.amount}</td>
                       <td className="py-2.5 px-3">
-                        <Badge tone={r.status === "Paid" ? "emerald" : r.status === "Pending" ? "amber" : "slate"}>
+                        <Badge tone={r.status === "Paid" ? "emerald" : r.status === "Partial" ? "sky" : r.status === "Missed" ? "rose" : "amber"}>
                           {r.status}
                         </Badge>
                       </td>
                       <td className="py-2.5 px-3 text-right">
-                        {r.status === "Paid" ? (
-                          <button type="button" className="text-emerald-700 font-semibold hover:underline">
-                            View Receipt
-                          </button>
+                        {r.status === "Paid" || r.status === "Partial" ? (
+                          <span className="text-slate-400">Recorded</span>
                         ) : (
-                          <Link href="/employee/collections" className="text-emerald-700 font-semibold hover:underline">
+                          <Link href={`/employee/collections?loanId=${loan._id}`} className="text-emerald-700 font-semibold hover:underline">
                             Collect Payment
                           </Link>
                         )}
@@ -136,23 +225,27 @@ export default function EmployeeLoanDetailsPage() {
                 <AppIcon name="history" className="w-4 h-4 text-emerald-600" />
                 Payment History
               </h3>
-              <Badge tone="slate">2 Payments</Badge>
+              <Badge tone="slate">{paymentHistory.length} Payments</Badge>
             </div>
             <div className="space-y-3 text-xs">
-              {paymentHistory.map((payment, idx) => (
-                <div key={idx} className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/70 flex items-center justify-center">
-                      <AppIcon name="check" className="w-4 h-4 text-emerald-600" />
+              {paymentHistory.length === 0 ? (
+                <p className="text-slate-500 text-center py-4">No payment history</p>
+              ) : (
+                paymentHistory.map((payment, idx) => (
+                  <div key={idx} className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/70 flex items-center justify-center">
+                        <AppIcon name="check" className="w-4 h-4 text-emerald-600" />
+                      </div>
+                      <div>
+                        <p className="font-semibold text-slate-900">{payment.date}</p>
+                        <p className="text-slate-500">{payment.method} · {payment.receipt}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-semibold text-slate-900">{payment.date}</p>
-                      <p className="text-slate-500">{payment.method} · {payment.receipt}</p>
-                    </div>
+                    <p className="font-bold text-emerald-700 tabular-nums">{payment.amount}</p>
                   </div>
-                  <p className="font-bold text-emerald-700 tabular-nums">{payment.amount}</p>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
@@ -182,22 +275,22 @@ export default function EmployeeLoanDetailsPage() {
             <div className="space-y-3 text-xs">
               <div>
                 <p className="text-slate-500 mb-0.5">Full Name</p>
-                <p className="font-semibold text-slate-900">Kamal Perera</p>
+                <p className="font-semibold text-slate-900">{customer.fullName || "Unknown"}</p>
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Customer ID</p>
-                <p className="font-semibold text-slate-900">CUS-00045</p>
+                <p className="font-semibold text-slate-900">{customer.customerId || "Unknown"}</p>
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Phone</p>
-                <p className="font-semibold text-slate-900">077-1234567</p>
+                <p className="font-semibold text-slate-900">{customer.phone || "Unknown"}</p>
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Address</p>
-                <p className="font-semibold text-slate-900">123 Main Street, Colombo</p>
+                <p className="font-semibold text-slate-900">{customer.address || "Unknown"}</p>
               </div>
               <ButtonLink
-                href={`/employee/customers/CUS-00045`}
+                href={`/employee/customers/${customer.customerId}`}
                 variant="soft"
                 size="xs"
                 className="w-full mt-2"
@@ -216,7 +309,7 @@ export default function EmployeeLoanDetailsPage() {
             <div className="space-y-3 text-xs">
               <div>
                 <p className="text-slate-500 mb-0.5">Loan Type</p>
-                <p className="font-semibold text-slate-900">Personal Loan</p>
+                <p className="font-semibold text-slate-900">{loan.loanProductId?.name || "Loan"}</p>
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Interest Type</p>
@@ -224,15 +317,15 @@ export default function EmployeeLoanDetailsPage() {
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Duration</p>
-                <p className="font-semibold text-slate-900">90 Days</p>
+                <p className="font-semibold text-slate-900">{loan.durationDays || loan.loanProductId?.durationDays || 0} Days</p>
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Frequency</p>
-                <p className="font-semibold text-slate-900">Weekly</p>
+                <p className="font-semibold text-slate-900">Daily</p>
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Interest Rate</p>
-                <p className="font-semibold text-slate-900">5% per day</p>
+                <p className="font-semibold text-slate-900">{loan.dailyInterestRate || loan.loanProductId?.dailyInterestRate || 0}% per day</p>
               </div>
             </div>
           </div>
@@ -244,22 +337,20 @@ export default function EmployeeLoanDetailsPage() {
               Guarantor Information
             </h3>
             <div className="space-y-3 text-xs">
-              <div>
-                <p className="text-slate-500 mb-0.5">Guarantor Name</p>
-                <p className="font-semibold text-slate-900">Nimal Fernando</p>
-              </div>
-              <div>
-                <p className="text-slate-500 mb-0.5">NIC</p>
-                <p className="font-semibold text-slate-900">901234567V</p>
-              </div>
-              <div>
-                <p className="text-slate-500 mb-0.5">Phone</p>
-                <p className="font-semibold text-slate-900">071-9876543</p>
-              </div>
-              <div>
-                <p className="text-slate-500 mb-0.5">Relationship</p>
-                <p className="font-semibold text-slate-900">Brother</p>
-              </div>
+              {customer.guarantors && customer.guarantors.length > 0 ? (
+                customer.guarantors.map((g: any, idx: number) => (
+                  <div key={idx}>
+                    <p className="font-semibold text-slate-900">{g.name || "Unknown"}</p>
+                    <div className="mt-2 space-y-1">
+                      <p className="text-slate-500">NIC: <span className="font-semibold text-slate-900">{g.nic || "-"}</span></p>
+                      <p className="text-slate-500">Phone: <span className="font-semibold text-slate-900">{g.phone || "-"}</span></p>
+                      <p className="text-slate-500">Relation: <span className="font-semibold text-slate-900">{g.relation || "-"}</span></p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-slate-500">No guarantor information</p>
+              )}
             </div>
           </div>
 
@@ -268,7 +359,7 @@ export default function EmployeeLoanDetailsPage() {
             <h3 className="text-base font-bold mb-4">Quick Actions</h3>
             <div className="space-y-2">
               <ButtonLink
-                href="/employee/collections"
+                href={`/employee/collections?loanId=${loan._id}`}
                 variant="secondary"
                 size="sm"
                 className="w-full"
@@ -276,20 +367,12 @@ export default function EmployeeLoanDetailsPage() {
                 Collect Payment
               </ButtonLink>
               <ButtonLink
-                href="#"
+                href={`/employee/customers/${customer.customerId}`}
                 variant="outline"
                 size="sm"
                 className="w-full bg-white/10 border-white/20 text-white hover:bg-white/20"
               >
-                Contact Customer
-              </ButtonLink>
-              <ButtonLink
-                href="#"
-                variant="outline"
-                size="sm"
-                className="w-full bg-white/10 border-white/20 text-white hover:bg-white/20"
-              >
-                View Documents
+                View Profile
               </ButtonLink>
             </div>
           </div>

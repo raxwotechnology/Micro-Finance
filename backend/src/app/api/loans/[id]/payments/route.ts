@@ -12,18 +12,25 @@ export async function GET(
 
     const payments = await Collection.find({ loanId: id })
       .sort({ collectedAt: -1 })
-      .populate("employeeId", "fullName employeeId")
+      .populate("employeeId", "name employeeId")
       .lean();
 
     const paymentHistory = payments.map((p) => ({
-      _id: p._id?.toString(),
+      id: p.receiptNumber,
       receiptNumber: p.receiptNumber,
       date: p.collectedAt ? new Date(p.collectedAt).toISOString().split('T')[0] : "-",
+      amount: p.totalReceived,
       amountPaid: p.totalReceived,
       principal: p.principalPaid || 0,
-      interest: p.interestAmount || 0,
+      interest: p.lateInterestPaid || 0,
+      principalPaid: p.principalPaid || 0,
+      lateInterestPaid: p.lateInterestPaid || 0,
+      documentChargeAmount: p.documentChargeAmount || 0,
       paymentMethod: p.paymentMethod || "Cash",
+      method: p.paymentMethod || "Cash",
       status: p.status.charAt(0).toUpperCase() + p.status.slice(1),
+      reference: `TXN-${p.receiptNumber.replace('RCP-', '')}`,
+      collectedBy: p.employeeId ? (p.employeeId as any).name : "System",
     }));
 
     return NextResponse.json({ payments: paymentHistory });

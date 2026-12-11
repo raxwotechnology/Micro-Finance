@@ -3,8 +3,14 @@ import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { Collection } from "@/models/Collection";
 import { Customer } from "@/models/Customer";
+import { requireAuth, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  const auth = requireAuth(req, ["admin", "employee", "customer"]);
+  if (!auth) {
+    return authErrorResponse();
+  }
+
   try {
     await connectDB();
 
@@ -16,6 +22,18 @@ export async function GET(req: NextRequest) {
         { error: "Customer ID is required" },
         { status: 400 }
       );
+    }
+
+    // If customer role, verify they can only access their own data
+    if (auth.role === "customer") {
+      // Find customer by userId (from token)
+      const customer = await Customer.findOne({ userId: auth.userId });
+      if (!customer || customer.customerId !== customerId) {
+        return NextResponse.json(
+          { error: "Unauthorized access" },
+          { status: 403 }
+        );
+      }
     }
 
     // Find customer
@@ -43,14 +61,26 @@ export async function GET(req: NextRequest) {
       .sort({ collectedAt: -1 })
       .limit(5)
       .populate("loanId", "loanId")
+      .populate("employeeId", "name employeeId")
       .lean();
 
     const paymentHistory = recentPayments.map((p) => ({
       id: p.receiptNumber,
+      receiptNumber: p.receiptNumber,
       date: p.collectedAt ? new Date(p.collectedAt).toISOString().split('T')[0] : "-",
       amount: p.totalReceived,
-      status: p.status,
+      amountPaid: p.totalReceived,
+      principal: p.principalPaid || 0,
+      interest: p.lateInterestPaid || 0,
+      principalPaid: p.principalPaid || 0,
+      lateInterestPaid: p.lateInterestPaid || 0,
+      documentChargeAmount: p.documentChargeAmount || 0,
+      status: p.status.charAt(0).toUpperCase() + p.status.slice(1),
+      reference: `TXN-${p.receiptNumber.replace('RCP-', '')}`,
       loanId: p.loanId ? (p.loanId as any).loanId : "-",
+      collectedBy: p.employeeId ? (p.employeeId as any).name : "System",
+      method: p.paymentMethod || "Cash",
+      paymentMethod: p.paymentMethod || "Cash",
     }));
 
     // Get upcoming payments (simplified - would use repayment schedule in real system)

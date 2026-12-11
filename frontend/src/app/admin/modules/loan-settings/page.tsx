@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import api from "@/lib/api";
 
 const settingsBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -10,13 +11,6 @@ const settingsBottomNav: BottomNavItem[] = [
   { label: "Products", href: "/admin/loan-products", icon: "📦" },
   { label: "Interest", href: "/admin/interest-settings", icon: "📈" },
   { label: "Rules", href: "/admin/loan-settings/calculation-rules", icon: "⚙️" },
-];
-
-const summaryCards = [
-  { label: "Active Loan Products", value: "6", icon: "📦", accent: "bg-emerald-50 text-primary-green" },
-  { label: "Interest Plans", value: "4", icon: "📈", accent: "bg-sky-50 text-sky-700" },
-  { label: "Repayment Plans", value: "5", icon: "📅", accent: "bg-indigo-50 text-indigo-700" },
-  { label: "Pending Changes", value: "2", icon: "⏳", accent: "bg-amber-50 text-amber-700" },
 ];
 
 const navButtons = [
@@ -31,6 +25,46 @@ const navButtons = [
 ];
 
 export default function LoanSettingsHubPage() {
+  const [stats, setStats] = useState({
+    activeProducts: 0,
+    interestSettingsConfigured: false,
+  });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchStats() {
+      try {
+        const [productsRes, interestRes] = await Promise.all([
+          api.get<{ products: any[] }>("/loan-products"),
+          api.get<{ settings: any }>("/interest-settings"),
+        ]);
+
+        if (productsRes.data && productsRes.data.products) {
+          setStats((prev) => ({
+            ...prev,
+            activeProducts: productsRes.data!.products.length,
+          }));
+        }
+
+        if (interestRes.data && interestRes.data.settings) {
+          setStats((prev) => ({
+            ...prev,
+            interestSettingsConfigured: true,
+          }));
+        }
+      } catch (error) {
+        console.error("Failed to fetch loan settings stats:", error);
+      }
+      setLoading(false);
+    }
+    fetchStats();
+  }, []);
+
+  const summaryCards = [
+    { label: "Active Loan Products", value: stats.activeProducts.toString(), icon: "📦", accent: "bg-emerald-50 text-primary-green" },
+    { label: "Interest Configured", value: stats.interestSettingsConfigured ? "Yes" : "No", icon: "📈", accent: stats.interestSettingsConfigured ? "bg-sky-50 text-sky-700" : "bg-amber-50 text-amber-700" },
+  ];
+
   return (
     <DashboardShell
       title="Loan Settings"
@@ -46,19 +80,23 @@ export default function LoanSettingsHubPage() {
       ]}
     >
       <section className="mb-8">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {summaryCards.map((card) => (
-            <div key={card.label} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center gap-3">
-              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 ${card.accent}`}>
-                {card.icon}
+        {loading ? (
+          <div className="text-center py-4 text-slate-500">Loading...</div>
+        ) : (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {summaryCards.map((card) => (
+              <div key={card.label} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center gap-3">
+                <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 ${card.accent}`}>
+                  {card.icon}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500 truncate">{card.label}</p>
+                  <p className="text-lg font-extrabold text-slate-900 leading-tight">{card.value}</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs text-slate-500 truncate">{card.label}</p>
-                <p className="text-lg font-extrabold text-slate-900 leading-tight">{card.value}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section>

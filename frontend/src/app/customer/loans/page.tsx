@@ -9,7 +9,7 @@ import { loanService, Loan } from "@/lib/services/loanService";
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/customer", icon: "🏠" },
   { label: "My Loans", href: "/customer/loans", icon: "💳" },
-  { label: "Receipts", href: "/customer#payment-history", icon: "📄" },
+  { label: "Payments", href: "/customer/payments", icon: "📄" },
 ];
 
 type LoanTab = "All My Loans" | "Active Loans" | "Pending Loans" | "Overdue Loans" | "Completed Loans";
@@ -44,7 +44,7 @@ export default function CustomerMyLoansPage() {
         if (response.error) {
           setError(response.error);
         } else if (response.data) {
-          setLoans(response.data);
+          setLoans((response.data as any).loans || []);
         }
       } catch (err) {
         setError("Failed to fetch loans");

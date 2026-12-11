@@ -48,6 +48,15 @@ export function DashboardShell({
   const router = useRouter();
   const [notifOpen, setNotifOpen] = useState(false);
 
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("user");
+    localStorage.removeItem("employeeCheckedIn");
+    router.push("/login");
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex">
       {/* Main Column */}
@@ -122,24 +131,24 @@ export function DashboardShell({
                   </div>
                   <div className="space-y-1.5 text-xs">
                     <Link
-                      href="/admin/loans"
+                      href={isAdmin ? "/admin/loans" : "/employee/loans"}
                       onClick={() => setNotifOpen(false)}
                       className="block p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
                     >
                       <p className="font-semibold text-slate-800">
-                        3 Loan Applications Pending
+                        {isAdmin ? "3 Loan Applications Pending" : "Daily Collection Tasks"}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         10 mins ago
                       </p>
                     </Link>
                     <Link
-                      href="/admin/cash"
+                      href={isAdmin ? "/admin/cash" : "/employee/cash"}
                       onClick={() => setNotifOpen(false)}
                       className="block p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
                     >
                       <p className="font-semibold text-slate-800">
-                        Cash handover submitted (Rs. 15,000)
+                        {isAdmin ? "Cash handover submitted (Rs. 15,000)" : "Cash Handover Reminder"}
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         45 mins ago
@@ -173,15 +182,14 @@ export function DashboardShell({
               </>
             )}
 
-            <ButtonLink
-              href="/login"
-              variant="ghost"
-              size="sm"
-              leftIcon={<LogOut className="w-3.5 h-3.5" />}
-              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-sm font-medium transition-colors"
             >
+              <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Logout</span>
-            </ButtonLink>
+            </button>
           </div>
         </header>
 
@@ -225,6 +233,24 @@ export function DashboardShell({
           )}
           {children}
         </main>
+
+        {/* Bottom Navigation Bar */}
+        {bottomNavItems && bottomNavItems.length > 0 && (
+          <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 md:hidden z-30">
+            <div className="flex items-center justify-around py-2">
+              {bottomNavItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex flex-col items-center px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-emerald-700 transition-colors"
+                >
+                  <span className="text-lg mb-0.5">{item.icon}</span>
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
       </div>
     </div>
   );

@@ -22,6 +22,8 @@ export interface ICollection extends Document {
     type: "principal" | "late_interest";
     amount: number;
   }>;
+  installmentDates?: string[];
+  notes?: string;
   collectedAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -58,6 +60,8 @@ const CollectionSchema = new Schema<ICollection>(
       type: { type: String, enum: ["principal", "late_interest"] },
       amount: { type: Number },
     }],
+    installmentDates: [{ type: String }],
+    notes: { type: String, trim: true },
     collectedAt: { type: Date, default: Date.now },
   },
   { timestamps: true }

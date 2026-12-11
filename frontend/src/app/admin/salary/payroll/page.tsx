@@ -167,7 +167,7 @@ export default function PayrollProcessingPage() {
       // Header
       pdf.setFontSize(20);
       pdf.setFont('helvetica', 'bold');
-      pdf.text('Microfinance System', pageWidth / 2, y, { align: 'center' });
+      pdf.text('N.E.R.C Investment', pageWidth / 2, y, { align: 'center' });
       y += 10;
       pdf.setFontSize(14);
       pdf.setFont('helvetica', 'normal');

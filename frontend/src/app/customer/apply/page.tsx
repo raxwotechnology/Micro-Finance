@@ -5,8 +5,8 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/customer", icon: "🏠" },
-  { label: "Schedule", href: "/customer#upcoming-payments", icon: "📅" },
-  { label: "Receipts", href: "/customer#payment-history", icon: "📄" },
+  { label: "My Loans", href: "/customer/loans", icon: "💳" },
+  { label: "Payments", href: "/customer/payments", icon: "📄" },
 ];
 
 type AppView =
@@ -236,10 +236,142 @@ export default function CustomerLoanApplicationsPage() {
                 </div>
               )}
 
-              {step > 1 && step < 6 && (
-                <p className="text-slate-600 py-4">
-                  Enter your <strong>{STEP_TITLES[step - 1]}</strong> details to proceed.
-                </p>
+              {step === 2 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Full Name *</label>
+                    <input type="text" required placeholder="As per NIC" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">NIC Number *</label>
+                    <input type="text" required placeholder="12-digit NIC" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Date of Birth *</label>
+                    <input type="date" required className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Gender *</label>
+                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                      <option value="">Select</option>
+                      <option>Male</option>
+                      <option>Female</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Mobile Number *</label>
+                    <input type="tel" required placeholder="07xxxxxxxx" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Email Address</label>
+                    <input type="email" placeholder="email@example.com" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-600 mb-1">Permanent Address *</label>
+                    <textarea required rows={2} placeholder="No, Street, City" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                </div>
+              )}
+
+              {step === 3 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Employment Type *</label>
+                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                      <option value="">Select</option>
+                      <option>Self-Employed</option>
+                      <option>Business Owner</option>
+                      <option>Salaried</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Business Name *</label>
+                    <input type="text" required placeholder="Your business name" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Business Address *</label>
+                    <input type="text" required placeholder="Shop location" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Business Duration *</label>
+                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                      <option value="">Select</option>
+                      <option>Less than 1 year</option>
+                      <option>1-2 years</option>
+                      <option>2-5 years</option>
+                      <option>5+ years</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Monthly Income (LKR) *</label>
+                    <input type="number" required placeholder="Estimated monthly income" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Other Income Sources</label>
+                    <input type="text" placeholder="Optional" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                </div>
+              )}
+
+              {step === 4 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Guarantor Name *</label>
+                    <input type="text" required placeholder="Full name" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Guarantor NIC *</label>
+                    <input type="text" required placeholder="12-digit NIC" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Relationship *</label>
+                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                      <option value="">Select</option>
+                      <option>Spouse</option>
+                      <option>Parent</option>
+                      <option>Sibling</option>
+                      <option>Friend</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Mobile Number *</label>
+                    <input type="tel" required placeholder="07xxxxxxxx" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-600 mb-1">Guarantor Address *</label>
+                    <textarea required rows={2} placeholder="Residential address" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                  </div>
+                </div>
+              )}
+
+              {step === 5 && (
+                <div className="space-y-4">
+                  <p className="text-slate-600">Upload the following documents to complete your application:</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {[
+                      { id: "nicFront", label: "NIC Front Copy", required: true },
+                      { id: "nicBack", label: "NIC Back Copy", required: true },
+                      { id: "shopPhoto", label: "Shop Photograph", required: true },
+                      { id: "incomeProof", label: "Income Proof", required: false },
+                    ].map((doc) => (
+                      <div key={doc.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="font-semibold text-slate-700 text-xs">📄 {doc.label}</span>
+                          {doc.required && <span className="text-[10px] font-bold text-rose-600">Required</span>}
+                        </div>
+                        <label className="block">
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            className="w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-green file:text-white hover:file:bg-deep-green cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {step === 6 && (
@@ -322,12 +454,38 @@ export default function CustomerLoanApplicationsPage() {
       {view === "Application Documents" && (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs text-xs space-y-4">
           <h3 className="text-base font-bold text-deep-green">Application Documents</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {["NIC Front Copy (Uploaded)", "NIC Back Copy (Uploaded)", "Shop Photograph (Uploaded)"].map((doc) => (
-              <div key={doc} className="p-4 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-700">
-                📄 {doc}
+          <p className="text-slate-600">Upload required documents for your loan application. Files should be in PDF, JPG, or PNG format.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {[
+              { id: "nicFront", label: "NIC Front Copy", required: true },
+              { id: "nicBack", label: "NIC Back Copy", required: true },
+              { id: "shopPhoto", label: "Shop Photograph", required: true },
+              { id: "incomeProof", label: "Income Proof", required: false },
+              { id: "guarantorNic", label: "Guarantor NIC", required: false },
+              { id: "other", label: "Other Documents", required: false },
+            ].map((doc) => (
+              <div key={doc.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-semibold text-slate-700">📄 {doc.label}</span>
+                  {doc.required && <span className="text-[10px] font-bold text-rose-600">Required</span>}
+                </div>
+                <label className="block mt-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    className="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-green file:text-white hover:file:bg-deep-green cursor-pointer"
+                  />
+                </label>
               </div>
             ))}
+          </div>
+          <div className="pt-4 border-t border-slate-200">
+            <button
+              type="button"
+              className="px-5 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"
+            >
+              Save Documents
+            </button>
           </div>
         </div>
       )}

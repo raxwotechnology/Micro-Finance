@@ -8,11 +8,12 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { useAuth } from "@/lib/useAuth";
 
 const employeeBottomNav: BottomNavItem[] = [
-  { label: "Home", href: "/employee", icon: "home" },
-  { label: "Collect", href: "/employee/collections", icon: "collections" },
-  { label: "Loans", href: "/employee/loans", icon: "loans" },
+  { label: "Home", href: "/employee", icon: "🏠" },
+  { label: "Collect", href: "/employee/collections", icon: "💰" },
+  { label: "Loans", href: "/employee/loans", icon: "💵" },
 ];
 
 const quickActions = [
@@ -40,9 +41,18 @@ const quickActions = [
 ];
 
 export default function EmployeeDashboardPage() {
+  const { user: authUser, isAuthenticated, loading: authLoading } = useAuth("employee");
   const [checkedIn, setCheckedIn] = useState(false);
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
+
+  // Load check-in state from localStorage
+  useEffect(() => {
+    const savedCheckIn = localStorage.getItem("employeeCheckedIn");
+    if (savedCheckIn === "true") {
+      setCheckedIn(true);
+    }
+  }, []);
   const [overviewData, setOverviewData] = useState({
     assignedCustomers: 0,
     activeLoans: 0,
@@ -88,8 +98,10 @@ export default function EmployeeDashboardPage() {
         console.error("Error parsing user data:", e);
       }
     }
-    fetchDashboardData();
-  }, []);
+    if (isAuthenticated) {
+      fetchDashboardData();
+    }
+  }, [isAuthenticated]);
 
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -111,17 +123,33 @@ export default function EmployeeDashboardPage() {
       // Fetch customers assigned to employee
       const customersRes = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`);
       const customersData = await customersRes.json();
-      const customers = customersData.customers || [];
+      const customers = customersRes.ok ? (customersData.customers || []) : [];
 
-      // Fetch loans assigned to employee
-      const loansRes = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}&status=active`);
+      // Fetch loans assigned to employee (all statuses to get overdue)
+      const loansRes = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}`);
       const loansData = await loansRes.json();
-      const loans = loansData.loans || [];
+      const loans = loansRes.ok ? (loansData.loans || []) : [];
+
+      // Fetch schedules for all active loans to calculate overdue
+      const loansWithSchedule = await Promise.all(
+        loans.map(async (l: any) => {
+          try {
+            const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
+            if (scheduleRes.ok) {
+              const scheduleData = await scheduleRes.json();
+              return { ...l, schedule: scheduleData.schedule || [] };
+            }
+            return { ...l, schedule: [] };
+          } catch {
+            return { ...l, schedule: [] };
+          }
+        })
+      );
 
       // Fetch all collections for employee
       const collectionsRes = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`);
       const collectionsData = await collectionsRes.json();
-      const collections = collectionsData.collections || [];
+      const collections = collectionsRes.ok ? (collectionsData.collections || []) : [];
 
       const today = new Date().toISOString().split('T')[0];
       const todaysCollections = collections.filter((c: any) =>
@@ -129,49 +157,82 @@ export default function EmployeeDashboardPage() {
       );
 
       // Calculate overview data
-      const activeLoans = loans.length;
-      const overdueCustomers = loans.filter((l: any) => {
-        // A loan is overdue if it's more than 7 days past expected payment
-        // We'll check if remaining balance exists and loan is active
+      const activeLoans = loans.filter((l: any) => l.status === "active").length;
+      
+      // Count overdue loans based on schedule (loans with missed/overdue schedule items)
+      const overdueCustomers = loansWithSchedule.filter((l: any) => {
         if (l.status !== "active") return false;
-        // Simplified: consider loans with high outstanding balance as potentially overdue
-        // In a real system, this would use the repayment schedule
-        return l.remainingBalance > 0 && l.status === "active";
+        const todayDate = new Date();
+        const hasOverdueSchedule = (l.schedule || []).some((s: any) => {
+          const dueDate = new Date(s.dueDate);
+          const isOverdue = dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
+          return isOverdue;
+        });
+        return hasOverdueSchedule;
       }).length;
 
-      // Calculate collection summary
-      const expected = loans.reduce((sum: number, l: any) => sum + (l.dailyInstallment || 0), 0);
+      // Count today's visits based on scheduled payments for today
+      const todaysVisits = loansWithSchedule.filter((l: any) => {
+        if (l.status !== "active") return false;
+        const hasTodaySchedule = (l.schedule || []).some((s: any) => {
+          const dueDate = new Date(s.dueDate).toISOString().split('T')[0];
+          return dueDate === today && s.status !== "paid" && s.status !== "partial";
+        });
+        return hasTodaySchedule;
+      }).length;
+
+      // Calculate collection summary based on active loans
+      const activeLoansList = loans.filter((l: any) => l.status === "active");
+      const expected = activeLoansList.reduce((sum: number, l: any) => sum + (l.dailyInstallment || 0), 0);
       const collected = todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0);
       const remaining = expected - collected;
       const paidCount = todaysCollections.length;
-      const pendingCount = loans.length - paidCount;
+      const pendingCount = todaysVisits - paidCount;
 
-      // Create today's tasks from loans
-      const tasks = loans.slice(0, 5).map((l: any) => {
-        const paidToday = todaysCollections.find((c: any) => c.loanId?._id === l._id);
+      // Create today's tasks from loans with today's schedule
+      const tasks = loansWithSchedule
+        .filter((l: any) => l.status === "active")
+        .filter((l: any) => (l.schedule || []).some((s: any) => {
+          const dueDate = new Date(s.dueDate).toISOString().split('T')[0];
+          return dueDate === today;
+        }))
+        .slice(0, 5)
+        .map((l: any) => {
+          const paidToday = todaysCollections.find((c: any) => c.loanId?._id === l._id);
+          return {
+            customer: l.customerId?.fullName || "Unknown",
+            loanId: l.loanId || "Unknown",
+            amount: `Rs. ${l.dailyInstallment?.toFixed(2) || "0.00"}`,
+            status: paidToday ? "Paid" : "Pending",
+            tone: (paidToday ? "emerald" : "amber") as BadgeTone,
+          };
+        });
+
+      // Fetch pending follow-ups based on overdue schedules
+      const overdueLoans = loansWithSchedule.filter((l: any) => {
+        if (l.status !== "active") return false;
+        const todayDate = new Date();
+        return (l.schedule || []).some((s: any) => {
+          const dueDate = new Date(s.dueDate);
+          const isOverdue = dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
+          return isOverdue;
+        });
+      });
+
+      const followups = overdueLoans.slice(0, 5).map((l: any) => {
+        const overdueSchedule = (l.schedule || []).find((s: any) => {
+          const dueDate = new Date(s.dueDate);
+          const todayDate = new Date();
+          return dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
+        });
+        const daysOverdue = overdueSchedule
+          ? Math.floor((new Date().getTime() - new Date(overdueSchedule.dueDate).getTime()) / (1000 * 60 * 60 * 24))
+          : 0;
         return {
           customer: l.customerId?.fullName || "Unknown",
           loanId: l.loanId || "Unknown",
-          amount: `Rs. ${l.dailyInstallment?.toFixed(2) || "0.00"}`,
-          status: paidToday ? "Paid" : "Pending",
-          tone: (paidToday ? "emerald" : "amber") as BadgeTone,
-        };
-      });
-
-      // Fetch pending follow-ups (missed/overdue collections)
-      const missedCollections = collections.filter((c: any) =>
-        c.status === "missed" || c.status === "overdue"
-      ).slice(0, 5);
-
-      const followups = missedCollections.map((c: any) => {
-        const daysOverdue = c.collectedAt
-          ? Math.floor((new Date().getTime() - new Date(c.collectedAt).getTime()) / (1000 * 60 * 60 * 24))
-          : 0;
-        return {
-          customer: c.customerId?.fullName || "Unknown",
-          loanId: c.loanId?.loanId || "Unknown",
-          type: c.status === "missed" ? "Missed Payment" : "Overdue",
-          daysOverdue,
+          type: "Overdue Payment",
+          daysOverdue: Math.max(0, daysOverdue),
         };
       });
 
@@ -197,7 +258,7 @@ export default function EmployeeDashboardPage() {
       setOverviewData({
         assignedCustomers: customers.length,
         activeLoans,
-        todaysVisits: loans.length,
+        todaysVisits,
         overdueCustomers,
       });
 
@@ -222,6 +283,7 @@ export default function EmployeeDashboardPage() {
   const toggleCheckIn = () => {
     setCheckedIn((prev) => {
       const next = !prev;
+      localStorage.setItem("employeeCheckedIn", String(next));
       if (next) {
         toast.success("Checked in for field duty");
       } else {
@@ -230,6 +292,28 @@ export default function EmployeeDashboardPage() {
       return next;
     });
   };
+
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good Morning";
+    if (hour < 17) return "Good Afternoon";
+    return "Good Evening";
+  };
+
+  const getUserName = () => {
+    return authUser?.name || currentUser?.name || "Officer";
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+          <p className="text-slate-500">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <DashboardShell
@@ -244,7 +328,7 @@ export default function EmployeeDashboardPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-              Good Morning, Officer
+              {getGreeting()}, {getUserName()}
             </h2>
             <Badge tone="emerald">
               {checkedIn ? "On Duty" : "Standby"}

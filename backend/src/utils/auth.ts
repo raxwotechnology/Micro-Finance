@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { NextRequest, NextResponse } from "next/server";
 import type { UserRole } from "@/models/User";
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-change-me";
@@ -31,4 +32,38 @@ export function verifyToken(token: string): TokenPayload | null {
   } catch {
     return null;
   }
+}
+
+export function getTokenFromRequest(req: NextRequest): string | null {
+  const authHeader = req.headers.get("authorization");
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    return authHeader.substring(7);
+  }
+  return null;
+}
+
+export function requireAuth(req: NextRequest, allowedRoles?: UserRole[]): TokenPayload | null {
+  const token = getTokenFromRequest(req);
+  if (!token) {
+    return null;
+  }
+
+  const payload = verifyToken(token);
+  if (!payload) {
+    return null;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(payload.role)) {
+    return null;
+  }
+
+  return payload;
+}
+
+export function requireAdmin(req: NextRequest): TokenPayload | null {
+  return requireAuth(req, ["admin"]);
+}
+
+export function authErrorResponse(message: string = "Authentication required", status: number = 401): NextResponse {
+  return NextResponse.json({ error: message }, { status });
 }

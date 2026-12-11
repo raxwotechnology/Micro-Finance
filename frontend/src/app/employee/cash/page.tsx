@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const employeeBottomNav: BottomNavItem[] = [
@@ -8,7 +9,6 @@ const employeeBottomNav: BottomNavItem[] = [
   { label: "Collect", href: "/employee/collections", icon: "💰" },
   { label: "Customers", href: "/employee/customers", icon: "👥" },
   { label: "Cash", href: "/employee/cash", icon: "🏦" },
-  { label: "Salary", href: "/employee/salary", icon: "💵" },
 ];
 
 interface HandoverItem {
@@ -29,11 +29,20 @@ export default function EmployeeCashPage() {
 
   async function loadHandovers() {
     try {
-      const res = await fetch(`${apiUrl}/cash-handovers`);
+      const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+      const user = userStr ? JSON.parse(userStr) : null;
+      const employeeId = user?.id || user?._id;
+
+      const url = employeeId 
+        ? `${apiUrl}/cash-handovers?employeeId=${employeeId}`
+        : `${apiUrl}/cash-handovers`;
+        
+      const res = await fetch(url);
       const data = await res.json();
       setHandovers(data.handovers || []);
-    } catch {
-      // ignore
+    } catch (error) {
+      console.error("Error loading handovers:", error);
+      toast.error("Failed to load handovers");
     }
   }
 
@@ -45,19 +54,33 @@ export default function EmployeeCashPage() {
     e.preventDefault();
     setSaving(true);
     try {
+      const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+      const user = userStr ? JSON.parse(userStr) : null;
+      const employeeId = user?.id || user?._id;
+
       const res = await fetch(`${apiUrl}/cash-handovers`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          employeeId,
           cashHandedOver: Number(cashHandedOver),
           remarks,
         }),
       });
-      if (res.ok) {
-        setCashHandedOver("");
-        setRemarks("");
-        await loadHandovers();
+      
+      const data = await res.json();
+      
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to submit handover");
       }
+
+      setCashHandedOver("");
+      setRemarks("");
+      toast.success("Cash handover submitted successfully");
+      await loadHandovers();
+    } catch (error) {
+      console.error("Error submitting handover:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to submit handover");
     } finally {
       setSaving(false);
     }
@@ -103,24 +126,28 @@ export default function EmployeeCashPage() {
       </form>
 
       <div className="space-y-3">
-        {handovers.map((h) => (
-          <div
-            key={h._id}
-            className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between"
-          >
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                {h.handoverId} · Rs. {h.cashHandedOver.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-500">
-                {new Date(h.handoverDate).toLocaleDateString()}
-              </p>
+        {handovers.length === 0 ? (
+          <p className="text-slate-500 text-center py-4">No handovers found</p>
+        ) : (
+          handovers.map((h) => (
+            <div
+              key={h._id}
+              className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between"
+            >
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {h.handoverId} · Rs. {h.cashHandedOver.toLocaleString()}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {new Date(h.handoverDate).toLocaleDateString()}
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-light-green text-deep-green capitalize">
+                {h.status}
+              </span>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-light-green text-deep-green capitalize">
-              {h.status}
-            </span>
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </DashboardShell>
   );

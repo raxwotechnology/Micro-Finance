@@ -6,10 +6,10 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { toast } from "sonner";
 
 const employeeBottomNav: BottomNavItem[] = [
-  { label: "Home", href: "/employee", icon: "home" },
-  { label: "Customers", href: "/employee/customers", icon: "users" },
-  { label: "Collect", href: "/employee/collections", icon: "collections" },
-  { label: "Cash", href: "/employee/cash", icon: "cash" },
+  { label: "Home", href: "/employee", icon: "🏠" },
+  { label: "Customers", href: "/employee/customers", icon: "👥" },
+  { label: "Collect", href: "/employee/collections", icon: "💰" },
+  { label: "Cash", href: "/employee/cash", icon: "🏦" },
 ];
 
 type TabFilter = "All My Customers" | "Active Customers" | "Overdue Customers" | "Inactive Customers";
@@ -30,6 +30,7 @@ export default function EmployeeMyCustomersPage() {
   const [activeTab, setActiveTab] = useState<TabFilter>("All My Customers");
   const [query, setQuery] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerLoanStatus, setCustomerLoanStatus] = useState<Record<string, "Active" | "Overdue" | "Inactive">>({});
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -52,7 +53,58 @@ export default function EmployeeMyCustomersPage() {
         const data = await response.json();
 
         if (response.ok) {
-          setCustomers(data.customers || []);
+          const customersList = data.customers || [];
+          setCustomers(customersList);
+
+          // Fetch loan status for each customer
+          const loanStatusMap: Record<string, "Active" | "Overdue" | "Inactive"> = {};
+          await Promise.all(
+            customersList.map(async (c: Customer) => {
+              try {
+                const loansRes = await fetch(`${apiUrl}/loans?customerId=${c._id}`);
+                if (!loansRes.ok) {
+                  loanStatusMap[c._id] = c.accountStatus === "active" ? "Active" : "Inactive";
+                  return;
+                }
+                const loansData = await loansRes.json();
+                const loans = loansData.loans || [];
+
+                // Check if customer has any overdue loans
+                const hasOverdueLoan = await Promise.all(
+                  loans.map(async (l: any) => {
+                    if (l.status !== "active") return false;
+                    try {
+                      const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
+                      if (scheduleRes.ok) {
+                        const scheduleData = await scheduleRes.json();
+                        const schedule = scheduleData.schedule || [];
+                        const todayDate = new Date();
+                        return schedule.some((s: any) => {
+                          const dueDate = new Date(s.dueDate);
+                          return dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
+                        });
+                      }
+                      return false;
+                    } catch {
+                      return false;
+                    }
+                  })
+                );
+
+                if (hasOverdueLoan.some((v) => v)) {
+                  loanStatusMap[c._id] = "Overdue";
+                } else if (loans.some((l: any) => l.status === "active")) {
+                  loanStatusMap[c._id] = "Active";
+                } else {
+                  loanStatusMap[c._id] = "Inactive";
+                }
+              } catch {
+                loanStatusMap[c._id] = c.accountStatus === "active" ? "Active" : "Inactive";
+              }
+            })
+          );
+
+          setCustomerLoanStatus(loanStatusMap);
         } else {
           console.error("Failed to fetch customers:", data.error);
           toast.error("Failed to load customers");
@@ -70,7 +122,7 @@ export default function EmployeeMyCustomersPage() {
 
   const filtered = useMemo(() => {
     return customers.filter((c) => {
-      const status = c.accountStatus === "active" ? "Active" : c.accountStatus === "inactive" ? "Inactive" : "Overdue";
+      const status = customerLoanStatus[c._id] || (c.accountStatus === "active" ? "Active" : "Inactive");
       if (activeTab === "Active Customers" && status !== "Active") return false;
       if (activeTab === "Overdue Customers" && status !== "Overdue") return false;
       if (activeTab === "Inactive Customers" && status !== "Inactive") return false;
@@ -85,7 +137,7 @@ export default function EmployeeMyCustomersPage() {
       }
       return true;
     });
-  }, [activeTab, query, customers]);
+  }, [activeTab, query, customers, customerLoanStatus]);
 
   return (
     <DashboardShell
@@ -151,7 +203,7 @@ export default function EmployeeMyCustomersPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((c) => {
-                  const status = c.accountStatus === "active" ? "Active" : c.accountStatus === "inactive" ? "Inactive" : "Overdue";
+                  const status = customerLoanStatus[c._id] || (c.accountStatus === "active" ? "Active" : "Inactive");
                   return (
                     <tr key={c._id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-bold text-emerald-700">

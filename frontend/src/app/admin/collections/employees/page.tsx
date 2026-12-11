@@ -88,7 +88,6 @@ export default function EmployeeCollectionsPage() {
                   <td className="py-3 px-4 text-rose-600">Rs. {(emp.expected - emp.collected).toLocaleString()}</td>
                 </tr>
               ))}
-              )}
             </tbody>
           </table>
         </div>

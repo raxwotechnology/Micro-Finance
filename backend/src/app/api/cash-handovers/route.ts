@@ -2,8 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { CashHandover } from "@/models/CashHandover";
 import { User } from "@/models/User";
+import { requireAdmin } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  const auth = requireAdmin(req);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Admin access required." },
+      { status: 401 }
+    );
+  }
+
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -26,6 +35,14 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireAdmin(req);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Admin access required." },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = await req.json();
     const { employeeId, totalCollected, totalExpenses, cashHandedOver, remarks, handoverDate } =
@@ -63,6 +80,14 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = requireAdmin(req);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Admin access required." },
+      { status: 401 }
+    );
+  }
+
   try {
     const { handoverId, status, cashActuallyReceived, remarks } = await req.json();
     if (!handoverId || !status) {

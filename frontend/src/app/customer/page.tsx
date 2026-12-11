@@ -7,11 +7,12 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
+import jsPDF from "jspdf";
 
 const customerBottomNav: BottomNavItem[] = [
-  { label: "Dashboard", href: "/customer", icon: "home" },
-  { label: "Schedule", href: "/customer#upcoming-payments", icon: "calendar" },
-  { label: "Receipts", href: "/customer#payment-history", icon: "file" },
+  { label: "Dashboard", href: "/customer", icon: "🏠" },
+  { label: "My Loans", href: "/customer/loans", icon: "💳" },
+  { label: "Payments", href: "/customer/payments", icon: "📄" },
 ];
 
 const quickActions = [
@@ -80,62 +81,247 @@ export default function CustomerDashboardPage() {
   const downloadReceipt = () => {
     if (!selectedPayment) return;
 
-    const receiptContent = `
-═══════════════════════════════════════════════════════════════
-          MICROFINANCE SYSTEM
-          මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
-═══════════════════════════════════════════════════════════════
-ගෙවීම් බිල්පත / PAYMENT RECEIPT
-─────────────────────────────────────────────────────────────
-බිල්පත් අංකය / Receipt No: ${selectedPayment.id}
-දිනය / Date: ${selectedPayment.date}
-─────────────────────────────────────────────────────────────
-පාරිභෝගික විස්තර / CUSTOMER DETAILS
-─────────────────────────────────────────────────────────────
-නම / Name: {customer?.fullName || "Customer"}
-අනන්‍ය අංකය / ID: {customer?.customerId || "-"}
-ණය අංකය / Loan ID: {selectedPayment?.loanId || "-"}
-දුරකථන / Phone: {customer?.phone || "-"}
-─────────────────────────────────────────────────────────────
-ගෙවීම් විස්තර / PAYMENT DETAILS
-─────────────────────────────────────────────────────────────
-මුල් මුදල / Principal:           Rs. 1,800.00
-සාමාන්‍ය පොලිය / Normal Interest:   Rs.  700.00
-පසුගිය පොලිය / Arrears Interest:  Rs.    0.00
-විද්‍යාල ගාස්තු / Penalty:          Rs.    0.00
-ලේඛන ගාස්තු / Document Charges:  Rs.    0.00
-─────────────────────────────────────────────────────────────
-මුළු ගෙවීම / TOTAL PAID:            Rs. 2,500.00
-─────────────────────────────────────────────────────────────
-ගෙවීම් ක්‍රමය / Method: Cash
-ගෙවීම් අන්තර්ගතය / Reference: TXN-${selectedPayment.id.replace('PAY-', '')}
-─────────────────────────────────────────────────────────────
-ණය සාරාංශය / LOAN SUMMARY
-─────────────────────────────────────────────────────────────
-මුල් ණය / Original:      Rs. 50,000
-ගෙවා ඇති / Paid:         Rs. 25,000
-ඉතිරි / Outstanding:     Rs. 25,000
-ඊළඟ ගෙවීම / Next:        Rs.  2,500
-─────────────────────────────────────────────────────────────
-⚠️ පාරිභෝගික පිටපත / CUSTOMER COPY
-කරුණාකර මෙම බිල්පත ආරක්ෂිතව තබන්න
-─────────────────────────────────────────────────────────────
-ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
-📞 011 234 5678 | 📧 info@microfinance.lk
-─────────────────────────────────────────────────────────────
-ස්තුතියි! / Thank You!
-═══════════════════════════════════════════════════════════════
-`;
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    let y = 15;
 
-    const blob = new Blob([receiptContent], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Receipt_${selectedPayment.id}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    // Header
+    pdf.setFontSize(18);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(5, 150, 105);
+    pdf.text('N.E.R.C Investment', pageWidth / 2, y, { align: 'center' });
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('මයික්‍රෝෆයිනෑන්ස් පද්ධතිය', pageWidth / 2, y, { align: 'center' });
+    y += 5;
+    pdf.text('Bandarawela, Sri Lanka', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.text('Tel: 0719040639 | WhatsApp: 0713031236', pageWidth / 2, y, { align: 'center' });
+    y += 10;
+
+    // Line separator
+    pdf.setDrawColor(5, 150, 105);
+    pdf.setLineWidth(0.5);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    // Receipt Title
+    pdf.setFontSize(14);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('PAYMENT RECEIPT / ගෙවීම් බිල්පත', pageWidth / 2, y, { align: 'center' });
+    y += 10;
+
+    // Receipt Number & Date
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Receipt No / බිල්පත් අංකය', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedPayment.id, 70, y);
+    y += 6;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text('Date / දිනය', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedPayment.date, 70, y);
+    y += 10;
+
+    // Customer Details
+    pdf.setFillColor(248, 250, 252);
+    pdf.rect(20, y, pageWidth - 40, 25, 'F');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('CUSTOMER DETAILS / පාරිභෝගික විස්තර', 25, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(25, y, pageWidth - 25, y);
+    y += 6;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Name / නම', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(customer?.fullName || "Customer", 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('ID / අනන්‍ය අංකය', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(customer?.customerId || "-", 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Loan ID / ණය අංකය', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedPayment?.loanId || "-", 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Phone / දුරකථන', 25, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(customer?.phone || "-", 70, y);
+    y += 12;
+
+    // Payment Details
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('PAYMENT DETAILS / ගෙවීම් විස්තර', 20, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Principal / මුල් මුදල', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${(selectedPayment?.principal || 0).toFixed(2)}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Normal Interest / සාමාන්‍ය පොලිය', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${(selectedPayment?.interest || 0).toFixed(2)}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Arrears Interest / පසුගිය පොලිය', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('Rs. 0.00', pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Penalty / විද්‍යාල ගාස්තු', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('Rs. 0.00', pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Document Charges / ලේඛන ගාස්තු', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${(selectedPayment?.documentChargeAmount || 0).toFixed(2)}`, pageWidth - 20, y, { align: 'right' });
+    y += 8;
+
+    // Total
+    pdf.setFillColor(236, 253, 245);
+    pdf.setDrawColor(167, 243, 208);
+    pdf.setLineWidth(0.5);
+    pdf.rect(20, y, pageWidth - 40, 10, 'FD');
+    y += 6;
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('TOTAL PAID / මුළු ගෙවීම', 25, y);
+    pdf.setFontSize(12);
+    pdf.setTextColor(4, 120, 87);
+    pdf.text(`Rs. ${(selectedPayment?.amount || 0).toFixed(2)}`, pageWidth - 25, y, { align: 'right' });
+    y += 12;
+
+    // Payment Method
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Payment Method / ගෙවීම් ක්‍රමය', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedPayment?.method || "Cash", 70, y);
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('Reference / ගෙවීම් අන්තර්ගතය', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(selectedPayment?.reference || "-", 70, y);
+    y += 12;
+
+    // Loan Summary
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('LOAN SUMMARY / ණය සාරාංශය', 20, y);
+    y += 5;
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+
+    pdf.setFontSize(9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Original / මුල් ණය', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${dashboardData?.totalBorrowed?.toLocaleString() || "0"}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Paid / ගෙවා ඇති', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${dashboardData?.totalRepaid?.toLocaleString() || "0"}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Outstanding / ඉතිරි', 20, y);
+    pdf.setTextColor(220, 38, 38);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${dashboardData?.totalOutstanding?.toLocaleString() || "0"}`, pageWidth - 20, y, { align: 'right' });
+    y += 5;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Next / ඊළඟ ගෙවීම', 20, y);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`Rs. ${dashboardData?.nextInstallment?.toLocaleString() || "0"}`, pageWidth - 20, y, { align: 'right' });
+    y += 15;
+
+    // Footer
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(20, y, pageWidth - 20, y);
+    y += 8;
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text('⚠️ CUSTOMER COPY / පාරිභෝගික පිටපත', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.text('Please keep this receipt for your records / කරුණාකර මෙම බිල්පත ආරක්ෂිතව තබන්න', pageWidth / 2, y, { align: 'center' });
+    y += 6;
+    pdf.text('Need help? Contact us: 0719040639 | WhatsApp: 0713031236', pageWidth / 2, y, { align: 'center' });
+    y += 4;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(4, 120, 87);
+    pdf.text('Thank You! / ස්තුතියි!', pageWidth / 2, y, { align: 'center' });
+
+    pdf.save(`Receipt_${selectedPayment.id}.pdf`);
   };
 
   return (
@@ -357,7 +543,7 @@ export default function CustomerDashboardPage() {
           </h3>
           <p className="text-slate-600">
             Need help? Contact MicroFinance Support:{" "}
-            <strong className="tabular-nums">011 234 5678</strong>
+            <strong className="tabular-nums">0719040639</strong>
           </p>
         </div>
       </section>
@@ -387,7 +573,7 @@ export default function CustomerDashboardPage() {
             <div className="p-6 space-y-4 text-xs">
               {/* Company Header */}
               <div className="text-center border-b-2 border-emerald-600 pb-4">
-                <h2 className="text-xl font-bold text-emerald-900">MICROFINANCE SYSTEM</h2>
+                <h2 className="text-xl font-bold text-emerald-900">N.E.R.C Investment</h2>
                 <p className="text-slate-600">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
               </div>
 
@@ -432,11 +618,11 @@ export default function CustomerDashboardPage() {
                 <div className="space-y-2">
                   <div className="flex justify-between">
                     <span className="text-slate-600">මුල් මුදල / Principal</span>
-                    <span className="font-semibold text-emerald-700">Rs. 1,800.00</span>
+                    <span className="font-semibold text-emerald-700">Rs. {(selectedPayment?.principal || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">සාමාන්‍ය පොලිය / Normal Interest</span>
-                    <span className="font-semibold text-amber-700">Rs. 700.00</span>
+                    <span className="font-semibold text-amber-700">Rs. {(selectedPayment?.interest || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">පසුගිය පොලිය / Arrears Interest</span>
@@ -448,11 +634,11 @@ export default function CustomerDashboardPage() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">ලේඛන ගාස්තු / Document Charges</span>
-                    <span className="font-semibold text-violet-700">Rs. 0.00</span>
+                    <span className="font-semibold text-violet-700">Rs. {(selectedPayment?.documentChargeAmount || 0).toFixed(2)}</span>
                   </div>
                   <div className="border-t-2 border-slate-300 pt-2 mt-2 flex justify-between">
                     <span className="font-bold text-slate-900">මුළු ගෙවීම / TOTAL PAID</span>
-                    <span className="font-bold text-emerald-900 text-lg">Rs. 2,500.00</span>
+                    <span className="font-bold text-emerald-900 text-lg">Rs. {(selectedPayment?.amount || 0).toFixed(2)}</span>
                   </div>
                 </div>
               </div>
@@ -462,11 +648,11 @@ export default function CustomerDashboardPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <p className="text-slate-500">ගෙවීම් ක්‍රමය / Method</p>
-                    <p className="font-semibold">Cash</p>
+                    <p className="font-semibold">{selectedPayment?.method || "Cash"}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">ගෙවීම් අන්තර්ගතය / Reference</p>
-                    <p className="font-semibold font-mono">TXN-{selectedPayment.id.replace('PAY-', '')}</p>
+                    <p className="font-semibold font-mono">{selectedPayment?.reference || "-"}</p>
                   </div>
                 </div>
               </div>
@@ -477,19 +663,19 @@ export default function CustomerDashboardPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <p className="text-slate-600">මුල් ණය / Original</p>
-                    <p className="font-semibold">Rs. 50,000</p>
+                    <p className="font-semibold">Rs. {dashboardData?.totalBorrowed?.toLocaleString() || "0"}</p>
                   </div>
                   <div>
                     <p className="text-slate-600">ගෙවා ඇති / Paid</p>
-                    <p className="font-semibold text-emerald-700">Rs. 25,000</p>
+                    <p className="font-semibold text-emerald-700">Rs. {dashboardData?.totalRepaid?.toLocaleString() || "0"}</p>
                   </div>
                   <div>
                     <p className="text-slate-600">ඉතිරි / Outstanding</p>
-                    <p className="font-semibold text-rose-600">Rs. 25,000</p>
+                    <p className="font-semibold text-rose-600">Rs. {dashboardData?.totalOutstanding?.toLocaleString() || "0"}</p>
                   </div>
                   <div>
                     <p className="text-slate-600">ඊළඟ ගෙවීම / Next</p>
-                    <p className="font-semibold">Rs. 2,500</p>
+                    <p className="font-semibold">Rs. {dashboardData?.nextInstallment?.toLocaleString() || "0"}</p>
                   </div>
                 </div>
               </div>
@@ -504,7 +690,7 @@ export default function CustomerDashboardPage() {
               {/* Contact Info */}
               <div className="text-center text-slate-600 space-y-1">
                 <p>ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:</p>
-                <p className="font-semibold">📞 011 234 5678 | 📧 info@microfinance.lk</p>
+                <p className="font-semibold">📞 0719040639 | 📧 </p>
                 <p className="font-bold text-emerald-700 mt-2">ස්තුතියි! / Thank You!</p>
               </div>
             </div>

@@ -10,10 +10,19 @@ export async function GET(
     await connectDB();
     const { id } = await context.params;
 
-    const loan = await Loan.findById(id)
+    // Try to find by loanId first, then by _id
+    let loan = await Loan.findOne({ loanId: id })
       .populate("customerId", "customerId fullName phone")
       .populate("loanProductId", "name durationDays")
       .populate("assignedEmployeeId", "name email");
+
+    if (!loan) {
+      // If not found by loanId, try by _id
+      loan = await Loan.findById(id)
+        .populate("customerId", "customerId fullName phone")
+        .populate("loanProductId", "name durationDays")
+        .populate("assignedEmployeeId", "name email");
+    }
 
     if (!loan) {
       return NextResponse.json({ error: "Loan not found" }, { status: 404 });

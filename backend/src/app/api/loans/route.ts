@@ -4,8 +4,17 @@ import { Loan } from "@/models/Loan";
 import { LoanProduct } from "@/models/LoanProduct";
 import { AuditLog } from "@/models/AuditLog";
 import mongoose from "mongoose";
+import { requireAuth } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Login required." },
+      { status: 401 }
+    );
+  }
+
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -34,6 +43,14 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Login required." },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = await req.json();
     const {
@@ -145,6 +162,14 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = requireAuth(req, ["admin"]);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Admin access required." },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = await req.json();
     const { loanId, status, assignedEmployeeId, approvedAmount, approvalNotes, monthlyInterestRate } = body;

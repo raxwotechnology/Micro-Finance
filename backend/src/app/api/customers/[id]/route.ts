@@ -4,11 +4,20 @@ import { Customer } from "@/models/Customer";
 import { Loan } from "@/models/Loan";
 import { Collection } from "@/models/Collection";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
+import { requireAuth } from "@/utils/auth";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) {
+    return NextResponse.json(
+      { error: "Unauthorized. Login required." },
+      { status: 401 }
+    );
+  }
+
   try {
     const { id } = await context.params;
     await connectDB();
