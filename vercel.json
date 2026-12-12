@@ -1,0 +1,18 @@
+{
+  "services": [
+    {
+      "name": "frontend",
+      "projectSettings": {
+        "framework": "nextjs"
+      },
+      "srcDir": "frontend"
+    },
+    {
+      "name": "backend",
+      "projectSettings": {
+        "framework": "nextjs"
+      },
+      "srcDir": "backend"
+    }
+  ]
+}
