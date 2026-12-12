@@ -1,18 +1,5 @@
 {
-  "services": [
-    {
-      "name": "frontend",
-      "projectSettings": {
-        "framework": "nextjs"
-      },
-      "srcDir": "frontend"
-    },
-    {
-      "name": "backend",
-      "projectSettings": {
-        "framework": "nextjs"
-      },
-      "srcDir": "backend"
-    }
-  ]
+  "buildCommand": "cd frontend && npm install && npm run build",
+  "outputDirectory": "frontend/.next",
+  "framework": "nextjs"
 }
