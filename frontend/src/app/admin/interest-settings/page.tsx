@@ -42,7 +42,8 @@ export default function InterestSettingsPage() {
       .then((r) => r.json())
       .then((d) => {
         if (d.settings) {
-          setForm({
+          setForm((prev) => ({
+            ...prev,
             interestType: d.settings.interestType || "flat",
             normalInterestRate: String(d.settings.normalInterestRate ?? 0.5),
             calculationBasis: d.settings.calculationBasis || "daily",
@@ -55,7 +56,7 @@ export default function InterestSettingsPage() {
             lateInterestFrequency: d.settings.lateInterestFrequency || "daily",
             compoundingMethod: d.settings.compoundingMethod || "simple",
             maxPenaltyAmount: String(d.settings.maxPenaltyAmount ?? 5000),
-          });
+          }));
         }
       })
       .catch(() => {});

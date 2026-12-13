@@ -558,12 +558,12 @@ export default function PayrollProcessingPage() {
                 <select
                   value={selectedBank?.id || ""}
                   onChange={(e) => {
-                    const bank = selectedEmployee?.banks?.find((b) => b.id === e.target.value);
+                    const bank = selectedEmployee?.banks?.find((b: any) => b.id === e.target.value);
                     if (bank) setSelectedBank(bank);
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 font-semibold bg-white"
                 >
-                  {selectedEmployee?.banks?.map((bank) => (
+                  {selectedEmployee?.banks?.map((bank: any) => (
                     <option key={bank.id} value={bank.id}>
                       {bank.name} · {bank.account}
                     </option>

@@ -11,8 +11,16 @@ export interface Customer {
   customerId: string;
   fullName: string;
   nic: string;
+  dateOfBirth?: string;
+  gender?: string;
   phone: string;
+  whatsappNumber?: string;
   address?: string;
+  currentAddress?: string;
+  province?: string;
+  district?: string;
+  city?: string;
+  postalCode?: string;
   email?: string;
   occupation?: string;
   monthlyIncome?: number;
@@ -20,6 +28,7 @@ export interface Customer {
   businessType?: string;
   businessAddress?: string;
   businessContact?: string;
+  businessPhone?: string;
   assignedEmployeeId?: string | AssignedEmployee;
   accountStatus: string;
   verificationStatus: string;
@@ -31,6 +40,8 @@ export interface Customer {
 export interface CreateCustomerInput {
   fullName: string;
   nic: string;
+  dateOfBirth?: string;
+  gender?: string;
   phone: string;
   address: string;
   email?: string;
@@ -41,6 +52,7 @@ export interface CreateCustomerInput {
   businessType?: string;
   businessAddress?: string;
   businessContact?: string;
+  businessPhone?: string;
   assignedEmployeeId?: string;
 }
 

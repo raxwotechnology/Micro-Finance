@@ -399,7 +399,7 @@ export default function CustomerPaymentHistoryPage() {
                   </td>
                 </tr>
               ) : (
-                payments.map((payment) => (
+                payments.map((payment: any) => (
                   <React.Fragment key={payment.id}>
                     <tr
                       className="hover:bg-slate-50/80 transition-colors cursor-pointer"
@@ -487,7 +487,7 @@ export default function CustomerPaymentHistoryPage() {
             No payment history found.
           </div>
         ) : (
-          payments.map((payment) => (
+          payments.map((payment: any) => (
             <div key={payment.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
               <div className="flex items-center justify-between mb-3">
                 <div>

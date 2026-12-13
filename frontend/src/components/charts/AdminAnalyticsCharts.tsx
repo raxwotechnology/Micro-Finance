@@ -16,9 +16,9 @@ import {
 import { ArrowRight } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 
-const weeklyCollectionData = [];
+const weeklyCollectionData: { day: string; collected: number; target: number }[] = [];
 
-const portfolioData = [];
+const portfolioData: { name: string; value: number; color: string }[] = [];
 
 export function AdminAnalyticsCharts() {
   return (

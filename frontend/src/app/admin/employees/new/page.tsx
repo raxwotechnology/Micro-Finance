@@ -65,14 +65,15 @@ export default function AddEmployeePage() {
     const result = await employeeService.create(employeeData);
     
     if (result.data) {
+      const emp = "employee" in result.data ? result.data.employee : result.data;
       setCreatedEmployee({
         email: employeeData.email,
         password: password,
-        id: result.data._id,
+        id: emp._id,
       });
       setSubmitted(true);
       toast.success("Employee registered successfully!");
-    } else if (result.error) {
+    } else if ("error" in result && result.error) {
       toast.error(result.error);
     }
     

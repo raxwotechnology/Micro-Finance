@@ -192,7 +192,7 @@ export default function EmployeeLoanDetailsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {scheduleRows.map((r) => (
+                  {scheduleRows.map((r: any) => (
                     <tr key={r.no}>
                       <td className="py-2.5 px-3 font-bold">{r.no}</td>
                       <td className="py-2.5 px-3">{r.dueDate}</td>
@@ -231,7 +231,7 @@ export default function EmployeeLoanDetailsPage() {
               {paymentHistory.length === 0 ? (
                 <p className="text-slate-500 text-center py-4">No payment history</p>
               ) : (
-                paymentHistory.map((payment, idx) => (
+                paymentHistory.map((payment: any, idx: number) => (
                   <div key={idx} className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/70 flex items-center justify-center">

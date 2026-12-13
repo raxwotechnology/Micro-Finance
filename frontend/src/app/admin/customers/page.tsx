@@ -61,7 +61,7 @@ const mapCustomerToRow = (customer: Customer): CustomerRow => {
     phone: customer.phone,
     assignedEmployee,
     loanStatus: "No Loan",
-    status: customer.accountStatus === "active" ? "Active" : customer.accountStatus,
+    status: (customer.accountStatus === "active" ? "Active" : customer.accountStatus) as CustomerStatus,
     registeredDate: new Date(customer.createdAt).toISOString().split("T")[0],
   };
 };
@@ -104,13 +104,16 @@ export default function AllCustomersPage() {
         employeeService.getAll(),
       ]);
       if (customersResult.data) {
-        setCustomers(customersResult.data.map(mapCustomerToRow));
-      } else if (customersResult.error) {
+        const list = Array.isArray(customersResult.data)
+          ? customersResult.data
+          : customersResult.data.customers;
+        setCustomers(list.map(mapCustomerToRow));
+      } else if ("error" in customersResult && customersResult.error) {
         toast.error(customersResult.error);
       }
       if (employeesResult.data) {
         setEmployees(Array.isArray(employeesResult.data) ? employeesResult.data : []);
-      } else if (employeesResult.error) {
+      } else if ("error" in employeesResult && employeesResult.error) {
         toast.error(employeesResult.error);
       }
       setLoading(false);
@@ -221,7 +224,10 @@ export default function AllCustomersPage() {
         // Refresh customers to show updated assignment
         const customersResult = await customerService.getAll();
         if (customersResult.data) {
-          setCustomers(customersResult.data.map(mapCustomerToRow));
+          const list = Array.isArray(customersResult.data)
+            ? customersResult.data
+            : customersResult.data.customers;
+          setCustomers(list.map(mapCustomerToRow));
         }
         setAssignModalOpen(false);
       } else if (result.error) {

@@ -272,7 +272,7 @@ function CustomerLoanDetailsPageContent() {
     pdf.text('Paid / ගෙවා ඇති', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${(loan?.totalPayable - loan?.remainingBalance || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${((loan?.totalPayable ?? 0) - (loan?.remainingBalance ?? 0)).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 5;
 
     pdf.setFont('helvetica', 'normal');
@@ -898,7 +898,7 @@ function CustomerLoanDetailsPageContent() {
                   </div>
                   <div>
                     <p className="text-slate-600">ගෙවා ඇති / Paid</p>
-                    <p className="font-semibold text-emerald-700">Rs. {(loan?.totalPayable - loan?.remainingBalance || 0).toLocaleString()}</p>
+                    <p className="font-semibold text-emerald-700">Rs. {((loan?.totalPayable ?? 0) - (loan?.remainingBalance ?? 0)).toLocaleString()}</p>
                   </div>
                   <div>
                     <p className="text-slate-600">ඉතිරි / Outstanding</p>

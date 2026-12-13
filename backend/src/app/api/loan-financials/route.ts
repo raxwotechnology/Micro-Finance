@@ -33,8 +33,8 @@ export async function GET(req: NextRequest) {
     // Get total disbursements
     const loanFilter = loanId ? { _id: loanId } : {};
     const loans = await Loan.find(loanFilter);
-    const totalDisbursed = loans.reduce((sum, l) => sum + l.amount, 0);
-    const totalPrincipalRecovered = loans.reduce((sum, l) => sum + (l.amount - l.remainingBalance), 0);
+    const totalDisbursed = loans.reduce((sum, l) => sum + (l.approvedAmount || l.principalAmount || 0), 0);
+    const totalPrincipalRecovered = loans.reduce((sum, l) => sum + ((l.approvedAmount || l.principalAmount || 0) - l.remainingBalance), 0);
 
     return NextResponse.json({
       summary: {

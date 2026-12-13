@@ -25,7 +25,7 @@ export default function AllEmployeesPage() {
       const result = await employeeService.getAll();
       if (result.data) {
         setEmployees(Array.isArray(result.data) ? result.data : []);
-      } else if (result.error) {
+      } else if ("error" in result && result.error) {
         toast.error(result.error);
       }
       setLoading(false);

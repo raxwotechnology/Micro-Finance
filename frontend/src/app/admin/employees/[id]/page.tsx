@@ -39,12 +39,13 @@ function EmployeeProfilePageContent() {
       setLoading(true);
       const result = await employeeService.getById(empId);
       if (result.data) {
-        setEmployee(result.data);
+        const emp = "employee" in result.data ? result.data.employee : result.data;
+        setEmployee(emp);
         setFormData({
-          name: result.data.name || "",
-          email: result.data.email || "",
-          phone: result.data.phone || "",
-          isActive: result.data.isActive !== false,
+          name: emp.name || "",
+          email: emp.email || "",
+          phone: emp.phone || "",
+          isActive: emp.isActive !== false,
         });
       }
     } catch (error) {

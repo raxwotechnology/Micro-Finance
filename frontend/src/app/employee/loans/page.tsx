@@ -100,7 +100,7 @@ export default function EmployeeMyLoansPage() {
       if (activeTab === "Repayment Schedule") {
         // Show loans with active schedules (upcoming payments)
         const today = new Date();
-        const hasUpcomingSchedule = (l.schedule || []).some((s: any) => {
+        const hasUpcomingSchedule = ((l as any).schedule || []).some((s: any) => {
           const dueDate = new Date(s.dueDate);
           return dueDate >= today && s.status !== "paid" && s.status !== "partial";
         });

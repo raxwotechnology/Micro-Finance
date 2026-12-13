@@ -472,7 +472,7 @@ export default function CustomerDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {upcomingPayments.map((p) => (
+              {upcomingPayments.map((p: any) => (
                 <tr key={p.no}>
                   <td className="py-2.5 font-bold tabular-nums">{p.no}</td>
                   <td className="py-2.5 tabular-nums">{p.dueDate}</td>
@@ -496,7 +496,7 @@ export default function CustomerDashboardPage() {
             Recent Payment History
           </h3>
           <div className="divide-y divide-slate-100">
-            {recentPayments.map((p) => (
+            {recentPayments.map((p: any) => (
               <div
                 key={p.id}
                 className="py-2.5 flex items-center justify-between gap-2"

@@ -41,20 +41,22 @@ export async function POST(req: NextRequest) {
 
     // Update loan status to active
     loan.status = "active";
-    loan.disbursementDate = new Date(disbursementDate);
+    (loan as unknown as Record<string, unknown>).disbursementDate = new Date(disbursementDate);
     await loan.save();
+
+    const customer = loan.customerId as unknown as { fullName?: string } | undefined;
 
     // Create expense entry for loan disbursement
     await Expense.create({
       title: `Loan Disbursement - ${loan.loanId}`,
-      description: `Disbursed loan to customer for ${loan.customerId?.fullName || "Customer"}`,
+      description: `Disbursed loan to customer for ${customer?.fullName || "Customer"}`,
       category: "loan_disbursement",
       amount: amount,
       date: new Date(disbursementDate),
       status: "approved",
       reference: loan.loanId,
       createdBy: "Admin",
-    });
+    } as Record<string, unknown>);
 
     // Generate repayment schedule starting from disbursement date
     const startDate = new Date(disbursementDate);

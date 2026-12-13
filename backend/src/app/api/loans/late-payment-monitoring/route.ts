@@ -126,12 +126,17 @@ export async function GET(req: NextRequest) {
       }
 
       if (loanMissedCount > 0) {
+        const customer = loan.customerId as unknown as {
+          fullName?: string;
+          customerId?: string;
+          phone?: string;
+        } | undefined;
         loanDetails.push({
           loanId: loan.loanId,
           loanId_db: loan._id.toString(),
-          customerName: loan.customerId?.fullName,
-          customerId: loan.customerId?.customerId,
-          customerPhone: loan.customerId?.phone,
+          customerName: customer?.fullName,
+          customerId: customer?.customerId,
+          customerPhone: customer?.phone,
           principalAmount: loan.principalAmount,
           remainingBalance: loan.remainingBalance,
           overdueAmount: loanOverdueAmount,
