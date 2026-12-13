@@ -25,9 +25,14 @@ interface LoanFinancialsData {
 export default function LoanFinancialsPage() {
   const [data, setData] = useState<LoanFinancialsData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState("");
 
   useEffect(() => {
+    setSelectedMonth(new Date().toISOString().slice(0, 7));
+  }, []);
+
+  useEffect(() => {
+    if (!selectedMonth) return;
     fetchLoanFinancials();
   }, [selectedMonth]);
 

@@ -18,7 +18,7 @@ export default function AdminArrearsPage() {
   const [adjustingLoan, setAdjustingLoan] = useState<any>(null);
   const [waiveAmount, setWaiveAmount] = useState("0");
   const [reason, setReason] = useState("");
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     fetch(`${apiUrl}/loans?status=overdue`)

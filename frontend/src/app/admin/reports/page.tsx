@@ -52,7 +52,7 @@ export default function AdminReportsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [datePreset, setDatePreset] = useState("all");
   const [loans, setLoans] = useState<any[]>([]);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     fetch(`${apiUrl}/loans`)

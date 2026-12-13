@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
@@ -26,7 +26,7 @@ const TITLES: Record<string, string> = {
   maintenance: "11 · System Maintenance",
 };
 
-export default function SystemSectionPage() {
+function SystemSectionContent() {
   const params = useParams<{ section: string }>();
   const section = params.section || "company-profile";
   const title = TITLES[section] || "System Settings";
@@ -163,5 +163,13 @@ export default function SystemSectionPage() {
         </form>
       )}
     </DashboardShell>
+  );
+}
+
+export default function SystemSectionPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading settings...</div>}>
+      <SystemSectionContent />
+    </Suspense>
   );
 }

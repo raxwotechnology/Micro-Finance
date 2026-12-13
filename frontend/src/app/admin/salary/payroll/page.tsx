@@ -51,7 +51,7 @@ export default function PayrollProcessingPage() {
   const [notes, setNotes] = useState("");
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [loading, setLoading] = useState(false);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     setPaymentDate(new Date().toISOString().split('T')[0]);

@@ -17,7 +17,7 @@ function DisbursementPageContent() {
   const [selectedLoan, setSelectedLoan] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
-  const [disbursementDate, setDisbursementDate] = useState(new Date().toISOString().split('T')[0]);
+  const [disbursementDate, setDisbursementDate] = useState("");
   const [disbursing, setDisbursing] = useState(false);
   const [disbursementAmount, setDisbursementAmount] = useState("");
   const [notes, setNotes] = useState("");
@@ -26,10 +26,11 @@ function DisbursementPageContent() {
   const [disbursedLoan, setDisbursedLoan] = useState<any>(null);
   const [pendingLoans, setPendingLoans] = useState<any[]>([]);
   const [loadingLoans, setLoadingLoans] = useState(true);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   // Fetch pending loans on mount
   useEffect(() => {
+    setDisbursementDate(new Date().toISOString().split('T')[0]);
     async function fetchPendingLoans() {
       setLoadingLoans(true);
       try {

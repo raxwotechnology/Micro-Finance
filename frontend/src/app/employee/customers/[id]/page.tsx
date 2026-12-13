@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
@@ -12,14 +12,14 @@ const employeeBottomNav: BottomNavItem[] = [
   { label: "Cash", href: "/employee/cash", icon: "🤝" },
 ];
 
-export default function EmployeeCustomerProfilePage() {
+function EmployeeCustomerProfileContent() {
   const params = useParams<{ id: string }>();
   const customerId = params.id;
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     async function fetchCustomer() {
@@ -323,5 +323,13 @@ export default function EmployeeCustomerProfilePage() {
         </section>
       </div>
     </DashboardShell>
+  );
+}
+
+export default function EmployeeCustomerProfilePage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading customer profile...</div>}>
+      <EmployeeCustomerProfileContent />
+    </Suspense>
   );
 }

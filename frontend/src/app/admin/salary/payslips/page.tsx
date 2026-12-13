@@ -33,12 +33,17 @@ export default function PayslipsPage() {
   const [selectedYear, setSelectedYear] = useState(2026);
   const [selectedMonth, setSelectedMonth] = useState(months[10]);
   const [loading, setLoading] = useState(false);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const [generatedDate, setGeneratedDate] = useState("");
+  const [generatedTime, setGeneratedTime] = useState("");
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   const gross = (selectedEmployee?.basicSalary || 0) + (selectedEmployee?.commission || 0) + (selectedEmployee?.allowances || 0) + (selectedEmployee?.bonus || 0);
   const net = Math.max(0, gross - (selectedEmployee?.deductions || 0) - (selectedEmployee?.epf || 0) - (selectedEmployee?.etf || 0));
 
   useEffect(() => {
+    const now = new Date();
+    setGeneratedDate(now.toLocaleDateString());
+    setGeneratedTime(now.toLocaleTimeString());
     fetchEmployees();
   }, []);
 
@@ -406,7 +411,7 @@ export default function PayslipsPage() {
             <div className="text-right">
               <p className="text-xs text-slate-500">PAYSLIP</p>
               <p className="text-lg font-bold text-slate-900">{selectedMonth} {selectedYear}</p>
-              <p className="text-xs text-slate-500 mt-1">Generated: {new Date().toLocaleDateString()}</p>
+              <p className="text-xs text-slate-500 mt-1">Generated: {generatedDate}</p>
             </div>
           </div>
 
@@ -533,7 +538,7 @@ export default function PayslipsPage() {
           {/* Footer */}
           <div className="mt-8 pt-4 border-t border-slate-200 text-center text-xs text-slate-500">
             <p>This is a computer-generated payslip. No signature required.</p>
-            <p>Generated on {new Date().toLocaleDateString()} at {new Date().toLocaleTimeString()}</p>
+            <p>Generated on {generatedDate} at {generatedTime}</p>
           </div>
         </div>
 

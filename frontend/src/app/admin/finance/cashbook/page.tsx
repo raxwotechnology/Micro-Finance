@@ -30,10 +30,15 @@ interface CashbookData {
 export default function CashbookPage() {
   const [cashbookData, setCashbookData] = useState<CashbookData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [selectedDate, setSelectedDate] = useState("");
   const [actualCount, setActualCount] = useState(0);
 
   useEffect(() => {
+    setSelectedDate(new Date().toISOString().split("T")[0]);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDate) return;
     fetchCashbookData();
   }, [selectedDate]);
 

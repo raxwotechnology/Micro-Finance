@@ -43,10 +43,11 @@ export default function ExpenseManagementPage() {
     category: "office",
     amount: "",
     description: "",
-    date: new Date().toISOString().split("T")[0],
+    date: "",
   });
 
   useEffect(() => {
+    setFormData((prev) => ({ ...prev, date: new Date().toISOString().split("T")[0] }));
     fetchExpenses();
   }, []);
 

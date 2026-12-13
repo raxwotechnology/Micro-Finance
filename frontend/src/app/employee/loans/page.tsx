@@ -42,7 +42,7 @@ export default function EmployeeMyLoansPage() {
     const fetchLoans = async () => {
       setLoading(true);
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
         const user = userStr ? JSON.parse(userStr) : null;
         const employeeId = user?.id || user?._id;

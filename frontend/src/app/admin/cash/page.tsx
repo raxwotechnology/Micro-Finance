@@ -26,7 +26,7 @@ export default function AdminCashPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPendingEmployees, setShowPendingEmployees] = useState(true);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   // Initialize handoverDate to today's date on mount
   useEffect(() => {

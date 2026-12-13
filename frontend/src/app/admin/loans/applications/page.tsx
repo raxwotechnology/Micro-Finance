@@ -49,7 +49,7 @@ export default function LoanApplicationsPage() {
     relationship: "",
   });
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     fetch(`${apiUrl}/customers`)

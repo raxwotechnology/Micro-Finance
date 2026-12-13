@@ -21,7 +21,7 @@ export default function CommissionSettingsPage() {
   const [fixedPerCollection, setFixedPerCollection] = useState(50);
   const [monthlyTargetBonus, setMonthlyTargetBonus] = useState(5000);
   const [saving, setSaving] = useState(false);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   const calculatedCommission = Math.round((eligibleAmount * rate) / 100);
 

@@ -33,7 +33,7 @@ export default function SalaryManagementPage() {
   const [editBankAccount, setEditBankAccount] = useState("");
   const [editBankName, setEditBankName] = useState("");
   const [editEffectiveDate, setEditEffectiveDate] = useState("");
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     fetchEmployees();

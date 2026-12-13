@@ -36,7 +36,7 @@ function AdminLoansPageContent() {
   const [settlingLoan, setSettlingLoan] = useState<LoanItem | null>(null);
   const [discountAmount, setDiscountAmount] = useState("0");
   const [settledLoanCert, setSettledLoanCert] = useState<any>(null);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   async function loadLoans() {
     try {

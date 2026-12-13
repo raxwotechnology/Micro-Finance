@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
+import React, { Suspense, useMemo, useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Calendar,
@@ -85,7 +85,7 @@ const isWithinCollectionWindow = (): boolean => {
   return hour >= 7 && hour < 19;
 };
 
-export default function EmployeeCollectPaymentPage() {
+function EmployeeCollectPaymentContent() {
   const searchParams = useSearchParams();
   const urlLoanId = searchParams.get("loanId");
 
@@ -94,9 +94,14 @@ export default function EmployeeCollectPaymentPage() {
   const [loans, setLoans] = useState<LoanOption[]>([]);
   const [loansLoading, setLoansLoading] = useState(false);
   const [selectedLoanId, setSelectedLoanId] = useState("");
-  const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0]);
+  const [payDate, setPayDate] = useState("");
   const [showMoreDates, setShowMoreDates] = useState(false);
-  const [selectedDates, setSelectedDates] = useState<string[]>([new Date().toISOString().split('T')[0]]);
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  useEffect(() => {
+    const today = new Date().toISOString().split('T')[0];
+    setPayDate(today);
+    setSelectedDates([today]);
+  }, []);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -164,7 +169,7 @@ export default function EmployeeCollectPaymentPage() {
     const fetchLoans = async () => {
       setLoansLoading(true);
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
         const user = userStr ? JSON.parse(userStr) : null;
         const employeeId = user?.id || user?._id;
@@ -265,7 +270,7 @@ export default function EmployeeCollectPaymentPage() {
     const fetchCollections = async () => {
       setCollectionsLoading(true);
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
         const user = userStr ? JSON.parse(userStr) : null;
         const employeeId = user?.id || user?._id;
@@ -301,7 +306,7 @@ export default function EmployeeCollectPaymentPage() {
     const fetchHistory = async () => {
       setHistoryLoading(true);
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
         const user = userStr ? JSON.parse(userStr) : null;
         const employeeId = user?.id || user?._id;
@@ -407,7 +412,7 @@ export default function EmployeeCollectPaymentPage() {
     setSaving(true);
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
       const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
       const user = userStr ? JSON.parse(userStr) : null;
       const employeeId = user?.id || user?._id;
@@ -1431,5 +1436,13 @@ export default function EmployeeCollectPaymentPage() {
 
 
     </DashboardShell>
+  );
+}
+
+export default function EmployeeCollectPaymentPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading collections...</div>}>
+      <EmployeeCollectPaymentContent />
+    </Suspense>
   );
 }

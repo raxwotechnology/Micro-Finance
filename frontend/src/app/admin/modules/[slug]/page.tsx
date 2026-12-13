@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
@@ -14,7 +14,7 @@ const adminBottomNav: BottomNavItem[] = [
   { label: "Reports", href: "/admin/modules/reports-analytics", icon: "📑" },
 ];
 
-export default function AdminModuleLandingPage() {
+function AdminModuleLandingContent() {
   const params = useParams<{ slug: string }>();
   const mod = ADMIN_MODULES.find((m) => m.slug === params.slug);
 
@@ -113,5 +113,13 @@ export default function AdminModuleLandingPage() {
         </div>
       </section>
     </DashboardShell>
+  );
+}
+
+export default function AdminModuleLandingPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading module...</div>}>
+      <AdminModuleLandingContent />
+    </Suspense>
   );
 }

@@ -48,7 +48,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
   useEffect(() => {
     async function fetchCustomer() {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const response = await fetch(`${apiUrl}/customers/${customerId}`);
         const data = await response.json();
 
@@ -93,7 +93,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
   useEffect(() => {
     async function fetchEmployees() {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const response = await fetch(`${apiUrl}/employees`);
         const data = await response.json();
         if (data.employees) {

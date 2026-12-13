@@ -30,7 +30,7 @@ export default function AdminLoanProductsPage() {
   const [documentChargePercent, setDocumentChargePercent] = useState("10");
   const [saving, setSaving] = useState(false);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   async function loadProducts() {
     try {

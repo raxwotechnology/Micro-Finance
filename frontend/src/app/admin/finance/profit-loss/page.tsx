@@ -21,11 +21,14 @@ interface FinanceStats {
 export default function ProfitLossPage() {
   const [stats, setStats] = useState<FinanceStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedMonth, setSelectedMonth] = useState(
-    new Date().toISOString().slice(0, 7)
-  );
+  const [selectedMonth, setSelectedMonth] = useState("");
 
   useEffect(() => {
+    setSelectedMonth(new Date().toISOString().slice(0, 7));
+  }, []);
+
+  useEffect(() => {
+    if (!selectedMonth) return;
     fetchStats();
   }, [selectedMonth]);
 

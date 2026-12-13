@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { downloadCsv } from "@/lib/exportCsv";
 import jsPDF from "jspdf";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 const collectionBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "home" },
@@ -53,7 +53,10 @@ function TodaysCollectionsPageContent() {
   const [employeeFilter, setEmployeeFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [methodFilter, setMethodFilter] = useState("All");
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState("");
+  useEffect(() => {
+    setSelectedDate(new Date().toISOString().split('T')[0]);
+  }, []);
   const [selectedReceipt, setSelectedReceipt] = useState<CollectionRow | null>(null);
 
   // Payment History View State

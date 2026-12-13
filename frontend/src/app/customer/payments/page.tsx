@@ -39,7 +39,7 @@ export default function CustomerPaymentHistoryPage() {
           return;
         }
 
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const response = await fetch(`${apiUrl}/customer/payments?customerId=${customerId}`);
         const data = await response.json();
 

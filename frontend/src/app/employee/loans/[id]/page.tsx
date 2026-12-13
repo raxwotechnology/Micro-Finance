@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
@@ -15,7 +15,7 @@ const employeeBottomNav: BottomNavItem[] = [
   { label: "Collect", href: "/employee/collections", icon: "💰" },
 ];
 
-export default function EmployeeLoanDetailsPage() {
+function EmployeeLoanDetailsContent() {
   const params = useParams<{ id: string }>();
   const loanId = params.id;
   const [loanData, setLoanData] = useState<any>(null);
@@ -23,7 +23,7 @@ export default function EmployeeLoanDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     async function fetchData() {
@@ -379,5 +379,13 @@ export default function EmployeeLoanDetailsPage() {
         </div>
       </div>
     </DashboardShell>
+  );
+}
+
+export default function EmployeeLoanDetailsPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading loan details...</div>}>
+      <EmployeeLoanDetailsContent />
+    </Suspense>
   );
 }

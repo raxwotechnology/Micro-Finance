@@ -19,7 +19,7 @@ export default function DocumentChargesPage() {
   const [saved, setSaved] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     fetch(`${apiUrl}/collections`)

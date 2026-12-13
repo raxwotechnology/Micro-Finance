@@ -23,7 +23,7 @@ function LoanDetailsPageContent() {
   const [showLateInterest, setShowLateInterest] = useState(false);
   const [payments, setPayments] = useState<any[]>([]);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     async function fetchLoan() {

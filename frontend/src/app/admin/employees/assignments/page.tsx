@@ -13,19 +13,18 @@ const empBottomNav: BottomNavItem[] = [
 ];
 
 export default function CustomerAssignmentsPage() {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
   const [employees, setEmployees] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [employeeId, setEmployeeId] = useState("");
   const [customerId, setCustomerId] = useState("");
-  const [assignmentDate, setAssignmentDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [assignmentDate, setAssignmentDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setAssignmentDate(new Date().toISOString().split("T")[0]);
     async function load() {
       setLoading(true);
       try {

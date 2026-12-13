@@ -22,7 +22,7 @@ function LoanSchedulePageContent() {
   const [loading, setLoading] = useState(true);
   const [showLateInterest, setShowLateInterest] = useState(false);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     if (!id) return;

@@ -20,7 +20,7 @@ export default function LoanManagementHubPage() {
   const [monitoringData, setMonitoringData] = useState<any>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
     async function fetchLoanStats() {

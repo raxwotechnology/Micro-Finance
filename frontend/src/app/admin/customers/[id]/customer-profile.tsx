@@ -40,7 +40,7 @@ function toWhatsAppNumber(phone?: string) {
 }
 
 export default function CustomerProfilePage({ customerId }: { customerId: string }) {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
   const [status, setStatus] = useState<UiStatus>("Active");
   const [assignedEmployee, setAssignedEmployee] = useState("Unassigned");
   const [assignedEmployeeId, setAssignedEmployeeId] = useState("");

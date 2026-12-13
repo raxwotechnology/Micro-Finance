@@ -17,18 +17,17 @@ export default function SalaryPaymentsPage() {
   const [employees, setEmployees] = useState<any[]>([]);
   const [employeeId, setEmployeeId] = useState("");
   const [amount, setAmount] = useState(0);
-  const [paymentDate, setPaymentDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [paymentDate, setPaymentDate] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("Bank Transfer");
   const [reference, setReference] = useState("");
   const [paid, setPaid] = useState(false);
   const [lastPayment, setLastPayment] = useState<any>(null);
   const [recent, setRecent] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
+    setPaymentDate(new Date().toISOString().split("T")[0]);
     async function load() {
       try {
         const [empRes, payRes] = await Promise.all([
