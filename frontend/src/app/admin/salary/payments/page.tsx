@@ -60,6 +60,10 @@ export default function SalaryPaymentsPage() {
       toast.error("Select an employee");
       return;
     }
+    if (Number(amount) <= 0) {
+      toast.error("Enter a valid payment amount");
+      return;
+    }
     setLoading(true);
     try {
       const response = await fetch(`${apiUrl}/salary/payroll`, {
@@ -117,7 +121,7 @@ export default function SalaryPaymentsPage() {
             Salary Paid Successfully!
           </h2>
           <p className="text-sm text-slate-600 mt-1">
-            Payment <strong>{lastPayment.reference}</strong> (Rs.{" "}
+            Payment <strong>{lastPayment.reference || "-"}</strong> (Rs.{" "}
             {Number(lastPayment.amount).toLocaleString()}) recorded and synced to
             Finance expenses.
           </p>

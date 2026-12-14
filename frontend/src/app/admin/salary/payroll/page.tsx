@@ -657,7 +657,7 @@ export default function PayrollProcessingPage() {
               </div>
               <h3 className="text-xl font-bold text-slate-900 mb-2">Payment Successful!</h3>
               <p className="text-slate-600">
-                Payment of <span className="font-bold text-deep-green">Rs. {net.toLocaleString()}</span> has been processed for <span className="font-semibold">{selectedEmployee.name}</span>
+                Payment of <span className="font-bold text-deep-green">Rs. {net.toLocaleString()}</span> has been processed for <span className="font-semibold">{selectedEmployee?.fullName || selectedEmployee?.name || "Employee"}</span>
               </p>
             </div>
 

@@ -34,15 +34,15 @@ export default function AllEmployeesPage() {
   }, []);
 
   const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return employees;
     return employees.filter((e) => {
-      if (
-        query &&
-        !e.name.toLowerCase().includes(query.toLowerCase()) &&
-        !e._id.toLowerCase().includes(query.toLowerCase())
-      ) {
-        return false;
-      }
-      return true;
+      return (
+        e.name?.toLowerCase().includes(q) ||
+        e._id?.toLowerCase().includes(q) ||
+        e.phone?.toLowerCase().includes(q) ||
+        e.email?.toLowerCase().includes(q)
+      );
     });
   }, [employees, query]);
 

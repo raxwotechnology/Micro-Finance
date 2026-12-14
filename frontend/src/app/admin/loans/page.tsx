@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -40,13 +41,14 @@ function AdminLoansPageContent() {
 
   async function loadLoans() {
     try {
-      const res = await fetch(`${apiUrl}/loans`);
+      const res = await fetch(`${apiUrl}/loans`, { headers: getAuthHeaders() });
+      if (!res.ok) return;
       const data = await res.json();
-      if (data.loans && data.loans.length > 0) {
+      if (Array.isArray(data.loans)) {
         setLoans(data.loans);
       }
     } catch {
-      // ignore - keep using current loans
+      // keep current loans on network error
     }
   }
 
@@ -359,7 +361,7 @@ function AdminLoansPageContent() {
 
                   const response = await fetch(`${apiUrl}/loans/settle`, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
                     body: JSON.stringify({
                       loanId: settlingLoan._id,
                       discountAmount: Number(discountAmount || 0),

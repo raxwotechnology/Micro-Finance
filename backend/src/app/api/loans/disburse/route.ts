@@ -3,12 +3,14 @@ import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { Expense } from "@/models/Expense";
+import { BankAccount } from "@/models/BankAccount";
+import { Transaction } from "@/models/Transaction";
 import { AuditLog } from "@/models/AuditLog";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { loanId, disbursementDate, disbursementAmount } = body;
+    const { loanId, disbursementDate, disbursementAmount, paymentMethod = "cash", bankAccountId } = body;
 
     if (!loanId) {
       return NextResponse.json(
@@ -39,6 +41,41 @@ export async function POST(req: NextRequest) {
 
     const amount = disbursementAmount || loan.approvedAmount || loan.principalAmount;
 
+    if (paymentMethod === "bank") {
+      if (!bankAccountId) {
+        return NextResponse.json(
+          { error: "bankAccountId is required for bank disbursement" },
+          { status: 400 }
+        );
+      }
+      const bankAccount = await BankAccount.findById(bankAccountId);
+      if (!bankAccount) {
+        return NextResponse.json(
+          { error: "Bank account not found" },
+          { status: 404 }
+        );
+      }
+      if (bankAccount.currentBalance < amount) {
+        return NextResponse.json(
+          { error: `Insufficient balance in ${bankAccount.accountName} (Available: Rs. ${bankAccount.currentBalance.toLocaleString()})` },
+          { status: 400 }
+        );
+      }
+      bankAccount.currentBalance -= amount;
+      await bankAccount.save();
+
+      await Transaction.create({
+        transactionId: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        bankAccountId: bankAccount._id,
+        type: "loan_disbursement",
+        amount,
+        description: `Loan Disbursement - ${loan.loanId}`,
+        reference: loan.loanId,
+        balanceAfter: bankAccount.currentBalance,
+        status: "posted",
+      });
+    }
+
     // Update loan status to active
     loan.status = "active";
     (loan as unknown as Record<string, unknown>).disbursementDate = new Date(disbursementDate);
@@ -46,17 +83,19 @@ export async function POST(req: NextRequest) {
 
     const customer = loan.customerId as unknown as { fullName?: string } | undefined;
 
-    // Create expense entry for loan disbursement
-    await Expense.create({
-      title: `Loan Disbursement - ${loan.loanId}`,
-      description: `Disbursed loan to customer for ${customer?.fullName || "Customer"}`,
-      category: "loan_disbursement",
-      amount: amount,
-      date: new Date(disbursementDate),
-      status: "approved",
-      reference: loan.loanId,
-      createdBy: "Admin",
-    } as Record<string, unknown>);
+    // Create cash expense entry only when disbursed via cash
+    if (paymentMethod === "cash") {
+      await Expense.create({
+        title: `Loan Disbursement - ${loan.loanId}`,
+        description: `Disbursed loan to customer for ${customer?.fullName || "Customer"}`,
+        category: "loan_disbursement",
+        amount: amount,
+        date: new Date(disbursementDate),
+        status: "approved",
+        reference: loan.loanId,
+        createdBy: "Admin",
+      } as Record<string, unknown>);
+    }
 
     // Generate repayment schedule starting from disbursement date
     const startDate = new Date(disbursementDate);

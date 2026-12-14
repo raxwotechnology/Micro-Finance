@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const loanBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -12,6 +14,7 @@ const loanBottomNav: BottomNavItem[] = [
 ];
 
 export default function LoanApplicationsPage() {
+  const router = useRouter();
   const [slide, setSlide] = useState<1 | 2>(1);
   const [submitted, setSubmitted] = useState(false);
   const [customers, setCustomers] = useState<any[]>([]);
@@ -52,7 +55,7 @@ export default function LoanApplicationsPage() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
-    fetch(`${apiUrl}/customers`)
+    fetch(`${apiUrl}/customers`, { headers: getAuthHeaders() })
       .then((r) => r.json())
       .then((d) => setCustomers(d.customers || []))
       .catch(() => {});
@@ -138,15 +141,26 @@ export default function LoanApplicationsPage() {
     setSubmitting(true);
 
     try {
+      if (!selectedCustomer?._id) {
+        setError("Please select a customer");
+        setSubmitting(false);
+        return;
+      }
       const res = await fetch(`${apiUrl}/loans`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
-          customerId: selectedCustomer?._id,
+          customerId: selectedCustomer._id,
           principalAmount: Number(loanForm.requestedAmount),
           notes: `${loanForm.loanPurpose} | ${loanForm.professionalNotes}`,
           durationDays: Number(loanForm.loanDuration),
           monthlyInterestRate: Number(loanForm.interestRate) || 10,
+          repaymentFrequency: loanForm.repaymentFrequency,
+          guarantorName: guarantorForm.fullName || undefined,
+          guarantorNic: guarantorForm.nic || undefined,
+          guarantorPhone: guarantorForm.phone || undefined,
+          guarantorAddress: guarantorForm.address || undefined,
+          guarantorRelationship: guarantorForm.relationship || undefined,
         }),
       });
 
@@ -216,7 +230,7 @@ export default function LoanApplicationsPage() {
                   requestedAmount: "",
                   loanDuration: "60",
                   repaymentFrequency: "Daily",
-                  interestRate: "",
+                  interestRate: "10",
                   loanPurpose: "",
                   professionalNotes: "",
                 });

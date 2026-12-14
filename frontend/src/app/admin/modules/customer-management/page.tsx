@@ -22,20 +22,25 @@ export default function CustomerManagementHubPage() {
   useEffect(() => {
     async function fetchCustomerStats() {
       setLoading(true);
-      const response = await api.get<{ stats: any }>("/customers/stats");
-      if (response.data) {
-        setStats(response.data.stats);
+      try {
+        const response = await api.get<{ stats: any }>("/customers/stats");
+        if (response.data) {
+          setStats(response.data.stats);
+        }
+      } catch (err) {
+        console.error("Failed to fetch customer stats:", err);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     }
     fetchCustomerStats();
   }, []);
 
   const customerStats = stats ? [
-    { label: "Total Customers", value: stats.totalCustomers.toLocaleString(), sub: "Registered customers", icon: "👥", accent: "bg-sky-50 text-sky-700" },
-    { label: "Active Customers", value: stats.activeCustomers.toLocaleString(), sub: "Currently active", icon: "✅", accent: "bg-emerald-50 text-primary-green" },
-    { label: "New This Month", value: stats.newThisMonth.toLocaleString(), sub: "New registrations", icon: "🆕", accent: "bg-light-green text-deep-green" },
-    { label: "Inactive Customers", value: stats.inactiveCustomers.toLocaleString(), sub: "Inactive accounts", icon: "⏸️", accent: "bg-amber-50 text-amber-700" },
+    { label: "Total Customers", value: (stats.totalCustomers ?? 0).toLocaleString(), sub: "Registered customers", icon: "👥", accent: "bg-sky-50 text-sky-700" },
+    { label: "Active Customers", value: (stats.activeCustomers ?? 0).toLocaleString(), sub: "Currently active", icon: "✅", accent: "bg-emerald-50 text-primary-green" },
+    { label: "New This Month", value: (stats.newThisMonth ?? 0).toLocaleString(), sub: "New registrations", icon: "🆕", accent: "bg-light-green text-deep-green" },
+    { label: "Inactive Customers", value: (stats.inactiveCustomers ?? 0).toLocaleString(), sub: "Inactive accounts", icon: "⏸️", accent: "bg-amber-50 text-amber-700" },
   ] : [];
 
   const [quickSearch, setQuickSearch] = useState("");

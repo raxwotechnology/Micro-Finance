@@ -2,13 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
   { label: "Loans", href: "/admin/loans", icon: "💳" },
   { label: "Collections", href: "/admin/collections", icon: "💰" },
-  { label: "Finance", href: "/admin/finance", icon: "📊" },
-  { label: "Settings", href: "/admin/settings", icon: "⚙️" },
+  { label: "Finance", href: "/admin/modules/finance-management", icon: "📊" },
+  { label: "Settings", href: "/admin/modules/system-management", icon: "⚙️" },
 ];
 
 interface LoanProductItem {
@@ -34,7 +35,7 @@ export default function AdminLoanProductsPage() {
 
   async function loadProducts() {
     try {
-      const res = await fetch(`${apiUrl}/loan-products`);
+      const res = await fetch(`${apiUrl}/loan-products`, { headers: getAuthHeaders() });
       const data = await res.json();
       setProducts(data.products || []);
     } catch {
@@ -52,7 +53,7 @@ export default function AdminLoanProductsPage() {
     try {
       const res = await fetch(`${apiUrl}/loan-products`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
           durationDays: Number(durationDays),

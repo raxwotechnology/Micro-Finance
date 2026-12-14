@@ -56,38 +56,41 @@ export default function AdminDashboardPage() {
   const financialOverviewCards = stats ? [
     {
       label: "Total Customers",
-      value: stats.totalCustomers.toLocaleString(),
+      value: (stats.totalCustomers ?? 0).toLocaleString(),
       icon: "users",
       accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
     },
     {
       label: "Active Loans",
-      value: stats.activeLoans.toLocaleString(),
+      value: (stats.activeLoans ?? 0).toLocaleString(),
       icon: "loans",
       accent: "bg-sky-50 text-sky-700 border-sky-200/70",
     },
     {
       label: "Outstanding Balance",
-      value: `Rs. ${(stats.outstandingBalance / 1000000).toFixed(1)}M`,
+      value: `Rs. ${((stats.outstandingBalance ?? 0) / 1000000).toFixed(1)}M`,
       icon: "wallet",
       accent: "bg-violet-50 text-violet-700 border-violet-200/70",
     },
     {
       label: "Today's Collection",
-      value: `Rs. ${(stats.todayCollectionAmount / 1000).toFixed(0)}K`,
+      value: `Rs. ${((stats.todayCollectionAmount ?? 0) / 1000).toFixed(0)}K`,
       icon: "collections",
       accent: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
     },
   ] : [];
 
-  const recentTransactions = stats?.recentTransactions?.map((tx: any) => ({
-    title: "Collection",
-    ref: tx.ref,
-    amount: tx.amount,
-    status: tx.status.charAt(0).toUpperCase() + tx.status.slice(1),
-    tone: "emerald" as BadgeTone,
-    amountClass: "text-emerald-700",
-  })) || [];
+  const recentTransactions = stats?.recentTransactions?.map((tx: any) => {
+    const rawStatus = tx.status || "pending";
+    return {
+      title: "Collection",
+      ref: tx.ref || "-",
+      amount: tx.amount ?? 0,
+      status: rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1),
+      tone: (rawStatus === "paid" || rawStatus === "completed" ? "emerald" : rawStatus === "partial" ? "amber" : "slate") as BadgeTone,
+      amountClass: "text-emerald-700",
+    };
+  }) || [];
 
   const notifications: any[] = [];
 

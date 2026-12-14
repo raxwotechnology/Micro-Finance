@@ -109,15 +109,17 @@ export default function AdminArrearsPage() {
                 <td className="p-3.5">Rs. {l.dailyInstallment}</td>
                 <td className="p-3.5">{l.arrearsInterestRate}%</td>
                 <td className="p-3.5 font-bold text-red-600">
-                  Rs. {l.remainingBalance.toLocaleString()}
+                  Rs. {(l.remainingBalance ?? 0).toLocaleString()}
                 </td>
                 <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
-                  <Link
-                    href={`/admin/customers/${l.customerId?._id || ""}`}
-                    className="px-2.5 py-1 rounded-lg bg-light-green text-deep-green font-semibold"
-                  >
-                    History
-                  </Link>
+                  {l.customerId?._id && (
+                    <Link
+                      href={`/admin/customers/${l.customerId._id}`}
+                      className="px-2.5 py-1 rounded-lg bg-light-green text-deep-green font-semibold"
+                    >
+                      History
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -189,22 +191,44 @@ export default function AdminArrearsPage() {
               type="button"
               disabled={!reason.trim()}
               onClick={async () => {
+                const waive = Number(waiveAmount || 0);
+                if (waive <= 0 || waive > (adjustingLoan.remainingBalance ?? 0)) {
+                  setReminderMsg("Invalid waive amount.");
+                  return;
+                }
                 const newBal = Math.max(
                   0,
-                  adjustingLoan.remainingBalance - Number(waiveAmount || 0)
+                  (adjustingLoan.remainingBalance ?? 0) - waive
                 );
-                await fetch(`${apiUrl}/loans`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    loanId: adjustingLoan._id,
-                    status: newBal === 0 ? "settled" : "overdue",
-                    approvedAmount: newBal,
-                    approvalNotes: `Arrears Waive/Adjust (Rs. ${waiveAmount}): ${reason}`,
-                  }),
-                });
-                setAdjustingLoan(null);
-                setReminderMsg(`✓ Arrears adjusted for ${adjustingLoan.loanId} (Audit logged)`);
+                try {
+                  const res = await fetch(`${apiUrl}/loans`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      loanId: adjustingLoan._id,
+                      status: newBal === 0 ? "settled" : "overdue",
+                      remainingBalance: newBal,
+                      approvalNotes: `Arrears Waive/Adjust (Rs. ${waiveAmount}): ${reason}`,
+                    }),
+                  });
+                  if (!res.ok) {
+                    setReminderMsg("Failed to adjust arrears.");
+                    return;
+                  }
+                  setOverdueLoans((prev) =>
+                    prev
+                      .map((item) =>
+                        item._id === adjustingLoan._id
+                          ? { ...item, remainingBalance: newBal, status: newBal === 0 ? "settled" : "overdue" }
+                          : item
+                      )
+                      .filter((item) => item.remainingBalance > 0)
+                  );
+                  setAdjustingLoan(null);
+                  setReminderMsg(`✓ Arrears adjusted for ${adjustingLoan.loanId} (Audit logged)`);
+                } catch {
+                  setReminderMsg("Network error while adjusting arrears.");
+                }
               }}
               className="w-full py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold disabled:opacity-50"
             >

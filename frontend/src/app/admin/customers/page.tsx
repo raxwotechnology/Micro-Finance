@@ -53,6 +53,19 @@ const mapCustomerToRow = (customer: Customer): CustomerRow => {
     assignedEmployee = customer.assignedEmployeeId.name || "Not Assigned";
   }
 
+  const statusMap: Record<string, CustomerStatus> = {
+    active: "Active",
+    inactive: "Inactive",
+    restricted: "Suspended",
+    suspended: "Suspended",
+    blacklisted: "Blacklisted",
+  };
+  const parsedDate = customer.createdAt ? new Date(customer.createdAt) : null;
+  const registeredDate =
+    parsedDate && !isNaN(parsedDate.getTime())
+      ? parsedDate.toISOString().split("T")[0]
+      : "-";
+
   return {
     id: customer.customerId || customer._id,
     _id: customer._id,
@@ -60,9 +73,9 @@ const mapCustomerToRow = (customer: Customer): CustomerRow => {
     nic: customer.nic,
     phone: customer.phone,
     assignedEmployee,
-    loanStatus: "No Loan",
-    status: (customer.accountStatus === "active" ? "Active" : customer.accountStatus) as CustomerStatus,
-    registeredDate: new Date(customer.createdAt).toISOString().split("T")[0],
+    loanStatus: (customer as any).loanStatus || "No Loan",
+    status: statusMap[String(customer.accountStatus || "active").toLowerCase()] || "Active",
+    registeredDate,
   };
 };
 
@@ -97,26 +110,38 @@ export default function AllCustomersPage() {
   const [assigning, setAssigning] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("q");
+      if (q) setNameQuery(q);
+    }
     async function fetchData() {
       setLoading(true);
-      const [customersResult, employeesResult] = await Promise.all([
-        customerService.getAll(),
-        employeeService.getAll(),
-      ]);
-      if (customersResult.data) {
-        const list = Array.isArray(customersResult.data)
-          ? customersResult.data
-          : customersResult.data.customers;
-        setCustomers(list.map(mapCustomerToRow));
-      } else if ("error" in customersResult && customersResult.error) {
-        toast.error(customersResult.error);
+      try {
+        const [customersResult, employeesResult] = await Promise.all([
+          customerService.getAll(),
+          employeeService.getAll(),
+        ]);
+        if (customersResult.data) {
+          const list = Array.isArray(customersResult.data)
+            ? customersResult.data
+            : customersResult.data.customers;
+          setCustomers(list.map(mapCustomerToRow));
+        } else if ("error" in customersResult && customersResult.error) {
+          toast.error(customersResult.error);
+        }
+        if (employeesResult.data) {
+          const empList = Array.isArray(employeesResult.data)
+            ? employeesResult.data
+            : (employeesResult.data as any).employees || [];
+          setEmployees(empList);
+        } else if ("error" in employeesResult && employeesResult.error) {
+          toast.error(employeesResult.error);
+        }
+      } catch {
+        toast.error("Failed to load customers");
+      } finally {
+        setLoading(false);
       }
-      if (employeesResult.data) {
-        setEmployees(Array.isArray(employeesResult.data) ? employeesResult.data : []);
-      } else if ("error" in employeesResult && employeesResult.error) {
-        toast.error(employeesResult.error);
-      }
-      setLoading(false);
     }
     fetchData();
   }, []);
@@ -519,7 +544,7 @@ export default function AllCustomersPage() {
                             Assign
                           </Button>
                           <ButtonLink
-                            href={`/admin/customers/${c.id}?edit=1`}
+                            href={`/admin/customers/${c.id}/edit`}
                             variant="secondary"
                             size="xs"
                             leftIcon={<Pencil className="w-3.5 h-3.5" />}

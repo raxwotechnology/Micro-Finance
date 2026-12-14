@@ -79,13 +79,13 @@ export default function EmployeeCollectionsPage() {
                   key={emp.name}
                   onClick={() => setSelected(emp)}
                   className={`cursor-pointer ${
-                    selected.name === emp.name ? "bg-emerald-50/70" : "hover:bg-slate-50"
+                    selected?.name === emp.name ? "bg-emerald-50/70" : "hover:bg-slate-50"
                   }`}
                 >
                   <td className="py-3 px-4 font-bold text-deep-green">{emp.name}</td>
-                  <td className="py-3 px-4">Rs. {emp.expected.toLocaleString()}</td>
-                  <td className="py-3 px-4 font-bold text-emerald-700">Rs. {emp.collected.toLocaleString()}</td>
-                  <td className="py-3 px-4 text-rose-600">Rs. {(emp.expected - emp.collected).toLocaleString()}</td>
+                  <td className="py-3 px-4">Rs. {(emp.expected ?? 0).toLocaleString()}</td>
+                  <td className="py-3 px-4 font-bold text-emerald-700">Rs. {(emp.collected ?? 0).toLocaleString()}</td>
+                  <td className="py-3 px-4 text-rose-600">Rs. {((emp.expected ?? 0) - (emp.collected ?? 0)).toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>
@@ -97,14 +97,19 @@ export default function EmployeeCollectionsPage() {
             <>
               <h3 className="text-base font-bold text-deep-green">{selected.name} · Summary</h3>
           
-          <div className="flex justify-between"><span className="text-slate-500">Assigned Customers</span><span className="font-bold">{selected.customers}</span></div>
-          <div className="flex justify-between"><span className="text-slate-500">Today&apos;s Assigned Loans</span><span className="font-bold">{selected.loans}</span></div>
-          <div className="flex justify-between"><span className="text-slate-500">Total Expected</span><span className="font-bold">Rs. {selected.expected.toLocaleString()}</span></div>
-          <div className="flex justify-between"><span className="text-slate-500">Total Collected</span><span className="font-bold text-emerald-700">Rs. {selected.collected.toLocaleString()}</span></div>
-          <div className="flex justify-between"><span className="text-slate-500">Pending Amount</span><span className="font-bold text-rose-600">Rs. {(selected.expected - selected.collected).toLocaleString()}</span></div>
+          <div className="flex justify-between"><span className="text-slate-500">Assigned Customers</span><span className="font-bold">{selected.customers ?? 0}</span></div>
+          <div className="flex justify-between"><span className="text-slate-500">Today&apos;s Assigned Loans</span><span className="font-bold">{selected.loans ?? 0}</span></div>
+          <div className="flex justify-between"><span className="text-slate-500">Total Expected</span><span className="font-bold">Rs. {(selected.expected ?? 0).toLocaleString()}</span></div>
+          <div className="flex justify-between"><span className="text-slate-500">Total Collected</span><span className="font-bold text-emerald-700">Rs. {(selected.collected ?? 0).toLocaleString()}</span></div>
+          <div className="flex justify-between"><span className="text-slate-500">Pending Amount</span><span className="font-bold text-rose-600">Rs. {((selected.expected ?? 0) - (selected.collected ?? 0)).toLocaleString()}</span></div>
           
           <div className="border-t border-slate-100 pt-2.5 mt-2.5">
-            <div className="flex justify-between"><span className="text-slate-500">Collection Rate</span><span className={`font-bold ${((selected.collected / selected.expected) * 100) >= 90 ? 'text-emerald-700' : ((selected.collected / selected.expected) * 100) >= 70 ? 'text-amber-600' : 'text-rose-600'}`}>{((selected.collected / selected.expected) * 100).toFixed(1)}%</span></div>
+            {(() => {
+              const rate = (selected.expected ?? 0) > 0 ? (((selected.collected ?? 0) / selected.expected) * 100) : 0;
+              return (
+                <div className="flex justify-between"><span className="text-slate-500">Collection Rate</span><span className={`font-bold ${rate >= 90 ? 'text-emerald-700' : rate >= 70 ? 'text-amber-600' : 'text-rose-600'}`}>{rate.toFixed(1)}%</span></div>
+              );
+            })()}
             <div className="flex justify-between"><span className="text-slate-500">Overdue Payments</span><span className={`font-bold ${(selected.overdue || 0) === 0 ? 'text-emerald-700' : 'text-rose-600'}`}>{selected.overdue || 0}</span></div>
             <div className="flex justify-between"><span className="text-slate-500">Partial Payments</span><span className="font-bold text-amber-600">{selected.partial || 0}</span></div>
             <div className="flex justify-between"><span className="text-slate-500">Visits Made Today</span><span className="font-bold">{selected.visits || 0}</span></div>

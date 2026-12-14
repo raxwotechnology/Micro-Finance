@@ -68,13 +68,18 @@ function AssignCustomersPageContent() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await fetch(`${apiUrl}/employees/${empId}/assign-customers`, {
+      const res = await fetch(`${apiUrl}/employees/${empId}/assign-customers`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           assignedCustomers: assignedCustomers.map((c) => c._id),
         }),
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Failed to save assignments");
+        return;
+      }
       window.location.href = `/admin/employees/${empId}`;
     } catch (error) {
       alert("Failed to save assignments");

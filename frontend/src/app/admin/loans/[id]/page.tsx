@@ -4,6 +4,7 @@ import React, { useState, Suspense, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -28,7 +29,7 @@ function LoanDetailsPageContent() {
   useEffect(() => {
     async function fetchLoan() {
       try {
-        const response = await fetch(`${apiUrl}/loans/${loanId}`);
+        const response = await fetch(`${apiUrl}/loans/${loanId}`, { headers: getAuthHeaders() });
         const data = await response.json();
         if (response.ok) {
           setLoan(data.loan);
@@ -44,7 +45,7 @@ function LoanDetailsPageContent() {
 
     async function fetchPayments() {
       try {
-        const response = await fetch(`${apiUrl}/loans/${loanId}/payments`);
+        const response = await fetch(`${apiUrl}/loans/${loanId}/payments`, { headers: getAuthHeaders() });
         const data = await response.json();
         if (response.ok) {
           setPayments(data.payments || []);
@@ -62,7 +63,7 @@ function LoanDetailsPageContent() {
 
   useEffect(() => {
     if (!loanId || !showLateInterest) return;
-    fetch(`${apiUrl}/loans/calculate-late-interest?loanId=${loanId}`)
+    fetch(`${apiUrl}/loans/calculate-late-interest?loanId=${loanId}`, { headers: getAuthHeaders() })
       .then((r) => r.json())
       .then((d) => {
         setLateInterestData(d);
@@ -74,7 +75,7 @@ function LoanDetailsPageContent() {
     try {
       const response = await fetch(`${apiUrl}/loans/calculate-late-interest`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ loanId }),
       });
       const data = await response.json();

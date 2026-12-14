@@ -7,6 +7,7 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
+import { getAuthHeaders } from "@/lib/api";
 import jsPDF from "jspdf";
 
 const customerBottomNav: BottomNavItem[] = [
@@ -58,7 +59,9 @@ export default function CustomerDashboardPage() {
         }
 
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const response = await fetch(`${apiUrl}/customer/dashboard?customerId=${customerId}`);
+        const response = await fetch(`${apiUrl}/customer/dashboard?customerId=${customerId}`, {
+          headers: getAuthHeaders(),
+        });
         const data = await response.json();
 
         if (response.ok && data.stats) {
@@ -327,7 +330,11 @@ export default function CustomerDashboardPage() {
   return (
     <DashboardShell
       title="Customer Portal"
-      subtitle="Welcome, Kamal! · CUS-00045"
+      subtitle={
+        dashboardData?.customer?.fullName
+          ? `Welcome, ${dashboardData.customer.fullName}! · ${dashboardData.customer.customerId || ""}`
+          : "Welcome to Customer Portal"
+      }
       roleLabel="Customer"
       homeHref="/customer"
       bottomNavItems={customerBottomNav}
@@ -447,7 +454,7 @@ export default function CustomerDashboardPage() {
           <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full"
-              style={{ width: loading ? "0%" : dashboardData?.totalBorrowed > 0 ? `${(dashboardData.totalRepaid / dashboardData.totalBorrowed) * 100}%` : "0%" }}
+              style={{ width: loading ? "0%" : dashboardData?.totalBorrowed > 0 ? `${Math.min(100, (dashboardData.totalRepaid / dashboardData.totalBorrowed) * 100)}%` : "0%" }}
             />
           </div>
         </div>

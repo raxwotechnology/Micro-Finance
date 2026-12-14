@@ -4,6 +4,7 @@ import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { toast } from "sonner";
+import { getAuthHeaders } from "@/lib/api";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -49,7 +50,9 @@ export default function EmployeeMyCustomersPage() {
           return;
         }
 
-        const response = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`);
+        const response = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`, {
+          headers: getAuthHeaders(),
+        });
         const data = await response.json();
 
         if (response.ok) {
@@ -61,7 +64,9 @@ export default function EmployeeMyCustomersPage() {
           await Promise.all(
             customersList.map(async (c: Customer) => {
               try {
-                const loansRes = await fetch(`${apiUrl}/loans?customerId=${c._id}`);
+                const loansRes = await fetch(`${apiUrl}/loans?customerId=${c._id}`, {
+                  headers: getAuthHeaders(),
+                });
                 if (!loansRes.ok) {
                   loanStatusMap[c._id] = c.accountStatus === "active" ? "Active" : "Inactive";
                   return;
@@ -74,7 +79,9 @@ export default function EmployeeMyCustomersPage() {
                   loans.map(async (l: any) => {
                     if (l.status !== "active") return false;
                     try {
-                      const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
+                      const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`, {
+                        headers: getAuthHeaders(),
+                      });
                       if (scheduleRes.ok) {
                         const scheduleData = await scheduleRes.json();
                         const schedule = scheduleData.schedule || [];
@@ -128,10 +135,10 @@ export default function EmployeeMyCustomersPage() {
       if (activeTab === "Inactive Customers" && status !== "Inactive") return false;
       if (
         query &&
-        !c.fullName.toLowerCase().includes(query.toLowerCase()) &&
-        !c.customerId.toLowerCase().includes(query.toLowerCase()) &&
-        !c.nic.includes(query) &&
-        !c.phone.includes(query)
+        !c.fullName?.toLowerCase().includes(query.toLowerCase()) &&
+        !c.customerId?.toLowerCase().includes(query.toLowerCase()) &&
+        !c.nic?.includes(query) &&
+        !c.phone?.includes(query)
       ) {
         return false;
       }

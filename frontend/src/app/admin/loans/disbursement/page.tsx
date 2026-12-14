@@ -3,6 +3,7 @@
 import React, { useState, useEffect, Suspense, useRef } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -26,6 +27,9 @@ function DisbursementPageContent() {
   const [disbursedLoan, setDisbursedLoan] = useState<any>(null);
   const [pendingLoans, setPendingLoans] = useState<any[]>([]);
   const [loadingLoans, setLoadingLoans] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank">("cash");
+  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
+  const [selectedBankAccount, setSelectedBankAccount] = useState("");
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   // Fetch pending loans on mount
@@ -34,7 +38,9 @@ function DisbursementPageContent() {
     async function fetchPendingLoans() {
       setLoadingLoans(true);
       try {
-        const response = await fetch(`${apiUrl}/loans?status=pending`);
+        const response = await fetch(`${apiUrl}/loans?status=pending`, {
+          headers: getAuthHeaders(),
+        });
         const data = await response.json();
         if (response.ok && data.loans) {
           const formattedLoans = data.loans.map((loan: any) => ({
@@ -53,6 +59,10 @@ function DisbursementPageContent() {
       }
     }
     fetchPendingLoans();
+    fetch(`${apiUrl}/bank-accounts`, { headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((d) => setBankAccounts((d.accounts || d.bankAccounts || []).filter((a: any) => a.status === "active")))
+      .catch(() => {});
   }, []);
 
   // Generate receipt number on load
@@ -108,16 +118,23 @@ function DisbursementPageContent() {
       return;
     }
 
+    if (paymentMethod === "bank" && !selectedBankAccount) {
+      alert("Please select a bank account");
+      return;
+    }
+
     setDisbursing(true);
     try {
       // Call API for real data
       const response = await fetch(`${apiUrl}/loans/disburse`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           loanId: selectedLoan,
           disbursementDate,
           disbursementAmount: parseFloat(disbursementAmount),
+          paymentMethod,
+          bankAccountId: paymentMethod === "bank" ? selectedBankAccount : undefined,
           notes,
           receiptNumber,
         }),
@@ -129,7 +146,7 @@ function DisbursementPageContent() {
         setDisbursedLoan({ ...loan, ...data.loan });
         setShowReceipt(true);
       } else {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({}));
         alert(errorData.error || "Failed to disburse loan. Please try again.");
       }
     } catch (err) {
@@ -328,6 +345,57 @@ function DisbursementPageContent() {
             </div>
           </div>
 
+          {/* Payment Method */}
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Payment Method <span className="text-red-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("cash")}
+                className={`py-2 px-3.5 rounded-xl border text-sm font-medium transition-colors ${
+                  paymentMethod === "cash"
+                    ? "bg-primary-green text-white border-primary-green"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                Cash
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("bank")}
+                className={`py-2 px-3.5 rounded-xl border text-sm font-medium transition-colors ${
+                  paymentMethod === "bank"
+                    ? "bg-primary-green text-white border-primary-green"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                Bank Transfer
+              </button>
+            </div>
+          </div>
+
+          {paymentMethod === "bank" && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Select Bank Account <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={selectedBankAccount}
+                onChange={(e) => setSelectedBankAccount(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-primary-green focus:ring-2 focus:ring-light-green outline-none bg-white"
+              >
+                <option value="">-- Select Bank Account --</option>
+                {bankAccounts.map((acc) => (
+                  <option key={acc._id} value={acc._id}>
+                    {acc.accountName} ({acc.accountNumber}) - Rs. {Number(acc.currentBalance || 0).toLocaleString()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Notes */}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -416,7 +484,58 @@ function DisbursementPageContent() {
                 </div>
               </div>
 
-              {/* Notes */}
+              {/* Payment Method */}
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Payment Method <span className="text-red-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("cash")}
+                className={`py-2 px-3.5 rounded-xl border text-sm font-medium transition-colors ${
+                  paymentMethod === "cash"
+                    ? "bg-primary-green text-white border-primary-green"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                Cash
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("bank")}
+                className={`py-2 px-3.5 rounded-xl border text-sm font-medium transition-colors ${
+                  paymentMethod === "bank"
+                    ? "bg-primary-green text-white border-primary-green"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                Bank Transfer
+              </button>
+            </div>
+          </div>
+
+          {paymentMethod === "bank" && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Select Bank Account <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={selectedBankAccount}
+                onChange={(e) => setSelectedBankAccount(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-primary-green focus:ring-2 focus:ring-light-green outline-none bg-white"
+              >
+                <option value="">-- Select Bank Account --</option>
+                {bankAccounts.map((acc) => (
+                  <option key={acc._id} value={acc._id}>
+                    {acc.accountName} ({acc.accountNumber}) - Rs. {Number(acc.currentBalance || 0).toLocaleString()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Notes */}
               {notes && (
                 <div className="mb-4">
                   <h3 className="text-base font-bold text-slate-800 mb-2 border-b border-slate-200 pb-1">Notes</h3>

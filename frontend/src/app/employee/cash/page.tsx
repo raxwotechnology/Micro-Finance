@@ -38,6 +38,7 @@ export default function EmployeeCashPage() {
         : `${apiUrl}/cash-handovers`;
         
       const res = await fetch(url);
+      if (!res.ok) return;
       const data = await res.json();
       setHandovers(data.handovers || []);
     } catch (error) {
@@ -52,11 +53,20 @@ export default function EmployeeCashPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const amount = Number(cashHandedOver);
+    if (isNaN(amount) || amount <= 0) {
+      toast.error("Enter a valid cash amount");
+      return;
+    }
     setSaving(true);
     try {
       const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
       const user = userStr ? JSON.parse(userStr) : null;
       const employeeId = user?.id || user?._id;
+      if (!employeeId) {
+        toast.error("Employee session not found");
+        return;
+      }
 
       const res = await fetch(`${apiUrl}/cash-handovers`, {
         method: "POST",

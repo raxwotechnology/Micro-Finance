@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
 import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
 import { User } from "@/models/User";
@@ -128,7 +129,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, ...updates } = body;
+    const { id, newPassword, ...updates } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -146,6 +147,14 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json(
         { error: "Customer not found" },
         { status: 404 }
+      );
+    }
+
+    if (newPassword && typeof newPassword === "string" && newPassword.trim().length > 0) {
+      const hashedPassword = await bcrypt.hash(newPassword.trim(), 10);
+      await User.findOneAndUpdate(
+        { $or: [{ customerId: customer._id }, ...(customer.email ? [{ email: customer.email }] : [])] },
+        { password: hashedPassword }
       );
     }
 

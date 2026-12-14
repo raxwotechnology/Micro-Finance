@@ -462,7 +462,7 @@ function TodaysCollectionsPageContent() {
     pdf.setFontSize(8);
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(148, 163, 184);
-    pdf.text('⚠️ OFFICIAL COPY', pageWidth / 2, y, { align: 'center' });
+    pdf.text('OFFICIAL COPY', pageWidth / 2, y, { align: 'center' });
     y += 4;
     pdf.text('Please keep this receipt for your records', pageWidth / 2, y, { align: 'center' });
     y += 6;
@@ -669,7 +669,7 @@ function TodaysCollectionsPageContent() {
     pdf.setFontSize(8);
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(148, 163, 184);
-    pdf.text('⚠️ OFFICIAL COPY', pageWidth / 2, y, { align: 'center' });
+    pdf.text('OFFICIAL COPY', pageWidth / 2, y, { align: 'center' });
     y += 4;
     pdf.text('Please keep this receipt for your records', pageWidth / 2, y, { align: 'center' });
     y += 6;
@@ -1060,7 +1060,7 @@ function TodaysCollectionsPageContent() {
                     <Badge tone={statusTone[row.status]}>{row.status}</Badge>
                   </td>
                   <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                    {row.status === 'Paid' && (
+                    {(row.status === 'Paid' || row.status === 'Partial') && (
                       <div className="inline-flex items-center gap-1.5">
                         <Button
                           variant="soft"
@@ -1074,7 +1074,7 @@ function TodaysCollectionsPageContent() {
                           variant="secondary"
                           size="xs"
                           leftIcon={<Printer className="w-3.5 h-3.5" />}
-                          onClick={() => window.print()}
+                          onClick={() => setSelectedReceipt(row)}
                         >
                           Print
                         </Button>

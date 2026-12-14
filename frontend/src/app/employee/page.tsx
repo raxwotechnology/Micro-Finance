@@ -9,6 +9,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { useAuth } from "@/lib/useAuth";
+import { getAuthHeaders } from "@/lib/api";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -121,12 +122,16 @@ export default function EmployeeDashboardPage() {
       }
 
       // Fetch customers assigned to employee
-      const customersRes = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`);
+      const customersRes = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`, {
+        headers: getAuthHeaders(),
+      });
       const customersData = await customersRes.json();
       const customers = customersRes.ok ? (customersData.customers || []) : [];
 
       // Fetch loans assigned to employee (all statuses to get overdue)
-      const loansRes = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}`);
+      const loansRes = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}`, {
+        headers: getAuthHeaders(),
+      });
       const loansData = await loansRes.json();
       const loans = loansRes.ok ? (loansData.loans || []) : [];
 
@@ -134,7 +139,9 @@ export default function EmployeeDashboardPage() {
       const loansWithSchedule = await Promise.all(
         loans.map(async (l: any) => {
           try {
-            const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
+            const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`, {
+              headers: getAuthHeaders(),
+            });
             if (scheduleRes.ok) {
               const scheduleData = await scheduleRes.json();
               return { ...l, schedule: scheduleData.schedule || [] };
@@ -147,7 +154,9 @@ export default function EmployeeDashboardPage() {
       );
 
       // Fetch all collections for employee
-      const collectionsRes = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`);
+      const collectionsRes = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`, {
+        headers: getAuthHeaders(),
+      });
       const collectionsData = await collectionsRes.json();
       const collections = collectionsRes.ok ? (collectionsData.collections || []) : [];
 
@@ -182,16 +191,16 @@ export default function EmployeeDashboardPage() {
       }).length;
 
       // Calculate collection summary based on active loans
-      const activeLoansList = loans.filter((l: any) => l.status === "active");
+      const activeLoansList = loans.filter((l: any) => l.status === "active" || l.status === "overdue");
       const expected = activeLoansList.reduce((sum: number, l: any) => sum + (l.dailyInstallment || 0), 0);
       const collected = todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0);
-      const remaining = expected - collected;
+      const remaining = Math.max(0, expected - collected);
       const paidCount = todaysCollections.length;
-      const pendingCount = todaysVisits - paidCount;
+      const pendingCount = Math.max(0, todaysVisits - paidCount);
 
       // Create today's tasks from loans with today's schedule
       const tasks = loansWithSchedule
-        .filter((l: any) => l.status === "active")
+        .filter((l: any) => l.status === "active" || l.status === "overdue")
         .filter((l: any) => (l.schedule || []).some((s: any) => {
           const dueDate = new Date(s.dueDate).toISOString().split('T')[0];
           return dueDate === today;

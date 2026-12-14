@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 import { customerService } from "@/lib/services/customerService";
 
 const customerBottomNav: BottomNavItem[] = [
@@ -44,12 +45,16 @@ export default function EditCustomerContent({ customerId }: { customerId: string
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
     async function fetchCustomer() {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const response = await fetch(`${apiUrl}/customers/${customerId}`);
+        const response = await fetch(`${apiUrl}/customers/${customerId}`, {
+          headers: getAuthHeaders(),
+        });
         const data = await response.json();
 
         if (data.customer) {
@@ -63,6 +68,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
           setWhatsappNumber(data.customer.whatsappNumber || "");
           setEmail(data.customer.email || "");
           setAddress(data.customer.address || "");
+          setCurrentAddress(data.customer.currentAddress || "");
           setProvince(data.customer.province || "");
           setDistrict(data.customer.district || "");
           setCity(data.customer.city || "");
@@ -94,7 +100,9 @@ export default function EditCustomerContent({ customerId }: { customerId: string
     async function fetchEmployees() {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const response = await fetch(`${apiUrl}/employees`);
+        const response = await fetch(`${apiUrl}/employees`, {
+          headers: getAuthHeaders(),
+        });
         const data = await response.json();
         if (data.employees) {
           setEmployees(data.employees);
@@ -108,6 +116,23 @@ export default function EditCustomerContent({ customerId }: { customerId: string
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+
+    if (newPassword) {
+      if (newPassword.length < 6) {
+        toast.error("New password must be at least 6 characters");
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        toast.error("Passwords do not match");
+        return;
+      }
+    }
+
+    if (!customerMongoId) {
+      toast.error("Customer not loaded");
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -132,6 +157,7 @@ export default function EditCustomerContent({ customerId }: { customerId: string
         businessAddress,
         businessPhone: businessContact,
         assignedEmployeeId: assignedEmployee || undefined,
+        ...(newPassword.trim() ? { newPassword: newPassword.trim() } : {}),
       });
 
       if (response.error) {
@@ -516,6 +542,36 @@ export default function EditCustomerContent({ customerId }: { customerId: string
                 type="text"
                 value={registeredBy}
                 onChange={(e) => setRegisteredBy(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Password Reset */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h2 className="text-sm font-semibold text-deep-green">Password Reset (Optional)</h2>
+            <span className="text-[11px] text-slate-400">Encrypted in database — leave blank to keep current password</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">New Password</label>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password (min 6 characters)"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Confirm New Password</label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-primary-green"
               />
             </div>

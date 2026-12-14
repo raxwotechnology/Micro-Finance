@@ -16,7 +16,10 @@ const navButtons = [
   { title: "Income Management", description: "Interest, document charges & penalty income", href: "/admin/finance/income", icon: "📈", accent: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   { title: "Expense Management", description: "Business expenses & approval workflow", href: "/admin/finance/expenses", icon: "🧾", accent: "bg-rose-50 text-rose-700 border-rose-200" },
   { title: "Bank Accounts", description: "Bank balances, deposits & transfers", href: "/admin/finance/bank-accounts", icon: "🏛️", accent: "bg-sky-50 text-sky-700 border-sky-200" },
-  { title: "Profit and Loss", description: "View P&L for custom date range", href: "/admin/finance/profit-loss", icon: "📊", accent: "bg-teal-50 text-teal-700 border-teal-200" },
+  { title: "Cashbook", description: "Daily cashbook & reconciliation", href: "/admin/finance/cashbook", icon: "📒", accent: "bg-amber-50 text-amber-700 border-amber-200" },
+  { title: "Loan Financials", description: "Principal recovery & interest breakdown", href: "/admin/finance/loan-financials", icon: "💳", accent: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  { title: "Transactions", description: "Central financial ledger", href: "/admin/finance/transactions", icon: "🔁", accent: "bg-slate-50 text-slate-700 border-slate-200" },
+  { title: "Profit and Loss", description: "Monthly P&L summary", href: "/admin/finance/profit-loss", icon: "📊", accent: "bg-teal-50 text-teal-700 border-teal-200" },
 ];
 
 export default function FinanceManagementHubPage() {
@@ -24,10 +27,14 @@ export default function FinanceManagementHubPage() {
 
   useEffect(() => {
     async function fetchFinanceStats() {
-      const month = new Date().toISOString().slice(0, 7);
-      const response = await api.get<{ stats: any }>(`/finance/stats?month=${month}`);
-      if (response.data) {
-        setStats(response.data.stats);
+      try {
+        const month = new Date().toISOString().slice(0, 7);
+        const response = await api.get<{ stats: any }>(`/finance/stats?month=${month}`);
+        if (response.data) {
+          setStats(response.data.stats);
+        }
+      } catch (err) {
+        console.error("Failed to fetch finance stats:", err);
       }
     }
     fetchFinanceStats();

@@ -4,13 +4,14 @@ import React, { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
   { label: "Loans", href: "/admin/loans", icon: "💳" },
   { label: "Collections", href: "/admin/collections", icon: "💰" },
-  { label: "Finance", href: "/admin/finance", icon: "📊" },
-  { label: "Settings", href: "/admin/settings", icon: "⚙️" },
+  { label: "Finance", href: "/admin/modules/finance-management", icon: "📊" },
+  { label: "Settings", href: "/admin/modules/system-management", icon: "⚙️" },
 ];
 
 function LoanSchedulePageContent() {
@@ -26,7 +27,7 @@ function LoanSchedulePageContent() {
 
   useEffect(() => {
     if (!id) return;
-    fetch(`${apiUrl}/loans/${id}/schedule`)
+    fetch(`${apiUrl}/loans/${id}/schedule`, { headers: getAuthHeaders() })
       .then((r) => r.json())
       .then((d) => {
         setLoan(d.loan || null);
@@ -37,7 +38,7 @@ function LoanSchedulePageContent() {
 
   useEffect(() => {
     if (!id || !showLateInterest) return;
-    fetch(`${apiUrl}/loans/calculate-late-interest?loanId=${id}`)
+    fetch(`${apiUrl}/loans/calculate-late-interest?loanId=${id}`, { headers: getAuthHeaders() })
       .then((r) => r.json())
       .then((d) => {
         setLateInterestData(d);
@@ -49,13 +50,13 @@ function LoanSchedulePageContent() {
     try {
       const response = await fetch(`${apiUrl}/loans/calculate-late-interest`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ loanId: id }),
       });
       const data = await response.json();
       setLateInterestData(data);
       // Refresh schedule after calculation
-      fetch(`${apiUrl}/loans/${id}/schedule`)
+      fetch(`${apiUrl}/loans/${id}/schedule`, { headers: getAuthHeaders() })
         .then((r) => r.json())
         .then((d) => {
           setSchedule(d.schedule || []);

@@ -98,17 +98,16 @@ export default function EmployeeMyLoansPage() {
       if (activeTab === "Overdue Loans" && l.status !== "overdue") return false;
       if (activeTab === "Completed Loans" && l.status !== "completed") return false;
       if (activeTab === "Repayment Schedule") {
-        // Show loans with active schedules (upcoming payments)
         const today = new Date();
         const hasUpcomingSchedule = ((l as any).schedule || []).some((s: any) => {
           const dueDate = new Date(s.dueDate);
           return dueDate >= today && s.status !== "paid" && s.status !== "partial";
         });
-        return hasUpcomingSchedule;
+        if (!hasUpcomingSchedule) return false;
       }
       if (
         query &&
-        !l.loanId.toLowerCase().includes(query.toLowerCase()) &&
+        !l.loanId?.toLowerCase().includes(query.toLowerCase()) &&
         !l.customerId?.fullName?.toLowerCase().includes(query.toLowerCase())
       ) {
         return false;
@@ -182,19 +181,20 @@ export default function EmployeeMyLoansPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((l) => {
-                  const status = l.status.charAt(0).toUpperCase() + l.status.slice(1);
+                  const rawStatus = l.status || "pending";
+                  const status = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
                   return (
                     <tr key={l._id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-bold text-emerald-700">
                         <Link href={`/employee/loans/${l._id}`} className="hover:underline">
-                          {l.loanId}
+                          {l.loanId || "-"}
                         </Link>
                       </td>
                       <td className="py-3 px-4 font-semibold text-slate-900">{l.customerId?.fullName || "Unknown"}</td>
-                      <td className="py-3 px-4 tabular-nums">Rs. {(l.approvedAmount || l.principalAmount).toLocaleString()}</td>
-                      <td className="py-3 px-4">{l.durationDays} Days</td>
-                      <td className="py-3 px-4 font-semibold tabular-nums">Rs. {l.dailyInstallment.toLocaleString()}</td>
-                      <td className="py-3 px-4 font-bold tabular-nums">Rs. {l.remainingBalance.toLocaleString()}</td>
+                      <td className="py-3 px-4 tabular-nums">Rs. {(l.approvedAmount ?? l.principalAmount ?? 0).toLocaleString()}</td>
+                      <td className="py-3 px-4">{l.durationDays ?? 0} Days</td>
+                      <td className="py-3 px-4 font-semibold tabular-nums">Rs. {(l.dailyInstallment ?? 0).toLocaleString()}</td>
+                      <td className="py-3 px-4 font-bold tabular-nums">Rs. {(l.remainingBalance ?? 0).toLocaleString()}</td>
                       <td className="py-3 px-4">
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${

@@ -56,9 +56,17 @@ function EmployeeProfilePageContent() {
   }
 
   const handleSave = async () => {
+    if (!formData.name?.trim() || !formData.email?.trim() || !formData.phone?.trim()) {
+      alert("Name, email, and phone are required");
+      return;
+    }
     setIsSaving(true);
     try {
-      await employeeService.update(empId, formData);
+      const result = await employeeService.update(empId, formData);
+      if ("error" in result && result.error) {
+        alert(result.error);
+        return;
+      }
       await loadEmployee();
       window.location.href = `/admin/employees/${empId}`;
     } catch (error) {

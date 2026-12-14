@@ -88,7 +88,10 @@ export default function AdminCashPage() {
   const getPendingEmployees = () => {
     const handoverEmployeeIds = handovers
       .filter(h => {
-        const handoverDateStr = new Date(h.handoverDate).toISOString().split('T')[0];
+        if (!h.handoverDate) return false;
+        const d = new Date(h.handoverDate);
+        if (isNaN(d.getTime())) return false;
+        const handoverDateStr = d.toISOString().split('T')[0];
         return handoverDateStr === handoverDate;
       })
       .map(h => h.employeeId?._id?.toString() || h.employeeId?.toString());

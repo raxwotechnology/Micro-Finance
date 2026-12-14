@@ -69,9 +69,6 @@ export default function IncomeManagementPage() {
     if (collection.lateInterestPaid > 0) {
       incomeItems.push({ category: "Arrears Interest", amount: collection.lateInterestPaid });
     }
-    if (incomeItems.length === 0) {
-      incomeItems.push({ category: "Principal Recovery", amount: collection.totalReceived });
-    }
     return incomeItems;
   };
 
@@ -122,8 +119,8 @@ export default function IncomeManagementPage() {
                     <tr key={`${collection._id}-${idx}`}>
                       <td className="py-3 px-4 font-bold text-deep-green">{collection.receiptNumber}</td>
                       <td className="py-3 px-4 font-semibold">{item.category}</td>
-                      <td className="py-3 px-4">{collection.customerId.fullName}</td>
-                      <td className="py-3 px-4">{collection.loanId.loanId}</td>
+                      <td className="py-3 px-4">{collection.customerId?.fullName || "-"}</td>
+                      <td className="py-3 px-4">{collection.loanId?.loanId || "-"}</td>
                       <td className="py-3 px-4 font-bold text-emerald-700">Rs. {item.amount.toLocaleString()}</td>
                       <td className="py-3 px-4">{formatDate(collection.collectedAt)}</td>
                       <td className="py-3 px-4 capitalize">{collection.paymentMethod.replace(/_/g, " ")}</td>

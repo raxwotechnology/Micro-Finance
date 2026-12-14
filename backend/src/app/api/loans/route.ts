@@ -7,7 +7,7 @@ import mongoose from "mongoose";
 import { requireAuth } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
-  const auth = requireAuth(req, ["admin", "employee"]);
+  const auth = requireAuth(req, ["admin", "employee", "customer"]);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized. Login required." },

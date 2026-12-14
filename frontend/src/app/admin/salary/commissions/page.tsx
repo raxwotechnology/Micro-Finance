@@ -23,18 +23,24 @@ export default function CommissionSettingsPage() {
   const [saving, setSaving] = useState(false);
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
-  const calculatedCommission = Math.round((eligibleAmount * rate) / 100);
+  const calculatedCommission =
+    method === "fixed_per_collection"
+      ? fixedPerCollection
+      : method === "target" || method === "performance"
+      ? monthlyTargetBonus
+      : Math.round((eligibleAmount * rate) / 100);
 
   useEffect(() => {
     async function load() {
       try {
         const response = await fetch(`${apiUrl}/salary/commission-settings`);
+        if (!response.ok) return;
         const data = await response.json();
         if (data.settings) {
           setMethod(data.settings.method || "percentage");
-          setRate(Number(data.settings.percentageRate) || 2);
-          setFixedPerCollection(Number(data.settings.fixedPerCollection) || 50);
-          setMonthlyTargetBonus(Number(data.settings.monthlyTargetBonus) || 5000);
+          setRate(data.settings.percentageRate !== undefined ? Number(data.settings.percentageRate) : 2);
+          setFixedPerCollection(data.settings.fixedPerCollection !== undefined ? Number(data.settings.fixedPerCollection) : 50);
+          setMonthlyTargetBonus(data.settings.monthlyTargetBonus !== undefined ? Number(data.settings.monthlyTargetBonus) : 5000);
         }
       } catch (error) {
         console.error(error);

@@ -30,8 +30,8 @@ const months = [
 export default function PayslipsPage() {
   const [employees, setEmployees] = useState<any[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
-  const [selectedYear, setSelectedYear] = useState(2026);
-  const [selectedMonth, setSelectedMonth] = useState(months[10]);
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(() => months[new Date().getMonth()]);
   const [loading, setLoading] = useState(false);
   const [generatedDate, setGeneratedDate] = useState("");
   const [generatedTime, setGeneratedTime] = useState("");
@@ -66,6 +66,7 @@ export default function PayslipsPage() {
   };
 
   const handleDownloadPDF = () => {
+    if (!selectedEmployee) return;
     const pdf = new jsPDF('p', 'mm', 'a4');
     const pageWidth = pdf.internal.pageSize.getWidth();
     let y = 15;

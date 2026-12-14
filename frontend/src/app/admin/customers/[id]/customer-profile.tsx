@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 import { X, ZoomIn, Download } from "lucide-react";
 
 const customerBottomNav: BottomNavItem[] = [
@@ -87,7 +88,7 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
     setCustomerLoading(true);
     setPaymentsLoading(true);
 
-    fetch(`${apiUrl}/customers/${customerId}`)
+    fetch(`${apiUrl}/customers/${customerId}`, { headers: getAuthHeaders() })
       .then((r) => r.json())
       .then((data) => {
         if (data.customer) {
@@ -129,7 +130,7 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
         setPaymentsLoading(false);
       });
 
-    fetch(`${apiUrl}/employees`)
+    fetch(`${apiUrl}/employees`, { headers: getAuthHeaders() })
       .then((r) => r.json())
       .then((data) => {
         if (data.employees) setEmployees(data.employees);
@@ -151,12 +152,13 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
       toast.error("Customer not loaded");
       return;
     }
+    const previousStatus = status;
     setSavingStatus(true);
     setStatus(nextStatus);
     try {
       const response = await fetch(`${apiUrl}/customers`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           id: customerData._id,
           accountStatus: statusToApi[nextStatus],
@@ -168,6 +170,7 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
       });
       const data = await response.json();
       if (!response.ok) {
+        setStatus(previousStatus);
         toast.error(data.error || "Failed to update status");
         return;
       }
@@ -175,6 +178,7 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
       toast.success("Customer status updated");
     } catch (error) {
       console.error(error);
+      setStatus(previousStatus);
       toast.error("Failed to update status");
     } finally {
       setSavingStatus(false);
@@ -190,7 +194,7 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
     try {
       const response = await fetch(`${apiUrl}/customers/assign`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           customerIds: [customerData._id],
           employeeId: assignedEmployeeId || null,
@@ -239,8 +243,18 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-extrabold text-slate-900">{customerData?.fullName || "Loading..."}</h2>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <h2 className="text-xl font-extrabold text-slate-900">
+                  {customerData?.fullName || "Loading..."}
+                </h2>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                    status === "Blacklisted"
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : status === "Inactive" || status === "Suspended"
+                      ? "bg-amber-50 text-amber-700 border-amber-200"
+                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  }`}
+                >
                   {status}
                 </span>
               </div>

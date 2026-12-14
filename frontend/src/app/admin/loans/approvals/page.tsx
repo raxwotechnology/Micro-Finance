@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const loanBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -13,7 +14,9 @@ const loanBottomNav: BottomNavItem[] = [
 ];
 
 interface PendingApp {
+  _id: string;
   id: string;
+  customerMongoId: string;
   customerId: string;
   customerName: string;
   product: string;
@@ -24,52 +27,104 @@ interface PendingApp {
   previousLoans: string;
 }
 
-const initialPending: PendingApp[] = [
-  {
-    id: "APP-2026-0318",
-    customerId: "CUS-1001",
-    customerName: "Nimal Perera",
-    product: "Small Business Loan",
-    requestedAmount: 50000,
-    durationDays: 60,
-    assignedEmployee: "Kasun Silva",
-    guarantor: "Saman Kumara (198745612300)",
-    previousLoans: "1 Completed (On-Time)",
-  },
-  {
-    id: "APP-2026-0319",
-    customerId: "CUS-1002",
-    customerName: "Kamala Jayawardena",
-    product: "Personal Loan",
-    requestedAmount: 100000,
-    durationDays: 90,
-    assignedEmployee: "Ruwan Fernando",
-    guarantor: "Nimali Silva (199011223344)",
-    previousLoans: "2 Completed (On-Time)",
-  },
-];
-
 export default function LoanApprovalsPage() {
-  const [apps, setApps] = useState(initialPending);
+  const [apps, setApps] = useState<PendingApp[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [calcAmount, setCalcAmount] = useState(50000);
   const [calcDuration, setCalcDuration] = useState(60);
   const [calcRate, setCalcRate] = useState(12);
-  const [rejectReason, setRejectReason] = useState("");
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [statusMsg, setStatusMsg] = useState("");
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
+
+  useEffect(() => {
+    async function loadPending() {
+      try {
+        const res = await fetch(`${apiUrl}/loans?status=pending`, {
+          headers: getAuthHeaders(),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const mapped: PendingApp[] = (data.loans || []).map((l: any) => ({
+          _id: l._id,
+          id: l.loanId || l._id,
+          customerMongoId: l.customerId?._id || "",
+          customerId: l.customerId?.customerId || l.customerId?._id || "-",
+          customerName: l.customerId?.fullName || "Unknown Customer",
+          product: l.loanProductId?.name || l.notes?.split("|")[0]?.trim() || "Microfinance Loan",
+          requestedAmount: l.principalAmount ?? 0,
+          durationDays: l.durationDays ?? 60,
+          assignedEmployee: l.assignedEmployeeId?.name || "Unassigned",
+          guarantor: l.guarantorName ? `${l.guarantorName}${l.guarantorNic ? ` (${l.guarantorNic})` : ""}` : "None",
+          previousLoans: "-",
+        }));
+        setApps(mapped);
+      } catch {
+        setStatusMsg("Failed to load pending loan applications.");
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadPending();
+  }, [apiUrl]);
 
   const interest = Math.round((calcAmount * calcRate) / 100);
   const totalRepayment = calcAmount + interest;
   const dailyInstallment = (totalRepayment / calcDuration).toFixed(2);
 
-  const handleApprove = (id: string) => {
-    setApps((prev) => prev.filter((a) => a.id !== id));
-    setStatusMsg(`Application ${id} approved and queued for Disbursement.`);
+  const handleApprove = async (app: PendingApp) => {
+    setSubmittingId(app._id);
+    try {
+      const res = await fetch(`${apiUrl}/loans`, {
+        method: "PATCH",
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          loanId: app._id,
+          status: "approved",
+          approvedAmount: app.requestedAmount,
+          approvalNotes: "Approved by Admin",
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setStatusMsg(err.error || `Failed to approve ${app.id}.`);
+        return;
+      }
+      setApps((prev) => prev.filter((a) => a._id !== app._id));
+      setStatusMsg(`Application ${app.id} approved and queued for Disbursement.`);
+    } catch {
+      setStatusMsg(`Network error approving ${app.id}.`);
+    } finally {
+      setSubmittingId(null);
+    }
   };
 
-  const handleReject = (id: string) => {
-    setApps((prev) => prev.filter((a) => a.id !== id));
-    setStatusMsg(`Application ${id} rejected${rejectReason ? `: ${rejectReason}` : "."}`);
-    setRejectReason("");
+  const handleReject = async (app: PendingApp) => {
+    const reason = rejectReasons[app._id] || "";
+    setSubmittingId(app._id);
+    try {
+      const res = await fetch(`${apiUrl}/loans`, {
+        method: "PATCH",
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          loanId: app._id,
+          status: "rejected",
+          approvalNotes: reason || "Rejected by Admin",
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setStatusMsg(err.error || `Failed to reject ${app.id}.`);
+        return;
+      }
+      setApps((prev) => prev.filter((a) => a._id !== app._id));
+      setStatusMsg(`Application ${app.id} rejected${reason ? `: ${reason}` : "."}`);
+    } catch {
+      setStatusMsg(`Network error rejecting ${app.id}.`);
+    } finally {
+      setSubmittingId(null);
+    }
   };
 
   return (
@@ -142,33 +197,41 @@ export default function LoanApprovalsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                  <Link
-                    href={`/admin/customers/${app.customerId}`}
-                    className="text-xs font-semibold text-primary-green hover:underline"
-                  >
-                    View Customer Profile →
-                  </Link>
+                  {app.customerMongoId ? (
+                    <Link
+                      href={`/admin/customers/${app.customerMongoId}`}
+                      className="text-xs font-semibold text-primary-green hover:underline"
+                    >
+                      View Customer Profile →
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-slate-400">No customer profile</span>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="text"
-                      value={rejectReason}
-                      onChange={(e) => setRejectReason(e.target.value)}
+                      value={rejectReasons[app._id] || ""}
+                      onChange={(e) =>
+                        setRejectReasons((prev) => ({ ...prev, [app._id]: e.target.value }))
+                      }
                       placeholder="Rejection reason (if rejecting)"
                       className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs"
                     />
                     <button
                       type="button"
-                      onClick={() => handleReject(app.id)}
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold"
+                      disabled={submittingId === app._id}
+                      onClick={() => handleReject(app)}
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold disabled:opacity-50"
                     >
                       Reject
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleApprove(app.id)}
-                      className="px-4 py-1.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"
+                      disabled={submittingId === app._id}
+                      onClick={() => handleApprove(app)}
+                      className="px-4 py-1.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold disabled:opacity-50"
                     >
-                      Approve Loan
+                      {submittingId === app._id ? "Processing..." : "Approve Loan"}
                     </button>
                   </div>
                 </div>

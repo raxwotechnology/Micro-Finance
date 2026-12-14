@@ -72,6 +72,14 @@ export default function CustomerAssignmentsPage() {
         return;
       }
       setSaved(true);
+      const assignedEmp = employees.find((emp) => emp._id === employeeId);
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c._id === customerId
+            ? { ...c, assignedEmployeeId: assignedEmp || employeeId }
+            : c
+        )
+      );
       toast.success("Customer assignment updated");
     } catch (error) {
       console.error(error);

@@ -27,7 +27,7 @@ const generatePassword = (): string => {
 };
 
 export default function AddCustomerPage() {
-  const [customerId] = useState("CUS-1006");
+  const [customerId, setCustomerId] = useState("CUS-NEW");
   const [fullName, setFullName] = useState("");
   const [nic, setNic] = useState("");
   const [email, setEmail] = useState("");
@@ -51,9 +51,13 @@ export default function AddCustomerPage() {
 
   const isDuplicateNic = nic.trim().length >= 9 && EXISTING_NICS.includes(nic.trim());
 
-  const copyToClipboard = (text: string, label: string = "Copied") => {
-    navigator.clipboard.writeText(text);
-    toast.success(`${label}: ${text}`);
+  const copyToClipboard = async (text: string, label: string = "Copied") => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      toast.success(`${label}: ${text}`);
+    } catch {
+      toast.error("Failed to copy to clipboard");
+    }
   };
 
   const regeneratePassword = () => {
@@ -80,16 +84,22 @@ export default function AddCustomerPage() {
       businessContact: businessContact || undefined,
     };
 
-    const result = await customerService.create(customerData);
-    
-    if (result.data) {
-      toast.success("Customer registered successfully!");
-      setSubmitted(true);
-    } else if (result.error) {
-      toast.error(result.error);
+    try {
+      const result = await customerService.create(customerData);
+
+      if (result.data) {
+        const createdId = (result.data as any).customer?.customerId;
+        if (createdId) setCustomerId(createdId);
+        toast.success("Customer registered successfully!");
+        setSubmitted(true);
+      } else if (result.error) {
+        toast.error(result.error);
+      }
+    } catch {
+      toast.error("Failed to register customer");
+    } finally {
+      setLoading(false);
     }
-    
-    setLoading(false);
   };
 
   return (
@@ -172,6 +182,7 @@ export default function AddCustomerPage() {
               type="button"
               onClick={() => {
                 setSubmitted(false);
+                setPassword(generatePassword());
                 setFullName("");
                 setEmail("");
                 setNic("");
@@ -318,8 +329,9 @@ export default function AddCustomerPage() {
                   <input
                     type="text"
                     value={password}
-                    readOnly
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700"
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter or auto-generate password"
+                    className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-green"
                   />
                   <button
                     type="button"
@@ -442,6 +454,7 @@ export default function AddCustomerPage() {
                 </label>
                 <input
                   type="number"
+                  min="0"
                   value={monthlyIncome}
                   onChange={(e) => setMonthlyIncome(e.target.value)}
                   placeholder="85000"

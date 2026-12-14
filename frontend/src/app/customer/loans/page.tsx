@@ -17,7 +17,7 @@ type LoanTab = "All My Loans" | "Active Loans" | "Pending Loans" | "Overdue Loan
 export default function CustomerMyLoansPage() {
   const [activeTab, setActiveTab] = useState<LoanTab>("All My Loans");
   const [loans, setLoans] = useState<Loan[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -32,7 +32,7 @@ export default function CustomerMyLoansPage() {
         }
 
         const user = JSON.parse(userStr);
-        const customerId = user.customerIdMongo;
+        const customerId = user.customerId || user.customerIdMongo;
 
         if (!customerId) {
           setError("Customer ID not found");
@@ -71,9 +71,9 @@ export default function CustomerMyLoansPage() {
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       result = result.filter((l) =>
-        l.loanId.toLowerCase().includes(query) ||
+        (l.loanId || "").toLowerCase().includes(query) ||
         (l.loanProductId?.name || "").toLowerCase().includes(query) ||
-        l.principalAmount.toString().includes(query)
+        (l.principalAmount ?? 0).toString().includes(query)
       );
     }
 
@@ -198,8 +198,8 @@ export default function CustomerMyLoansPage() {
                         </Link>
                       </td>
                       <td className="py-3 px-4">{l.loanProductId?.name || "-"}</td>
-                      <td className="py-3 px-4 font-semibold">Rs. {l.principalAmount.toLocaleString()}</td>
-                      <td className="py-3 px-4 font-bold">Rs. {l.remainingBalance.toLocaleString()}</td>
+                      <td className="py-3 px-4 font-semibold">Rs. {(l.principalAmount ?? 0).toLocaleString()}</td>
+                      <td className="py-3 px-4 font-bold">Rs. {(l.remainingBalance ?? 0).toLocaleString()}</td>
                       <td className="py-3 px-4 font-semibold capitalize">
                         <span className={`px-2 py-1 rounded-full text-xs ${
                           l.status === "active" ? "bg-emerald-100 text-emerald-700" :

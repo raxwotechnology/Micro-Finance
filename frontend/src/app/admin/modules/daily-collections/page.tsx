@@ -56,9 +56,15 @@ export default function DailyCollectionsHubPage() {
 
   useEffect(() => {
     async function fetchCollectionStats() {
-      const response = await api.get<{ stats: any }>("/collections/stats");
-      if (response.data) {
-        setStats(response.data.stats);
+      try {
+        const response = await api.get<{ stats: any }>("/collections/stats");
+        if (response.data) {
+          setStats(response.data.stats);
+        } else {
+          setStats({});
+        }
+      } catch {
+        setStats({});
       }
     }
     fetchCollectionStats();

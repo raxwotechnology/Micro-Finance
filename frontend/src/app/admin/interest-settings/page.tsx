@@ -3,13 +3,14 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
   { label: "Loans", href: "/admin/loans", icon: "💳" },
   { label: "Collections", href: "/admin/collections", icon: "💰" },
-  { label: "Finance", href: "/admin/finance", icon: "📊" },
-  { label: "Settings", href: "/admin/settings", icon: "⚙️" },
+  { label: "Finance", href: "/admin/modules/finance-management", icon: "📊" },
+  { label: "Settings", href: "/admin/modules/system-management", icon: "⚙️" },
 ];
 
 export default function InterestSettingsPage() {
@@ -38,7 +39,7 @@ export default function InterestSettingsPage() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
-    fetch(`${apiUrl}/interest-settings`)
+    fetch(`${apiUrl}/interest-settings`, { headers: getAuthHeaders() })
       .then((r) => r.json())
       .then((d) => {
         if (d.settings) {
@@ -69,7 +70,7 @@ export default function InterestSettingsPage() {
     try {
       const res = await fetch(`${apiUrl}/interest-settings`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
           normalInterestRate: Number(form.normalInterestRate),

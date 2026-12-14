@@ -95,7 +95,9 @@ export default function ExpenseManagementPage() {
   };
 
   const formatDate = (date: string) => {
-    return new Date(date).toISOString().split("T")[0];
+    if (!date) return "-";
+    const d = new Date(date);
+    return isNaN(d.getTime()) ? "-" : d.toISOString().split("T")[0];
   };
 
   const getCategoryLabel = (category: string) => {
@@ -159,6 +161,8 @@ export default function ExpenseManagementPage() {
               <label className="block font-semibold text-slate-600 mb-1">Amount (Rs.) *</label>
               <input
                 type="number"
+                min="0.01"
+                step="0.01"
                 required
                 placeholder="5000"
                 value={formData.amount}
@@ -170,6 +174,7 @@ export default function ExpenseManagementPage() {
               <label className="block font-semibold text-slate-600 mb-1">Description</label>
               <input
                 type="text"
+                required
                 placeholder="Monthly office electricity bill"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}

@@ -54,11 +54,15 @@ export default function BankAccountsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const openingBalance = Number(formData.openingBalance);
+    if (isNaN(openingBalance) || openingBalance < 0) return;
     setSubmitting(true);
 
     const response = await api.post<{ bankAccount: BankAccount }>("/bank-accounts", {
       ...formData,
-      openingBalance: Number(formData.openingBalance),
+      accountName: formData.accountName.trim(),
+      accountNumber: formData.accountNumber.trim(),
+      openingBalance,
     });
 
     if (response.data) {
