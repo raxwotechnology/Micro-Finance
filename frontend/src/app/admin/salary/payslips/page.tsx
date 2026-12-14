@@ -30,8 +30,14 @@ const months = [
 export default function PayslipsPage() {
   const [employees, setEmployees] = useState<any[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
-  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(() => months[new Date().getMonth()]);
+  const [selectedYear, setSelectedYear] = useState(2026);
+  const [selectedMonth, setSelectedMonth] = useState(months[0]);
+
+  useEffect(() => {
+    const now = new Date();
+    setSelectedYear(now.getFullYear());
+    setSelectedMonth(months[now.getMonth()]);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [generatedDate, setGeneratedDate] = useState("");
   const [generatedTime, setGeneratedTime] = useState("");
