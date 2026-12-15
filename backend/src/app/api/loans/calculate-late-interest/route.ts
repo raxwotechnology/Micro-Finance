@@ -44,19 +44,23 @@ export async function POST(req: NextRequest) {
       settings = await InterestSettings.create({});
     }
 
+    const lateInterestEnabled = loan.lateInterestEnabled ?? settings.lateInterestEnabled;
+
     // If late interest is disabled, return early
-    if (!settings.lateInterestEnabled) {
+    if (!lateInterestEnabled) {
       return NextResponse.json({
         message: "Late interest is disabled",
         calculations: [],
       });
     }
 
-    const gracePeriodDays = settings.gracePeriodDays || 0;
-    const lateInterestRate = settings.lateInterestRate || 2;
-    const lateInterestCalculationType = settings.lateInterestCalculationType || "monthly";
-    const lateInterestCalculationBase = settings.lateInterestCalculationBase || "overdue_installment";
-    const compoundingMethod = settings.compoundingMethod || "simple";
+    const gracePeriodDays = loan.gracePeriodDays ?? settings.gracePeriodDays ?? 0;
+    const lateInterestRate = loan.lateInterestRate ?? settings.lateInterestRate ?? 2;
+    const lateInterestCalculationType =
+      loan.lateInterestCalculationType || settings.lateInterestCalculationType || "monthly";
+    const lateInterestCalculationBase =
+      loan.lateInterestCalculationBase || settings.lateInterestCalculationBase || "overdue_installment";
+    const compoundingMethod = loan.compoundingMethod || settings.compoundingMethod || "simple";
 
     // Fetch all repayment schedules for this loan
     const schedules = await RepaymentSchedule.find({ loanId }).sort({

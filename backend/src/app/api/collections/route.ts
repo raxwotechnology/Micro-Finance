@@ -95,10 +95,11 @@ export async function POST(req: NextRequest) {
     const paid = Number(amountPaid);
     let documentChargeAmount = 0;
 
-    // Apply document charge on first payment only
+    // Apply document charge on first payment only (calculated on loan principal)
     if (!loan.documentChargePaid && loan.documentChargePercent > 0) {
+      const docBaseAmount = loan.approvedAmount || loan.principalAmount || 0;
       documentChargeAmount =
-        Math.round(((paid * loan.documentChargePercent) / 100) * 100) / 100;
+        Math.round(((docBaseAmount * loan.documentChargePercent) / 100) * 100) / 100;
       loan.documentChargePaid = true;
     }
 
@@ -108,11 +109,13 @@ export async function POST(req: NextRequest) {
       settings = await InterestSettings.create({});
     }
 
+    const lateInterestEnabled = loan.lateInterestEnabled ?? settings.lateInterestEnabled;
+
     let totalLateInterestPaid = 0;
     let totalPrincipalPaid = 0;
     let paymentAllocation: any[] = [];
 
-    if (settings.lateInterestEnabled) {
+    if (lateInterestEnabled) {
       // Fetch all pending/partial/missed schedules for this loan
       const schedules = await RepaymentSchedule.find({
         loanId: loan._id,
@@ -121,11 +124,13 @@ export async function POST(req: NextRequest) {
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const gracePeriodDays = settings.gracePeriodDays || 0;
-      const lateInterestRate = settings.lateInterestRate || 2;
-      const lateInterestCalculationType = settings.lateInterestCalculationType || "monthly";
-      const lateInterestCalculationBase = settings.lateInterestCalculationBase || "overdue_installment";
-      const compoundingMethod = settings.compoundingMethod || "simple";
+      const gracePeriodDays = loan.gracePeriodDays ?? settings.gracePeriodDays ?? 0;
+      const lateInterestRate = loan.lateInterestRate ?? settings.lateInterestRate ?? 2;
+      const lateInterestCalculationType =
+        loan.lateInterestCalculationType || settings.lateInterestCalculationType || "monthly";
+      const lateInterestCalculationBase =
+        loan.lateInterestCalculationBase || settings.lateInterestCalculationBase || "overdue_installment";
+      const compoundingMethod = loan.compoundingMethod || settings.compoundingMethod || "simple";
 
       let remainingPayment = paid;
 

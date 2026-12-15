@@ -16,6 +16,7 @@ import {
   Save,
 } from "lucide-react";
 import { toast } from "sonner";
+import { jsPDF } from "jspdf";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -48,6 +49,7 @@ interface LoanOption {
   customerId: string;
   customerPhone: string;
   loanAmount: number;
+  principalAmount: number;
   paidInstallments: number;
   totalInstallments: number;
   forwardBalance: number;
@@ -124,7 +126,9 @@ function EmployeeCollectPaymentContent() {
     loanAmount: number;
     installmentsLabel: string;
     forwardBalance: number;
+    collectedBy: string;
   } | null>(null);
+  const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
   const [allowedTimeWindow, setAllowedTimeWindow] = useState(isWithinCollectionWindow());
 
   const selectedLoan = useMemo(
@@ -224,6 +228,7 @@ function EmployeeCollectPaymentContent() {
               customerId: l.customerId?.customerId || "Unknown",
               customerPhone: l.customerId?.phone || "Unknown",
               loanAmount: principalAmount,
+              principalAmount,
               paidInstallments: paidCount,
               totalInstallments: l.durationDays || 60,
               forwardBalance: l.remainingBalance || 0,
@@ -377,6 +382,7 @@ function EmployeeCollectPaymentContent() {
         totalCapital: 0,
         totalInterest: 0,
         totalDI: 0,
+        basePayment: 0,
         docCharge: 0,
         totalPayment: 0,
       };
@@ -390,15 +396,19 @@ function EmployeeCollectPaymentContent() {
     const totalDI = Math.round(selectedLoan.diPerDay * count * 100) / 100;
     const basePayment =
       Math.round((totalCapital + totalInterest + totalDI) * 100) / 100;
-    // Note: Document charge is handled by the backend, not calculated here
-    const totalPayment = basePayment;
+    const docChargePercent = selectedLoan.documentChargePercent ?? 10;
+    const docCharge = selectedLoan.isFirstPayment
+      ? Math.round(((selectedLoan.principalAmount || 0) * docChargePercent) / 100 * 100) / 100
+      : 0;
+    const totalPayment = Math.round((basePayment + docCharge) * 100) / 100;
 
     return {
       count,
       totalCapital,
       totalInterest,
       totalDI,
-      docCharge: 0, // Backend handles document charge
+      basePayment,
+      docCharge,
       totalPayment,
     };
   }, [selectedDates, selectedLoan]);
@@ -431,7 +441,7 @@ function EmployeeCollectPaymentContent() {
         body: JSON.stringify({
           loanId: selectedLoan._id,
           employeeId,
-          amountPaid: totals.totalPayment,
+          amountPaid: totals.basePayment,
           paymentMethod: "cash",
           notes,
           installmentDates: selectedDates,
@@ -446,11 +456,14 @@ function EmployeeCollectPaymentContent() {
 
       const newPaidCount =
         selectedLoan.paidInstallments + selectedDates.length;
-      const newBalance = Math.max(
-        0,
-        Math.round((selectedLoan.forwardBalance - totals.totalPayment) * 100) /
-          100
-      );
+      const newBalance =
+        data.loan?.remainingBalance !== undefined
+          ? data.loan.remainingBalance
+          : Math.max(
+              0,
+              Math.round((selectedLoan.forwardBalance - totals.basePayment) * 100) /
+                100
+            );
 
       setSavedReceipt({
         receiptNo: data.collection.receiptNumber,
@@ -462,11 +475,12 @@ function EmployeeCollectPaymentContent() {
         capitalPaid: totals.totalCapital,
         interestPaid: totals.totalInterest,
         diPaid: totals.totalDI,
-        todayPaid: totals.totalPayment,
-        docCharge: totals.docCharge,
+        todayPaid: data.collection?.totalReceived ?? totals.totalPayment,
+        docCharge: data.collection?.documentChargeAmount ?? totals.docCharge,
         loanAmount: selectedLoan.loanAmount,
         installmentsLabel: `${newPaidCount}/${selectedLoan.totalInstallments}`,
         forwardBalance: newBalance,
+        collectedBy: user?.name || user?.fullName || "Field Officer",
       });
 
       toast.success("Payment saved successfully!");
@@ -548,129 +562,208 @@ function EmployeeCollectPaymentContent() {
     );
   };
 
-  const downloadPdfBill = () => {
+  const downloadPdfBill = async () => {
     if (!savedReceipt) return;
 
-    const receiptContent = `
-═══════════════════════════════════════════════════════════════
-          N.E.R.C Investment
-          මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
-═══════════════════════════════════════════════════════════════
-ගෙවීම් බිල්පත / PAYMENT RECEIPT
-─────────────────────────────────────────────────────────────
-බිල්පත් අංකය / Receipt No: ${savedReceipt.receiptNo}
-දිනය / Date: ${savedReceipt.payDate}
-─────────────────────────────────────────────────────────────
-පාරිභෝගික විස්තර / CUSTOMER DETAILS
-─────────────────────────────────────────────────────────────
-නම / Name: ${savedReceipt.customerName}
-අනන්‍ය අංකය / ID: ${savedReceipt.customerId}
-ණය අංකය / Loan ID: ${savedReceipt.docNo}
-දුරකථන / Phone: ${savedReceipt.customerPhone}
-─────────────────────────────────────────────────────────────
-ගෙවීම් විස්තර / PAYMENT DETAILS
-─────────────────────────────────────────────────────────────
-මුල් මුදල / Principal:           Rs. ${savedReceipt.capitalPaid.toFixed(2)}
-සාමාන්‍ය පොලිය / Normal Interest:   Rs. ${savedReceipt.interestPaid.toFixed(2)}
-පසුගිය පොලිය / Arrears Interest:  Rs. ${savedReceipt.diPaid.toFixed(2)}
-විද්‍යාල ගාස්තු / Penalty:          Rs. 0.00
-ලේඛන ගාස්තු / Document Charges:  Rs. ${savedReceipt.docCharge.toFixed(2)}
-─────────────────────────────────────────────────────────────
-මුළු ගෙවීම / TOTAL PAID:            Rs. ${savedReceipt.todayPaid.toFixed(2)}
-─────────────────────────────────────────────────────────────
-ගෙවීම් ක්‍රමය / Method: Cash
-ගෙවීම් අන්තර්ගතය / Reference: TXN-${savedReceipt.receiptNo.replace('RCP-', '')}
-─────────────────────────────────────────────────────────────
-ණය සාරාංශය / LOAN SUMMARY
-─────────────────────────────────────────────────────────────
-මුල් ණය / Original:      Rs. ${savedReceipt.loanAmount.toLocaleString()}
-ගෙවා ඇති / Paid:         Rs. ${(savedReceipt.loanAmount - savedReceipt.forwardBalance).toLocaleString()}
-ඉතිරි / Outstanding:     Rs. ${savedReceipt.forwardBalance.toLocaleString()}
-ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
-─────────────────────────────────────────────────────────────
-ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
-📞 0719040639 | WhatsApp: 0713031236
-─────────────────────────────────────────────────────────────
-ස්තුතියි! / Thank You!
-═══════════════════════════════════════════════════════════════
-`;
+    const isThermal = printFormat === "thermal";
+    const doc = isThermal
+      ? new jsPDF({ unit: "mm", format: [80, 185] })
+      : new jsPDF({ unit: "mm", format: "a4" });
 
-    const blob = new Blob([receiptContent], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Receipt_${savedReceipt.receiptNo}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success(`Downloaded receipt-${savedReceipt.receiptNo}.txt`);
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const marginX = isThermal ? 5 : 20;
+    const contentWidth = pageWidth - marginX * 2;
+    let y = isThermal ? 8 : 18;
+
+    // Try embedding handshake logo
+    try {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = "/images/logo.jpg";
+      await new Promise<void>((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        setTimeout(resolve, 1000);
+      });
+      if (img.complete && img.naturalWidth > 0) {
+        const logoSize = isThermal ? 12 : 16;
+        doc.addImage(img, "JPEG", (pageWidth - logoSize) / 2, y, logoSize, logoSize);
+        y += logoSize + (isThermal ? 3 : 4);
+      }
+    } catch {
+      // Continue without logo if image loading fails
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(isThermal ? 12 : 16);
+    doc.text("N.E.R.C Investment", pageWidth / 2, y, { align: "center" });
+    y += isThermal ? 4.5 : 6;
+    doc.setFontSize(isThermal ? 8.5 : 11);
+    doc.setFont("helvetica", "normal");
+    doc.text("PAYMENT RECEIPT", pageWidth / 2, y, { align: "center" });
+    y += isThermal ? 3.5 : 5;
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += isThermal ? 5 : 7;
+
+    const addRow = (label: string, value: string, bold = false) => {
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setFontSize(isThermal ? 8 : 10);
+      doc.text(label, marginX, y);
+      doc.text(value, pageWidth - marginX, y, { align: "right", maxWidth: contentWidth * 0.6 });
+      y += isThermal ? 4.8 : 6.5;
+    };
+
+    addRow("Receipt No:", savedReceipt.receiptNo, true);
+    addRow("Date:", savedReceipt.payDate);
+    addRow("Collected By:", savedReceipt.collectedBy, true);
+    y += 1.5;
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += isThermal ? 4.5 : 6;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(isThermal ? 8 : 10);
+    doc.text("CUSTOMER DETAILS", marginX, y);
+    y += isThermal ? 4.5 : 6;
+    addRow("Name:", savedReceipt.customerName);
+    addRow("Customer ID:", savedReceipt.customerId);
+    addRow("Loan No:", savedReceipt.docNo);
+    addRow("Phone:", savedReceipt.customerPhone);
+    y += 1.5;
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += isThermal ? 4.5 : 6;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(isThermal ? 8 : 10);
+    doc.text("PAYMENT DETAILS", marginX, y);
+    y += isThermal ? 4.5 : 6;
+    addRow("Principal:", `Rs. ${savedReceipt.capitalPaid.toFixed(2)}`);
+    addRow("Normal Interest:", `Rs. ${savedReceipt.interestPaid.toFixed(2)}`);
+    addRow("Arrears Interest:", `Rs. ${savedReceipt.diPaid.toFixed(2)}`);
+    if (savedReceipt.docCharge > 0) {
+      addRow("Document Charge (1st Day):", `Rs. ${savedReceipt.docCharge.toFixed(2)}`);
+    }
+    y += 1;
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += isThermal ? 4.5 : 6;
+    addRow("TOTAL PAID:", `Rs. ${savedReceipt.todayPaid.toFixed(2)}`, true);
+    addRow("Method:", "Cash");
+    addRow("Reference:", `TXN-${savedReceipt.receiptNo.replace("RCP-", "")}`);
+    y += 1.5;
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += isThermal ? 4.5 : 6;
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(isThermal ? 8 : 10);
+    doc.text("LOAN SUMMARY", marginX, y);
+    y += isThermal ? 4.5 : 6;
+    addRow("Loan Amount:", `Rs. ${savedReceipt.loanAmount.toLocaleString()}`);
+    addRow("Installments:", savedReceipt.installmentsLabel);
+    addRow("Forward Balance:", `Rs. ${savedReceipt.forwardBalance.toLocaleString()}`, true);
+    y += isThermal ? 2.5 : 5;
+    doc.line(marginX, y, pageWidth - marginX, y);
+    y += isThermal ? 4.5 : 6;
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(isThermal ? 7 : 9);
+    doc.text("Contact: 0719040639 | WhatsApp: 0713031236", pageWidth / 2, y, { align: "center" });
+    y += isThermal ? 4 : 5;
+    doc.setFont("helvetica", "bold");
+    doc.text("Thank You!", pageWidth / 2, y, { align: "center" });
+
+    doc.save(`Receipt_${savedReceipt.receiptNo}_${printFormat}.pdf`);
+    toast.success(`Downloaded Receipt_${savedReceipt.receiptNo}_${printFormat}.pdf`);
   };
 
   const openOfficialBill = (mode: "print" | "pdf") => {
     if (!savedReceipt) return;
-    const win = window.open("", "_blank", "width=420,height=720");
+    const isThermal = printFormat === "thermal";
+    const win = window.open("", "_blank", isThermal ? "width=360,height=720" : "width=850,height=900");
     if (!win) {
       toast.error("Please allow popups to print/download the bill.");
       return;
     }
 
-    const receiptContent = `
-═══════════════════════════════════════════════════════════════
-          N.E.R.C Investment
-          මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
-═══════════════════════════════════════════════════════════════
-ගෙවීම් බිල්පත / PAYMENT RECEIPT
-─────────────────────────────────────────────────────────────
-බිල්පත් අංකය / Receipt No: ${savedReceipt.receiptNo}
-දිනය / Date: ${savedReceipt.payDate}
-─────────────────────────────────────────────────────────────
-පාරිභෝගික විස්තර / CUSTOMER DETAILS
-─────────────────────────────────────────────────────────────
-නම / Name: ${savedReceipt.customerName}
-අනන්‍ය අංකය / ID: ${savedReceipt.customerId}
-ණය අංකය / Loan ID: ${savedReceipt.docNo}
-දුරකථන / Phone: ${savedReceipt.customerPhone}
-─────────────────────────────────────────────────────────────
-ගෙවීම් විස්තර / PAYMENT DETAILS
-─────────────────────────────────────────────────────────────
-මුල් මුදල / Principal:           Rs. ${savedReceipt.capitalPaid.toFixed(2)}
-සාමාන්‍ය පොලිය / Normal Interest:   Rs. ${savedReceipt.interestPaid.toFixed(2)}
-පසුගිය පොලිය / Arrears Interest:  Rs. ${savedReceipt.diPaid.toFixed(2)}
-විද්‍යාල ගාස්තු / Penalty:          Rs. 0.00
-ලේඛන ගාස්තු / Document Charges:  Rs. ${savedReceipt.docCharge.toFixed(2)}
-─────────────────────────────────────────────────────────────
-මුළු ගෙවීම / TOTAL PAID:            Rs. ${savedReceipt.todayPaid.toFixed(2)}
-─────────────────────────────────────────────────────────────
-ගෙවීම් ක්‍රමය / Method: Cash
-ගෙවීම් අන්තර්ගතය / Reference: TXN-${savedReceipt.receiptNo.replace('RCP-', '')}
-─────────────────────────────────────────────────────────────
-ණය සාරාංශය / LOAN SUMMARY
-─────────────────────────────────────────────────────────────
-මුල් ණය / Original:      Rs. ${savedReceipt.loanAmount.toLocaleString()}
-ගෙවා ඇති / Paid:         Rs. ${(savedReceipt.loanAmount - savedReceipt.forwardBalance).toLocaleString()}
-ඉතිරි / Outstanding:     Rs. ${savedReceipt.forwardBalance.toLocaleString()}
-ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
-─────────────────────────────────────────────────────────────
-ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
-📞 0719040639 | WhatsApp: 0713031236
-─────────────────────────────────────────────────────────────
-ස්තුතියි! / Thank You!
-═══════════════════════════════════════════════════════════════
-`;
-
+    const logoUrl = `${window.location.origin}/images/logo.jpg`;
     const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
   <title>Receipt ${savedReceipt.receiptNo}</title>
   <style>
-    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; padding: 16px; color: #0f172a; font-size: 12px; white-space: pre; }
+    @page {
+      size: ${isThermal ? "80mm auto" : "A4"};
+      margin: ${isThermal ? "4mm" : "15mm"};
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: ${isThermal ? "'Courier New', ui-monospace, monospace" : "system-ui, -apple-system, sans-serif"};
+      margin: 0 auto;
+      padding: ${isThermal ? "4px" : "24px"};
+      width: ${isThermal ? "72mm" : "100%"};
+      max-width: ${isThermal ? "72mm" : "700px"};
+      color: #0f172a;
+      font-size: ${isThermal ? "11px" : "13px"};
+      line-height: 1.45;
+    }
+    .header { text-align: center; border-bottom: 1px dashed #94a3b8; padding-bottom: 10px; margin-bottom: 10px; }
+    .logo { width: ${isThermal ? "44px" : "60px"}; height: ${isThermal ? "44px" : "60px"}; border-radius: 50%; object-fit: cover; margin: 0 auto 6px; display: block; border: 1px solid #cbd5e1; }
+    .company { font-size: ${isThermal ? "14px" : "20px"}; font-weight: 800; margin: 0; }
+    .sub { font-size: ${isThermal ? "10px" : "12px"}; color: #475569; margin: 2px 0; }
+    .title { font-size: ${isThermal ? "11px" : "13px"}; font-weight: 700; margin-top: 4px; letter-spacing: 0.5px; }
+    .section { border-bottom: 1px dashed #94a3b8; padding: 8px 0; }
+    .sec-title { font-size: ${isThermal ? "10px" : "11px"}; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; }
+    .row { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
+    .bold { font-weight: 700; }
+    .total { font-size: ${isThermal ? "13px" : "16px"}; font-weight: 800; border-top: 1px solid #cbd5e1; padding-top: 6px; margin-top: 6px; }
+    .footer { text-align: center; padding-top: 10px; font-size: ${isThermal ? "10px" : "12px"}; color: #475569; }
     @media print { body { padding: 0; } }
   </style>
 </head>
-<body>${receiptContent}</body>
-<script>window.onload = function() { window.print(); };</script>
+<body>
+  <div class="header">
+    <img src="${logoUrl}" alt="Logo" class="logo" />
+    <p class="company">N.E.R.C Investment</p>
+    <p class="sub">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
+    <p class="title">ගෙවීම් බිල්පත / PAYMENT RECEIPT</p>
+  </div>
+
+  <div class="section">
+    <div class="row"><span>Receipt No:</span><span class="bold">${savedReceipt.receiptNo}</span></div>
+    <div class="row"><span>Date:</span><span>${savedReceipt.payDate}</span></div>
+    <div class="row"><span>Collected By:</span><span class="bold">${savedReceipt.collectedBy}</span></div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Customer Details</div>
+    <div class="row"><span>Name:</span><span class="bold">${savedReceipt.customerName}</span></div>
+    <div class="row"><span>Customer ID:</span><span>${savedReceipt.customerId}</span></div>
+    <div class="row"><span>Loan No:</span><span class="bold">${savedReceipt.docNo}</span></div>
+    <div class="row"><span>Phone:</span><span>${savedReceipt.customerPhone}</span></div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Payment Details</div>
+    <div class="row"><span>මුල් මුදල / Principal:</span><span>Rs. ${savedReceipt.capitalPaid.toFixed(2)}</span></div>
+    <div class="row"><span>සාමාන්‍ය පොලිය / Normal Interest:</span><span>Rs. ${savedReceipt.interestPaid.toFixed(2)}</span></div>
+    <div class="row"><span>පසුගිය පොලිය / Arrears Interest:</span><span>Rs. ${savedReceipt.diPaid.toFixed(2)}</span></div>
+    ${savedReceipt.docCharge > 0 ? `<div class="row"><span>ලේඛන ගාස්තු / Doc Charge (1st Day):</span><span>Rs. ${savedReceipt.docCharge.toFixed(2)}</span></div>` : ""}
+    <div class="row total"><span>මුළු ගෙවීම / TOTAL PAID:</span><span>Rs. ${savedReceipt.todayPaid.toFixed(2)}</span></div>
+    <div class="row"><span>Method: Cash</span><span>Ref: TXN-${savedReceipt.receiptNo.replace("RCP-", "")}</span></div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Loan Summary</div>
+    <div class="row"><span>Loan Amount:</span><span>Rs. ${savedReceipt.loanAmount.toLocaleString()}</span></div>
+    <div class="row"><span>Installments:</span><span class="bold">${savedReceipt.installmentsLabel}</span></div>
+    <div class="row bold"><span>Forward Balance:</span><span>Rs. ${savedReceipt.forwardBalance.toLocaleString()}</span></div>
+  </div>
+
+  <div class="footer">
+    <div>Need help? 0719040639 | WhatsApp: 0713031236</div>
+    <div class="bold" style="margin-top:4px;">ස්තුතියි! / Thank You!</div>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
 </html>`;
 
     win.document.open();
@@ -876,7 +969,7 @@ function EmployeeCollectPaymentContent() {
                   leftIcon={<Download className="w-3.5 h-3.5 text-emerald-600" />}
                   onClick={downloadPdfBill}
                 >
-                  Download Text
+                  Download PDF
                 </Button>
                 <Button
                   variant="secondary"
@@ -908,64 +1001,161 @@ function EmployeeCollectPaymentContent() {
                 </Button>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 overflow-hidden text-xs">
-                <div className="bg-emerald-50/90 border-b border-emerald-200/60 px-4 py-3 space-y-1">
-                  <p className="font-bold text-emerald-950">
-                    Payment by : {savedReceipt.customerName}
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 text-xs">
+                <span className="font-semibold text-slate-600">Paper Size (PDF & Print):</span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPrintFormat("thermal")}
+                    className={`px-3 py-1 rounded-lg font-semibold transition-colors ${
+                      printFormat === "thermal"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    Thermal (80mm)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintFormat("a4")}
+                    className={`px-3 py-1 rounded-lg font-semibold transition-colors ${
+                      printFormat === "a4"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    A4 Size
+                  </button>
+                </div>
+              </div>
+
+              {/* Full Visible Payment Receipt / Bill */}
+              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden text-xs shadow-xs">
+                {/* Bill Header */}
+                <div className="bg-emerald-50/90 border-b border-emerald-200/60 px-5 py-4 text-center space-y-1">
+                  <div className="w-11 h-11 mx-auto rounded-full bg-white border border-emerald-200 overflow-hidden shadow-xs">
+                    <img
+                      src="/images/logo.jpg"
+                      alt="N.E.R.C Investment Logo"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <h3 className="text-base font-extrabold text-emerald-950 tracking-tight">
+                    N.E.R.C Investment
+                  </h3>
+                  <p className="text-[11px] font-medium text-emerald-800">
+                    මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
                   </p>
-                  <p className="font-semibold text-emerald-800 tabular-nums">
-                    Loan Number : {savedReceipt.docNo}
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 pt-1">
+                    ගෙවීම් බිල්පත / PAYMENT RECEIPT
                   </p>
                 </div>
-                <div className="divide-y divide-slate-100 bg-white">
-                  <div className="flex justify-between px-4 py-3">
-                    <span className="text-slate-500">Date</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      {savedReceipt.payDate}
-                    </span>
-                  </div>
-                  <div className="flex justify-between px-4 py-3">
-                    <span className="text-slate-500">Today Paid</span>
-                    <span className="font-extrabold text-emerald-700 tabular-nums">
-                      Rs. {savedReceipt.todayPaid.toFixed(2)}
-                    </span>
-                  </div>
-                  {savedReceipt.docCharge > 0 && (
-                    <div className="flex justify-between px-4 py-3">
-                      <span className="text-slate-500">
-                        Document Charge (1st Day)
-                      </span>
-                      <span className="font-semibold text-amber-700 tabular-nums">
-                        Rs. {savedReceipt.docCharge.toFixed(2)}
-                      </span>
+
+                {/* Receipt Meta */}
+                <div className="px-5 py-3 border-b border-dashed border-slate-200 space-y-1 bg-slate-50/60">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <span className="text-slate-500">Receipt No: </span>
+                      <span className="font-mono font-bold text-slate-900">{savedReceipt.receiptNo}</span>
                     </div>
-                  )}
-                  <div className="flex justify-between px-4 py-3">
+                    <div>
+                      <span className="text-slate-500">Date: </span>
+                      <span className="font-semibold text-slate-900 tabular-nums">{savedReceipt.payDate}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Collected By: </span>
+                    <span className="font-semibold text-emerald-800">{savedReceipt.collectedBy}</span>
+                  </div>
+                </div>
+
+                {/* Customer Details */}
+                <div className="px-5 py-3 border-b border-dashed border-slate-200 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Customer Details
+                  </p>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    <div className="flex justify-between col-span-2 sm:col-span-1">
+                      <span className="text-slate-500">Name:</span>
+                      <span className="font-semibold text-slate-900">{savedReceipt.customerName}</span>
+                    </div>
+                    <div className="flex justify-between col-span-2 sm:col-span-1">
+                      <span className="text-slate-500">Customer ID:</span>
+                      <span className="font-mono font-semibold text-slate-900">{savedReceipt.customerId}</span>
+                    </div>
+                    <div className="flex justify-between col-span-2 sm:col-span-1">
+                      <span className="text-slate-500">Loan No:</span>
+                      <span className="font-mono font-semibold text-emerald-800">{savedReceipt.docNo}</span>
+                    </div>
+                    <div className="flex justify-between col-span-2 sm:col-span-1">
+                      <span className="text-slate-500">Phone:</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">{savedReceipt.customerPhone}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Payment Details */}
+                <div className="px-5 py-3 border-b border-dashed border-slate-200 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Payment Details
+                  </p>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">මුල් මුදල / Principal</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">Rs. {savedReceipt.capitalPaid.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">සාමාන්‍ය පොලිය / Normal Interest</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">Rs. {savedReceipt.interestPaid.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">පසුගිය පොලිය / Arrears Interest</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">Rs. {savedReceipt.diPaid.toFixed(2)}</span>
+                    </div>
+                    {savedReceipt.docCharge > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">ලේඛන ගාස්තු / Document Charge (1st Day)</span>
+                        <span className="font-semibold text-amber-700 tabular-nums">Rs. {savedReceipt.docCharge.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between pt-2 border-t border-slate-100">
+                      <span className="font-bold text-slate-900">මුළු ගෙවීම / TOTAL PAID</span>
+                      <span className="font-extrabold text-emerald-700 text-sm tabular-nums">Rs. {savedReceipt.todayPaid.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-slate-500 pt-0.5">
+                      <span>Method: Cash</span>
+                      <span className="font-mono">Ref: TXN-{savedReceipt.receiptNo.replace("RCP-", "")}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Loan Summary */}
+                <div className="px-5 py-3 border-b border-dashed border-slate-200 bg-slate-50/70 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Loan Summary
+                  </p>
+                  <div className="flex justify-between">
                     <span className="text-slate-500">Loan Amount</span>
                     <span className="font-semibold text-slate-900 tabular-nums">
-                      Rs.{" "}
-                      {savedReceipt.loanAmount.toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                      })}
+                      Rs. {savedReceipt.loanAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                     </span>
                   </div>
-                  <div className="flex justify-between px-4 py-3">
-                    <span className="text-slate-500">Total Installments</span>
-                    <span className="font-bold text-slate-900 tabular-nums">
-                      {savedReceipt.installmentsLabel}
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Installments</span>
+                    <span className="font-bold text-slate-900 tabular-nums">{savedReceipt.installmentsLabel}</span>
+                  </div>
+                  <div className="flex justify-between pt-1">
+                    <span className="font-bold text-slate-800">ඉතිරි මුදල / Forward Balance</span>
+                    <span className="font-extrabold text-slate-900 text-sm tabular-nums">
+                      Rs. {savedReceipt.forwardBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                     </span>
                   </div>
-                  <div className="flex justify-between px-4 py-3 bg-slate-50/70">
-                    <span className="font-semibold text-slate-700">
-                      Forward Balance
-                    </span>
-                    <span className="font-extrabold text-slate-900 tabular-nums">
-                      Rs.{" "}
-                      {savedReceipt.forwardBalance.toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                      })}
-                    </span>
-                  </div>
+                </div>
+
+                {/* Bill Footer */}
+                <div className="px-5 py-3 text-center text-[11px] text-slate-500 space-y-0.5">
+                  <p>Need help? Contact: 0719040639 | WhatsApp: 0713031236</p>
+                  <p className="font-bold text-emerald-800">ස්තුතියි! / Thank You!</p>
                 </div>
               </div>
             </div>

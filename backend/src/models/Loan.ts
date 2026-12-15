@@ -30,6 +30,13 @@ export interface ILoan extends Document {
   totalPayable: number;
   remainingBalance: number;
   documentChargePaid: boolean;
+  // Per-loan Grace Period & Late Payment Interest Settings
+  lateInterestEnabled?: boolean;
+  gracePeriodDays?: number;
+  lateInterestRate?: number;
+  lateInterestCalculationType?: "daily" | "weekly" | "monthly" | "one_time";
+  lateInterestCalculationBase?: "overdue_installment" | "outstanding_balance";
+  compoundingMethod?: "simple" | "compound";
   status: LoanStatus;
   notes?: string;
   createdAt: Date;
@@ -60,6 +67,22 @@ const LoanSchema = new Schema<ILoan>(
     totalPayable: { type: Number, required: true },
     remainingBalance: { type: Number, required: true },
     documentChargePaid: { type: Boolean, default: false },
+    // Per-loan Grace Period & Late Payment Interest Settings
+    lateInterestEnabled: { type: Boolean },
+    gracePeriodDays: { type: Number },
+    lateInterestRate: { type: Number },
+    lateInterestCalculationType: {
+      type: String,
+      enum: ["daily", "weekly", "monthly", "one_time"],
+    },
+    lateInterestCalculationBase: {
+      type: String,
+      enum: ["overdue_installment", "outstanding_balance"],
+    },
+    compoundingMethod: {
+      type: String,
+      enum: ["simple", "compound"],
+    },
     status: {
       type: String,
       enum: [

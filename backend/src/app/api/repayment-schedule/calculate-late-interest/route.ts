@@ -53,6 +53,16 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
+      if (loan && loan.lateInterestEnabled === false) {
+        continue;
+      }
+
+      const loanGraceDays = loan?.gracePeriodDays ?? graceDays;
+      const loanCalculationType = loan?.lateInterestCalculationType || calculationType;
+      const loanInterestRate = loan?.lateInterestRate ?? interestRate;
+      const loanCalculationBase = loan?.lateInterestCalculationBase || calculationBase;
+      const loanCompoundingMethod = loan?.compoundingMethod || compoundingMethod;
+
       const dueDate = new Date(schedule.dueDate);
       dueDate.setHours(0, 0, 0, 0);
 
@@ -61,7 +71,7 @@ export async function POST(req: NextRequest) {
         (today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)
       );
 
-      const chargeableDays = Math.max(0, daysSinceDue - graceDays);
+      const chargeableDays = Math.max(0, daysSinceDue - loanGraceDays);
 
       if (chargeableDays <= 0) {
         // Still within grace period
@@ -77,42 +87,42 @@ export async function POST(req: NextRequest) {
 
       // Determine base amount for calculation
       let baseAmount = unpaidAmount;
-      if (calculationBase === "outstanding_balance" && loan) {
+      if (loanCalculationBase === "outstanding_balance" && loan) {
         baseAmount = loan.remainingBalance || unpaidAmount;
       }
 
       // Calculate late interest based on calculation type
       let newLateInterest = 0;
 
-      if (calculationType === "daily") {
+      if (loanCalculationType === "daily") {
         if (rateType === "percentage") {
           // Daily percentage: Base × (Rate/100) × Days
-          newLateInterest = baseAmount * (interestRate / 100) * chargeableDays;
+          newLateInterest = baseAmount * (loanInterestRate / 100) * chargeableDays;
         } else {
           // Fixed daily penalty: Fixed Amount × Days
-          newLateInterest = interestRate * chargeableDays;
+          newLateInterest = loanInterestRate * chargeableDays;
         }
-      } else if (calculationType === "weekly") {
+      } else if (loanCalculationType === "weekly") {
         const weeksLate = Math.ceil(chargeableDays / 7);
         if (rateType === "percentage") {
-          newLateInterest = baseAmount * (interestRate / 100) * weeksLate;
+          newLateInterest = baseAmount * (loanInterestRate / 100) * weeksLate;
         } else {
-          newLateInterest = interestRate * weeksLate;
+          newLateInterest = loanInterestRate * weeksLate;
         }
-      } else if (calculationType === "monthly") {
+      } else if (loanCalculationType === "monthly") {
         const monthsLate = Math.ceil(chargeableDays / 30);
         if (rateType === "percentage") {
-          newLateInterest = baseAmount * (interestRate / 100) * monthsLate;
+          newLateInterest = baseAmount * (loanInterestRate / 100) * monthsLate;
         } else {
-          newLateInterest = interestRate * monthsLate;
+          newLateInterest = loanInterestRate * monthsLate;
         }
-      } else if (calculationType === "one_time") {
+      } else if (loanCalculationType === "one_time") {
         // One-time penalty only once per overdue installment
         if (schedule.lateInterestAmount === 0) {
           if (rateType === "percentage") {
-            newLateInterest = baseAmount * (interestRate / 100);
+            newLateInterest = baseAmount * (loanInterestRate / 100);
           } else {
-            newLateInterest = interestRate;
+            newLateInterest = loanInterestRate;
           }
         }
       }
@@ -123,7 +133,7 @@ export async function POST(req: NextRequest) {
       }
 
       // For simple interest, only calculate the difference from already charged
-      if (compoundingMethod === "simple") {
+      if (loanCompoundingMethod === "simple") {
         newLateInterest = Math.max(0, newLateInterest - schedule.lateInterestPaid);
       }
 

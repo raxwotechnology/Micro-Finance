@@ -39,6 +39,12 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
     repaymentFrequency: "Daily",
     interestType: "Flat",
     monthlyInterestRate: "10",
+    documentChargePercent: "1",
+    gracePeriodDays: "3",
+    lateInterestRate: "2",
+    lateInterestCalculationType: "daily",
+    lateInterestCalculationBase: "overdue_installment",
+    compoundingMethod: "simple",
     assignedEmployeeId: "",
     collectionArea: "",
 
@@ -75,6 +81,26 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
     fetch(`${apiUrl}/employees`)
       .then((r) => r.json())
       .then((d) => setEmployees(d.employees || []))
+      .catch(() => {});
+    fetch(`${apiUrl}/interest-settings`)
+      .then((r) => r.json())
+      .then((d) => {
+        const s = d.settings || d;
+        if (s) {
+          setForm((prev) => ({
+            ...prev,
+            gracePeriodDays:
+              s.gracePeriodDays !== undefined ? String(s.gracePeriodDays) : prev.gracePeriodDays,
+            lateInterestRate:
+              s.lateInterestRate !== undefined ? String(s.lateInterestRate) : prev.lateInterestRate,
+            lateInterestCalculationType:
+              s.lateInterestCalculationType || prev.lateInterestCalculationType,
+            lateInterestCalculationBase:
+              s.lateInterestCalculationBase || prev.lateInterestCalculationBase,
+            compoundingMethod: s.compoundingMethod || prev.compoundingMethod,
+          }));
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -113,6 +139,10 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
       loanProductId: pid,
       durationDays: prod ? String(prod.durationDays) : prev.durationDays,
       monthlyInterestRate: prod ? String(prod.dailyInterestRate * 30) : prev.monthlyInterestRate,
+      documentChargePercent:
+        prod && prod.documentChargePercent !== undefined
+          ? String(prod.documentChargePercent)
+          : prev.documentChargePercent,
     }));
   }
 
@@ -127,9 +157,16 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
         body: JSON.stringify({
           customerId: form.customerId,
           loanProductId: form.loanProductId,
+          assignedEmployeeId: form.assignedEmployeeId || undefined,
           principalAmount: Number(form.approvedAmount || form.principalAmount),
           durationDays: Number(form.durationDays),
           monthlyInterestRate: Number(form.monthlyInterestRate),
+          documentChargePercent: Number(form.documentChargePercent),
+          gracePeriodDays: Number(form.gracePeriodDays),
+          lateInterestRate: Number(form.lateInterestRate),
+          lateInterestCalculationType: form.lateInterestCalculationType,
+          lateInterestCalculationBase: form.lateInterestCalculationBase,
+          compoundingMethod: form.compoundingMethod,
           notes: `${form.loanPurpose} | ${form.assessmentRemarks} | ${form.notes}`,
         }),
       });
@@ -198,14 +235,16 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
     const principal = Number(form.principalAmount) || 0;
     const duration = Number(form.durationDays) || 60;
     const monthlyRate = Number(form.monthlyInterestRate) || 10;
+    const docChargePercent = Number(form.documentChargePercent) || 0;
     
     // Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
     const durationInMonths = duration / 30;
     const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths);
     const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
     const dailyInstallment = Math.round((totalPayable / duration) * 100) / 100;
+    const docChargeAmount = Math.round(((principal * docChargePercent) / 100) * 100) / 100;
     
-    return { totalInterest, totalPayable, dailyInstallment };
+    return { totalInterest, totalPayable, dailyInstallment, docChargeAmount };
   };
 
   const loanDetails = calculateLoanDetails();
@@ -350,6 +389,20 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
               onChange={(e) => updateField("monthlyInterestRate", e.target.value)}
               className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
             />
+            <div>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                placeholder="Document Charge (%)"
+                value={form.documentChargePercent}
+                onChange={(e) => updateField("documentChargePercent", e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Document Charge (%) — added on 1st collection day
+              </p>
+            </div>
             <select
               value={form.assignedEmployeeId}
               onChange={(e) => updateField("assignedEmployeeId", e.target.value)}
@@ -362,6 +415,92 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Per-Loan Grace Period & Late Payment Interest Settings */}
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+            <div>
+              <h4 className="text-xs font-bold text-slate-800 mb-2">
+                Grace Period Settings
+              </h4>
+              <div className="max-w-xs">
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Grace Period (Days)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.gracePeriodDays}
+                  onChange={(e) => updateField("gracePeriodDays", e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Late interest starts after this period expires
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 pt-3">
+              <h4 className="text-xs font-bold text-slate-800 mb-2">
+                Late Payment Interest Settings
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Late Interest Rate (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={form.lateInterestRate}
+                    onChange={(e) => updateField("lateInterestRate", e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Calculation Period
+                  </label>
+                  <select
+                    value={form.lateInterestCalculationType}
+                    onChange={(e) => updateField("lateInterestCalculationType", e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="one_time">One-time</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Calculation Basis
+                  </label>
+                  <select
+                    value={form.lateInterestCalculationBase}
+                    onChange={(e) => updateField("lateInterestCalculationBase", e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="overdue_installment">Overdue Installment Amount</option>
+                    <option value="outstanding_balance">Outstanding Balance</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Compounding Method
+                  </label>
+                  <select
+                    value={form.compoundingMethod}
+                    onChange={(e) => updateField("compoundingMethod", e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="simple">Simple Interest</option>
+                    <option value="compound">Compound Interest</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Calculation Preview */}
@@ -392,6 +531,10 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
                 <div>
                   <p className="text-slate-600">Daily Installment</p>
                   <p className="font-bold text-primary-green">Rs. {loanDetails.dailyInstallment.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-slate-600">Document Charge ({form.documentChargePercent || 0}% · Day 1)</p>
+                  <p className="font-bold text-slate-900">Rs. {loanDetails.docChargeAmount.toLocaleString()}</p>
                 </div>
               </div>
             </div>
@@ -522,6 +665,9 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
           <p><strong>Requested Amount:</strong> Rs. {Number(form.principalAmount || 0).toLocaleString()}</p>
           <p><strong>Purpose:</strong> {form.loanPurpose}</p>
           <p><strong>Duration:</strong> {form.durationDays} Days</p>
+          <p><strong>Document Charge:</strong> {form.documentChargePercent}% (Rs. {loanDetails.docChargeAmount.toLocaleString()} on 1st collection day)</p>
+          <p><strong>Grace Period:</strong> {form.gracePeriodDays} Days</p>
+          <p><strong>Late Interest:</strong> {form.lateInterestRate}% ({form.lateInterestCalculationType}, {form.compoundingMethod})</p>
           <p><strong>Guarantor:</strong> {form.guarantorName || "-"}</p>
         </div>
       )}

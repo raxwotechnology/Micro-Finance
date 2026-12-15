@@ -77,9 +77,13 @@ export function DashboardShell({
             ) : (
               <Link
                 href={homeHref}
-                className="md:hidden w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs"
+                className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 shadow-xs"
               >
-                M
+                <img
+                  src="/images/logo.jpg"
+                  alt="N.E.R.C Investment Logo"
+                  className="w-full h-full object-cover"
+                />
               </Link>
             )}
             <div className="min-w-0">

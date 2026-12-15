@@ -89,8 +89,12 @@ export default function LoginPage() {
           <div className="absolute -bottom-24 -left-24 w-64 h-64 rounded-full bg-teal-300/10 blur-2xl pointer-events-none" />
 
           <div className="relative flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center font-extrabold text-xl shadow-xs">
-              M
+            <div className="w-11 h-11 rounded-2xl bg-white border border-white/30 flex items-center justify-center overflow-hidden shadow-xs">
+              <img
+                src="/images/logo.jpg"
+                alt="N.E.R.C Investment Logo"
+                className="w-full h-full object-cover"
+              />
             </div>
             <div>
               <h2 className="text-lg font-bold tracking-tight leading-tight">

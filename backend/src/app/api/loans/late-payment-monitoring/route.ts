@@ -54,8 +54,10 @@ export async function GET(req: NextRequest) {
       const dueDate = new Date(schedule.dueDate);
       dueDate.setHours(0, 0, 0, 0);
 
+      const loanGracePeriodDays =
+        (schedule.loanId as any)?.gracePeriodDays ?? gracePeriodDays;
       const gracePeriodEndDate = new Date(dueDate);
-      gracePeriodEndDate.setDate(gracePeriodEndDate.getDate() + gracePeriodDays);
+      gracePeriodEndDate.setDate(gracePeriodEndDate.getDate() + loanGracePeriodDays);
 
       const overdueAmount = Math.max(0, schedule.amount - schedule.paidAmount);
       const lateInterestAmount = schedule.lateInterestAmount || 0;

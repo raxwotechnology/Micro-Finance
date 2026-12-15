@@ -39,6 +39,12 @@ export default function LoanApplicationsPage() {
     loanDuration: "60",
     repaymentFrequency: "Daily",
     interestRate: "10",
+    documentChargePercent: "1",
+    gracePeriodDays: "3",
+    lateInterestRate: "2",
+    lateInterestCalculationType: "daily",
+    lateInterestCalculationBase: "overdue_installment",
+    compoundingMethod: "simple",
     loanPurpose: "",
     professionalNotes: "",
   });
@@ -59,6 +65,26 @@ export default function LoanApplicationsPage() {
       .then((r) => r.json())
       .then((d) => setCustomers(d.customers || []))
       .catch(() => {});
+    fetch(`${apiUrl}/interest-settings`, { headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((d) => {
+        const s = d.settings || d;
+        if (s) {
+          setLoanForm((prev) => ({
+            ...prev,
+            gracePeriodDays:
+              s.gracePeriodDays !== undefined ? String(s.gracePeriodDays) : prev.gracePeriodDays,
+            lateInterestRate:
+              s.lateInterestRate !== undefined ? String(s.lateInterestRate) : prev.lateInterestRate,
+            lateInterestCalculationType:
+              s.lateInterestCalculationType || prev.lateInterestCalculationType,
+            lateInterestCalculationBase:
+              s.lateInterestCalculationBase || prev.lateInterestCalculationBase,
+            compoundingMethod: s.compoundingMethod || prev.compoundingMethod,
+          }));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const filteredCustomers = customers.filter((c) =>
@@ -72,14 +98,16 @@ export default function LoanApplicationsPage() {
     const principal = Number(loanForm.requestedAmount) || 0;
     const duration = Number(loanForm.loanDuration) || 60;
     const monthlyRate = Number(loanForm.interestRate) || 10;
+    const docChargePercent = Number(loanForm.documentChargePercent) || 0;
     
     // Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
     const durationInMonths = duration / 30;
     const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths);
     const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
     const dailyInstallment = Math.round((totalPayable / duration) * 100) / 100;
+    const docChargeAmount = Math.round(((principal * docChargePercent) / 100) * 100) / 100;
     
-    return { totalInterest, totalPayable, dailyInstallment };
+    return { totalInterest, totalPayable, dailyInstallment, docChargeAmount };
   };
 
   const loanDetails = calculateLoanDetails();
@@ -155,6 +183,12 @@ export default function LoanApplicationsPage() {
           notes: `${loanForm.loanPurpose} | ${loanForm.professionalNotes}`,
           durationDays: Number(loanForm.loanDuration),
           monthlyInterestRate: Number(loanForm.interestRate) || 10,
+          documentChargePercent: Number(loanForm.documentChargePercent),
+          gracePeriodDays: Number(loanForm.gracePeriodDays),
+          lateInterestRate: Number(loanForm.lateInterestRate),
+          lateInterestCalculationType: loanForm.lateInterestCalculationType,
+          lateInterestCalculationBase: loanForm.lateInterestCalculationBase,
+          compoundingMethod: loanForm.compoundingMethod,
           repaymentFrequency: loanForm.repaymentFrequency,
           guarantorName: guarantorForm.fullName || undefined,
           guarantorNic: guarantorForm.nic || undefined,
@@ -226,14 +260,16 @@ export default function LoanApplicationsPage() {
                   occupation: "",
                   monthlyIncome: "",
                 });
-                setLoanForm({
+                setLoanForm((prev) => ({
+                  ...prev,
                   requestedAmount: "",
                   loanDuration: "60",
                   repaymentFrequency: "Daily",
                   interestRate: "10",
+                  documentChargePercent: "1",
                   loanPurpose: "",
                   professionalNotes: "",
-                });
+                }));
                 setGuarantorForm({
                   fullName: "",
                   nic: "",
@@ -422,6 +458,18 @@ export default function LoanApplicationsPage() {
                       />
                     </div>
                     <div>
+                      <label className="block font-semibold text-slate-600 mb-1">Document Charge (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        value={loanForm.documentChargePercent}
+                        onChange={(e) => setLoanForm({ ...loanForm, documentChargePercent: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">Added on 1st collection day</p>
+                    </div>
+                    <div>
                       <label className="block font-semibold text-slate-600 mb-1">Loan Purpose</label>
                       <input
                         type="text"
@@ -438,6 +486,83 @@ export default function LoanApplicationsPage() {
                         onChange={(e) => setLoanForm({ ...loanForm, professionalNotes: e.target.value })}
                         className="w-full px-3 py-2 rounded-xl border border-slate-200"
                       />
+                    </div>
+                  </div>
+                </section>
+
+                {/* Grace Period & Late Payment Interest Settings (Per Loan) */}
+                <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-5">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+                      <span className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center text-sm">⏰</span>
+                      Grace Period Settings
+                    </h3>
+                    <div className="max-w-xs text-xs">
+                      <label className="block font-semibold text-slate-600 mb-1">Grace Period (Days)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={loanForm.gracePeriodDays}
+                        onChange={(e) => setLoanForm({ ...loanForm, gracePeriodDays: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">Late interest starts after this period expires</p>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-4">
+                    <h3 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+                      <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm">📈</span>
+                      Late Payment Interest Settings
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">Late Interest Rate (%)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.1"
+                          value={loanForm.lateInterestRate}
+                          onChange={(e) => setLoanForm({ ...loanForm, lateInterestRate: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">Calculation Period</label>
+                        <select
+                          value={loanForm.lateInterestCalculationType}
+                          onChange={(e) => setLoanForm({ ...loanForm, lateInterestCalculationType: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                        >
+                          <option value="daily">Daily</option>
+                          <option value="weekly">Weekly</option>
+                          <option value="monthly">Monthly</option>
+                          <option value="one_time">One-time</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">Calculation Basis</label>
+                        <select
+                          value={loanForm.lateInterestCalculationBase}
+                          onChange={(e) => setLoanForm({ ...loanForm, lateInterestCalculationBase: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                        >
+                          <option value="overdue_installment">Overdue Installment Amount</option>
+                          <option value="outstanding_balance">Outstanding Balance</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">Compounding Method</label>
+                        <select
+                          value={loanForm.compoundingMethod}
+                          onChange={(e) => setLoanForm({ ...loanForm, compoundingMethod: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                        >
+                          <option value="simple">Simple Interest</option>
+                          <option value="compound">Compound Interest</option>
+                        </select>
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -466,6 +591,10 @@ export default function LoanApplicationsPage() {
                       <div>
                         <p className="text-slate-600">Total Repayable</p>
                         <p className="font-bold text-deep-green">Rs. {loanDetails.totalPayable.toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-600">Document Charge ({loanForm.documentChargePercent || 0}% · Day 1)</p>
+                        <p className="font-bold text-slate-900">Rs. {loanDetails.docChargeAmount.toLocaleString()}</p>
                       </div>
                       <div>
                         <p className="text-slate-600">Daily Installment</p>

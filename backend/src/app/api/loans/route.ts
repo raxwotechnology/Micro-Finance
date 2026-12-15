@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
+import { Customer } from "@/models/Customer";
 import { LoanProduct } from "@/models/LoanProduct";
+import { InterestSettings } from "@/models/InterestSettings";
 import { AuditLog } from "@/models/AuditLog";
 import mongoose from "mongoose";
 import { requireAuth } from "@/utils/auth";
@@ -24,8 +26,15 @@ export async function GET(req: NextRequest) {
 
     const filter: Record<string, unknown> = {};
     if (status) filter.status = status;
-    if (assignedEmployeeId) filter.assignedEmployeeId = assignedEmployeeId;
     if (customerId) filter.customerId = customerId;
+    if (assignedEmployeeId) {
+      const assignedCustomers = await Customer.find({ assignedEmployeeId }).select("_id").lean();
+      const assignedCustomerIds = assignedCustomers.map((c) => c._id);
+      filter.$or = [
+        { assignedEmployeeId },
+        ...(assignedCustomerIds.length > 0 ? [{ customerId: { $in: assignedCustomerIds } }] : []),
+      ];
+    }
 
     const loans = await Loan.find(filter)
       .populate("customerId", "customerId fullName phone")
@@ -56,11 +65,19 @@ export async function POST(req: NextRequest) {
     const {
       customerId,
       loanProductId,
+      assignedEmployeeId,
       principalAmount,
       notes,
       autoApprove,
       durationDays,
       monthlyInterestRate,
+      documentChargePercent,
+      lateInterestEnabled,
+      gracePeriodDays,
+      lateInterestRate,
+      lateInterestCalculationType,
+      lateInterestCalculationBase,
+      compoundingMethod,
     } = body;
 
     if (!customerId || !principalAmount) {
@@ -93,17 +110,61 @@ export async function POST(req: NextRequest) {
           { status: 404 }
         );
       }
-      productDuration = product.durationDays;
-      productInterestRate = product.dailyInterestRate;
-      productArrearsRate = product.arrearsInterestRate;
-      productDocCharge = product.documentChargePercent;
+      productDuration = Number(durationDays) || product.durationDays;
+      productInterestRate =
+        monthlyInterestRate !== undefined && monthlyInterestRate !== ""
+          ? Number(monthlyInterestRate)
+          : product.dailyInterestRate;
+      productArrearsRate =
+        lateInterestRate !== undefined && lateInterestRate !== ""
+          ? Number(lateInterestRate)
+          : product.arrearsInterestRate;
+      productDocCharge =
+        documentChargePercent !== undefined && documentChargePercent !== ""
+          ? Number(documentChargePercent)
+          : product.documentChargePercent;
     } else {
       // Use provided loan details when no product is selected (for admin auto-approval)
       productDuration = Number(durationDays) || 60;
-      productInterestRate = Number(monthlyInterestRate) || 10;
-      productArrearsRate = 2;
-      productDocCharge = 1;
+      productInterestRate =
+        monthlyInterestRate !== undefined && monthlyInterestRate !== ""
+          ? Number(monthlyInterestRate)
+          : 10;
+      productArrearsRate =
+        lateInterestRate !== undefined && lateInterestRate !== ""
+          ? Number(lateInterestRate)
+          : 2;
+      productDocCharge =
+        documentChargePercent !== undefined && documentChargePercent !== ""
+          ? Number(documentChargePercent)
+          : 1;
     }
+
+    // Load global interest settings as fallback for per-loan grace period & late interest
+    const globalSettings = await InterestSettings.findOne().lean();
+
+    const resolvedLateInterestEnabled =
+      lateInterestEnabled !== undefined
+        ? Boolean(lateInterestEnabled)
+        : globalSettings?.lateInterestEnabled ?? true;
+    const resolvedGracePeriodDays =
+      gracePeriodDays !== undefined && gracePeriodDays !== ""
+        ? Number(gracePeriodDays)
+        : globalSettings?.gracePeriodDays ?? 0;
+    const resolvedLateInterestRate =
+      lateInterestRate !== undefined && lateInterestRate !== ""
+        ? Number(lateInterestRate)
+        : globalSettings?.lateInterestRate ?? productArrearsRate ?? 2;
+    const resolvedLateInterestCalcType =
+      lateInterestCalculationType ||
+      globalSettings?.lateInterestCalculationType ||
+      "daily";
+    const resolvedLateInterestCalcBase =
+      lateInterestCalculationBase ||
+      globalSettings?.lateInterestCalculationBase ||
+      "overdue_installment";
+    const resolvedCompoundingMethod =
+      compoundingMethod || globalSettings?.compoundingMethod || "simple";
 
     const principal = Number(principalAmount);
     
@@ -126,15 +187,25 @@ export async function POST(req: NextRequest) {
       durationDays: productDuration,
       dailyInterestRate: productInterestRate / 30, // Convert monthly to daily rate for backward compatibility
       monthlyInterestRate: productInterestRate,
-      arrearsInterestRate: productArrearsRate,
+      arrearsInterestRate: resolvedLateInterestRate,
       documentChargePercent: productDocCharge,
       totalInterestAmount,
       dailyInstallment,
       totalPayable,
       remainingBalance: totalPayable,
+      lateInterestEnabled: resolvedLateInterestEnabled,
+      gracePeriodDays: resolvedGracePeriodDays,
+      lateInterestRate: resolvedLateInterestRate,
+      lateInterestCalculationType: resolvedLateInterestCalcType,
+      lateInterestCalculationBase: resolvedLateInterestCalcBase,
+      compoundingMethod: resolvedCompoundingMethod,
       status: autoApprove ? "active" : "pending",
       notes,
     };
+
+    if (assignedEmployeeId && mongoose.Types.ObjectId.isValid(assignedEmployeeId)) {
+      loanData.assignedEmployeeId = new mongoose.Types.ObjectId(assignedEmployeeId);
+    }
 
     // Only include loanProductId if it's provided
     if (loanProductId) {
