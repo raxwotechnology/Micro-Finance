@@ -58,6 +58,11 @@ interface LoanOption {
   diPerDay: number;
   isFirstPayment: boolean;
   documentChargePercent: number;
+  gracePeriodDays?: number;
+  lateInterestEnabled?: boolean;
+  lateInterestRate?: number;
+  lateInterestCalculationType?: string;
+  lateInterestCalculationBase?: string;
   schedule?: any[];
 }
 
@@ -127,8 +132,12 @@ function EmployeeCollectPaymentContent() {
     installmentsLabel: string;
     forwardBalance: number;
     collectedBy: string;
+    totalArrearsBefore?: number;
+    remainingArrears?: number;
+    isPartialArrears?: boolean;
   } | null>(null);
   const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
+  const [customPayAmount, setCustomPayAmount] = useState<string>("");
   const [allowedTimeWindow, setAllowedTimeWindow] = useState(isWithinCollectionWindow());
 
   const selectedLoan = useMemo(
@@ -237,6 +246,11 @@ function EmployeeCollectPaymentContent() {
               diPerDay: 0,
               isFirstPayment: !l.documentChargePaid,
               documentChargePercent: l.documentChargePercent || 0,
+              gracePeriodDays: l.gracePeriodDays,
+              lateInterestEnabled: l.lateInterestEnabled,
+              lateInterestRate: l.lateInterestRate,
+              lateInterestCalculationType: l.lateInterestCalculationType,
+              lateInterestCalculationBase: l.lateInterestCalculationBase,
               schedule: l.schedule || [],
             };
           });
@@ -358,15 +372,41 @@ function EmployeeCollectPaymentContent() {
     });
   }, [todaysCollections, loans]);
 
-  const visibleDates = showMoreDates ? UPCOMING_DATES : UPCOMING_DATES.slice(0, 1);
+  const loanDates = useMemo(() => {
+    if (!selectedLoan) return UPCOMING_DATES;
+
+    if (Array.isArray(selectedLoan.schedule) && selectedLoan.schedule.length > 0) {
+      const unpaidDates = selectedLoan.schedule
+        .filter((s: any) => s.status !== "paid" && s.dueDate)
+        .map((s: any) => new Date(s.dueDate).toISOString().split("T")[0]);
+      if (unpaidDates.length > 0) return unpaidDates;
+    }
+
+    const remainingDays = Math.max(
+      1,
+      (selectedLoan.totalInstallments || 60) - (selectedLoan.paidInstallments || 0)
+    );
+    const startDate = payDate ? new Date(`${payDate}T00:00:00`) : new Date();
+    const dates: string[] = [];
+    for (let i = 0; i < remainingDays; i++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + i);
+      dates.push(d.toISOString().split("T")[0]);
+    }
+    return dates;
+  }, [selectedLoan, payDate]);
+
+  const visibleDates = showMoreDates ? loanDates : loanDates.slice(0, 1);
 
   const toggleDate = (date: string) => {
+    setCustomPayAmount("");
     setSelectedDates((prev) =>
       prev.includes(date) ? prev.filter((d) => d !== date) : [...prev, date]
     );
   };
 
   const toggleAllVisible = () => {
+    setCustomPayAmount("");
     const allSelected = visibleDates.every((d) => selectedDates.includes(d));
     if (allSelected) {
       setSelectedDates([]);
@@ -375,6 +415,71 @@ function EmployeeCollectPaymentContent() {
     }
   };
 
+  const arrearsSummary = useMemo(() => {
+    if (!selectedLoan || !Array.isArray(selectedLoan.schedule)) {
+      return {
+        overdueCount: 0,
+        overdueInstallmentTotal: 0,
+        accruedLateInterest: 0,
+        totalArrearsDue: 0,
+        scheduleMap: new Map<string, { unpaid: number; di: number; status: string }>(),
+      };
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const graceDays = selectedLoan.gracePeriodDays ?? 0;
+    const lateRate = selectedLoan.lateInterestRate ?? 2;
+    const calcType = selectedLoan.lateInterestCalculationType || "daily";
+    const calcBase = selectedLoan.lateInterestCalculationBase || "overdue_installment";
+    const lateEnabled = selectedLoan.lateInterestEnabled ?? true;
+
+    let overdueCount = 0;
+    let overdueInstallmentTotal = 0;
+    let accruedLateInterest = 0;
+    const scheduleMap = new Map<string, { unpaid: number; di: number; status: string }>();
+
+    for (const s of selectedLoan.schedule) {
+      if (s.status === "paid" || !s.dueDate) continue;
+      const dueDate = new Date(s.dueDate);
+      dueDate.setHours(0, 0, 0, 0);
+      const dateStr = dueDate.toISOString().split("T")[0];
+      const unpaid = Math.max(0, (s.amount || 0) - (s.paidAmount || 0));
+
+      let unpaidDI = Math.max(0, (s.lateInterestAmount || 0) - (s.lateInterestPaid || 0));
+      if (lateEnabled && unpaid > 0 && today > dueDate) {
+        const graceEnd = new Date(dueDate);
+        graceEnd.setDate(graceEnd.getDate() + graceDays);
+        if (today > graceEnd) {
+          const overdueDays = Math.floor((today.getTime() - graceEnd.getTime()) / (1000 * 60 * 60 * 24));
+          const divider = calcType === "daily" ? 1 : calcType === "weekly" ? 7 : 30;
+          const base = calcBase === "outstanding_balance" ? selectedLoan.forwardBalance : unpaid;
+          const calcDI = Math.round((base * (lateRate / 100) * (overdueDays / divider)) * 100) / 100;
+          unpaidDI = Math.max(unpaidDI, calcDI);
+        }
+      }
+
+      scheduleMap.set(dateStr, { unpaid, di: unpaidDI, status: s.status || "pending" });
+
+      if (today > dueDate && unpaid > 0) {
+        overdueCount++;
+        overdueInstallmentTotal += unpaid;
+        accruedLateInterest += unpaidDI;
+      }
+    }
+
+    overdueInstallmentTotal = Math.round(overdueInstallmentTotal * 100) / 100;
+    accruedLateInterest = Math.round(accruedLateInterest * 100) / 100;
+
+    return {
+      overdueCount,
+      overdueInstallmentTotal,
+      accruedLateInterest,
+      totalArrearsDue: Math.round((overdueInstallmentTotal + accruedLateInterest) * 100) / 100,
+      scheduleMap,
+    };
+  }, [selectedLoan]);
+
   const totals = useMemo(() => {
     if (!selectedLoan) {
       return {
@@ -382,20 +487,47 @@ function EmployeeCollectPaymentContent() {
         totalCapital: 0,
         totalInterest: 0,
         totalDI: 0,
+        calculatedBasePayment: 0,
         basePayment: 0,
+        appliedDI: 0,
+        appliedInstallment: 0,
         docCharge: 0,
         totalPayment: 0,
       };
     }
 
     const count = selectedDates.length;
-    const totalCapital =
+    const scheduledCapital =
       Math.round(selectedLoan.capitalPerDay * count * 100) / 100;
-    const totalInterest =
+    const scheduledInterest =
       Math.round(selectedLoan.interestPerDay * count * 100) / 100;
-    const totalDI = Math.round(selectedLoan.diPerDay * count * 100) / 100;
-    const basePayment =
-      Math.round((totalCapital + totalInterest + totalDI) * 100) / 100;
+    const selectedDI = selectedDates.reduce((sum, d) => {
+      const row = arrearsSummary.scheduleMap.get(d);
+      return sum + (row ? row.di : selectedLoan.diPerDay);
+    }, 0);
+    const totalDI = Math.round((selectedDI > 0 ? selectedDI : arrearsSummary.accruedLateInterest) * 100) / 100;
+    const calculatedBasePayment =
+      Math.round((scheduledCapital + scheduledInterest + totalDI) * 100) / 100;
+
+    const hasArrears = arrearsSummary.totalArrearsDue > 0 || arrearsSummary.overdueCount > 0;
+    const isCustom = hasArrears && customPayAmount.trim() !== "";
+    const basePayment = isCustom
+      ? Math.max(0, Math.round((Number(customPayAmount) || 0) * 100) / 100)
+      : calculatedBasePayment;
+
+    // Waterfall preview: Late Interest (DI) first, then oldest installments
+    const appliedDI = Math.min(basePayment, totalDI);
+    const appliedInstallment = Math.max(0, Math.round((basePayment - appliedDI) * 100) / 100);
+
+    const dailyTotal = selectedLoan.capitalPerDay + selectedLoan.interestPerDay;
+    const capitalRatio = dailyTotal > 0 ? selectedLoan.capitalPerDay / dailyTotal : 1;
+    const totalCapital = isCustom
+      ? Math.round(appliedInstallment * capitalRatio * 100) / 100
+      : scheduledCapital;
+    const totalInterest = isCustom
+      ? Math.max(0, Math.round((appliedInstallment - totalCapital) * 100) / 100)
+      : scheduledInterest;
+
     const docChargePercent = selectedLoan.documentChargePercent ?? 10;
     const docCharge = selectedLoan.isFirstPayment
       ? Math.round(((selectedLoan.principalAmount || 0) * docChargePercent) / 100 * 100) / 100
@@ -407,16 +539,19 @@ function EmployeeCollectPaymentContent() {
       totalCapital,
       totalInterest,
       totalDI,
+      calculatedBasePayment,
       basePayment,
+      appliedDI,
+      appliedInstallment,
       docCharge,
       totalPayment,
     };
-  }, [selectedDates, selectedLoan]);
+  }, [selectedDates, selectedLoan, arrearsSummary, customPayAmount]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (totals.count === 0) {
-      toast.error("Please select at least one installment date.");
+    if (totals.basePayment <= 0) {
+      toast.error("Please select an installment date or enter a payment amount.");
       return;
     }
     setSaving(true);
@@ -465,6 +600,14 @@ function EmployeeCollectPaymentContent() {
                 100
             );
 
+      const totalArrearsBefore = arrearsSummary.totalArrearsDue;
+      const remainingArrears =
+        totalArrearsBefore > 0
+          ? Math.max(0, Math.round((totalArrearsBefore - totals.basePayment) * 100) / 100)
+          : 0;
+      const isPartialArrears =
+        totalArrearsBefore > 0 && totals.basePayment < totalArrearsBefore;
+
       setSavedReceipt({
         receiptNo: data.collection.receiptNumber,
         customerName: selectedLoan.customerName,
@@ -474,13 +617,16 @@ function EmployeeCollectPaymentContent() {
         payDate,
         capitalPaid: totals.totalCapital,
         interestPaid: totals.totalInterest,
-        diPaid: totals.totalDI,
+        diPaid: data.collection?.lateInterestPaid ?? totals.appliedDI,
         todayPaid: data.collection?.totalReceived ?? totals.totalPayment,
         docCharge: data.collection?.documentChargeAmount ?? totals.docCharge,
         loanAmount: selectedLoan.loanAmount,
         installmentsLabel: `${newPaidCount}/${selectedLoan.totalInstallments}`,
         forwardBalance: newBalance,
         collectedBy: user?.name || user?.fullName || "Field Officer",
+        totalArrearsBefore,
+        remainingArrears,
+        isPartialArrears,
       });
 
       toast.success("Payment saved successfully!");
@@ -586,8 +732,18 @@ function EmployeeCollectPaymentContent() {
         setTimeout(resolve, 1000);
       });
       if (img.complete && img.naturalWidth > 0) {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        let logoData: string | HTMLImageElement = img;
+        if (ctx) {
+          ctx.filter = "grayscale(100%) contrast(115%)";
+          ctx.drawImage(img, 0, 0);
+          logoData = canvas.toDataURL("image/jpeg", 0.9);
+        }
         const logoSize = isThermal ? 12 : 16;
-        doc.addImage(img, "JPEG", (pageWidth - logoSize) / 2, y, logoSize, logoSize);
+        doc.addImage(logoData, "JPEG", (pageWidth - logoSize) / 2, y, logoSize, logoSize);
         y += logoSize + (isThermal ? 3 : 4);
       }
     } catch {
@@ -658,6 +814,14 @@ function EmployeeCollectPaymentContent() {
     y += isThermal ? 4.5 : 6;
     addRow("Loan Amount:", `Rs. ${savedReceipt.loanAmount.toLocaleString()}`);
     addRow("Installments:", savedReceipt.installmentsLabel);
+    if (savedReceipt.totalArrearsBefore && savedReceipt.totalArrearsBefore > 0) {
+      addRow("Total Arrears (Before):", `Rs. ${savedReceipt.totalArrearsBefore.toFixed(2)}`);
+      addRow(
+        savedReceipt.isPartialArrears ? "Arrears Paid (Partial):" : "Arrears Paid (Full):",
+        `Rs. ${Math.min(savedReceipt.totalArrearsBefore, savedReceipt.todayPaid - savedReceipt.docCharge).toFixed(2)}`
+      );
+      addRow("Remaining Arrears:", `Rs. ${(savedReceipt.remainingArrears || 0).toFixed(2)}`, true);
+    }
     addRow("Forward Balance:", `Rs. ${savedReceipt.forwardBalance.toLocaleString()}`, true);
     y += isThermal ? 2.5 : 5;
     doc.line(marginX, y, pageWidth - marginX, y);
@@ -701,21 +865,22 @@ function EmployeeCollectPaymentContent() {
       padding: ${isThermal ? "4px" : "24px"};
       width: ${isThermal ? "72mm" : "100%"};
       max-width: ${isThermal ? "72mm" : "700px"};
-      color: #0f172a;
+      color: #000000;
+      background: #ffffff;
       font-size: ${isThermal ? "11px" : "13px"};
       line-height: 1.45;
     }
-    .header { text-align: center; border-bottom: 1px dashed #94a3b8; padding-bottom: 10px; margin-bottom: 10px; }
-    .logo { width: ${isThermal ? "44px" : "60px"}; height: ${isThermal ? "44px" : "60px"}; border-radius: 50%; object-fit: cover; margin: 0 auto 6px; display: block; border: 1px solid #cbd5e1; }
-    .company { font-size: ${isThermal ? "14px" : "20px"}; font-weight: 800; margin: 0; }
-    .sub { font-size: ${isThermal ? "10px" : "12px"}; color: #475569; margin: 2px 0; }
-    .title { font-size: ${isThermal ? "11px" : "13px"}; font-weight: 700; margin-top: 4px; letter-spacing: 0.5px; }
-    .section { border-bottom: 1px dashed #94a3b8; padding: 8px 0; }
-    .sec-title { font-size: ${isThermal ? "10px" : "11px"}; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; }
+    .header { text-align: center; border-bottom: 1px dashed #000000; padding-bottom: 10px; margin-bottom: 10px; }
+    .logo { width: ${isThermal ? "44px" : "60px"}; height: ${isThermal ? "44px" : "60px"}; border-radius: 50%; object-fit: cover; margin: 0 auto 6px; display: block; border: 1px solid #000000; filter: grayscale(100%) contrast(115%); }
+    .company { font-size: ${isThermal ? "14px" : "20px"}; font-weight: 800; margin: 0; color: #000000; }
+    .sub { font-size: ${isThermal ? "10px" : "12px"}; color: #262626; margin: 2px 0; }
+    .title { font-size: ${isThermal ? "11px" : "13px"}; font-weight: 700; margin-top: 4px; letter-spacing: 0.5px; color: #000000; }
+    .section { border-bottom: 1px dashed #000000; padding: 8px 0; }
+    .sec-title { font-size: ${isThermal ? "10px" : "11px"}; font-weight: 700; color: #262626; text-transform: uppercase; margin-bottom: 4px; }
     .row { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
     .bold { font-weight: 700; }
-    .total { font-size: ${isThermal ? "13px" : "16px"}; font-weight: 800; border-top: 1px solid #cbd5e1; padding-top: 6px; margin-top: 6px; }
-    .footer { text-align: center; padding-top: 10px; font-size: ${isThermal ? "10px" : "12px"}; color: #475569; }
+    .total { font-size: ${isThermal ? "13px" : "16px"}; font-weight: 800; border-top: 1px solid #000000; padding-top: 6px; margin-top: 6px; }
+    .footer { text-align: center; padding-top: 10px; font-size: ${isThermal ? "10px" : "12px"}; color: #262626; }
     @media print { body { padding: 0; } }
   </style>
 </head>
@@ -755,6 +920,11 @@ function EmployeeCollectPaymentContent() {
     <div class="sec-title">Loan Summary</div>
     <div class="row"><span>Loan Amount:</span><span>Rs. ${savedReceipt.loanAmount.toLocaleString()}</span></div>
     <div class="row"><span>Installments:</span><span class="bold">${savedReceipt.installmentsLabel}</span></div>
+    ${savedReceipt.totalArrearsBefore && savedReceipt.totalArrearsBefore > 0 ? `
+      <div class="row"><span>Total Arrears (Before):</span><span>Rs. ${savedReceipt.totalArrearsBefore.toFixed(2)}</span></div>
+      <div class="row"><span>${savedReceipt.isPartialArrears ? "Arrears Paid (Partial):" : "Arrears Paid (Full):"}</span><span>Rs. ${Math.min(savedReceipt.totalArrearsBefore, savedReceipt.todayPaid - savedReceipt.docCharge).toFixed(2)}</span></div>
+      <div class="row bold"><span>Remaining Arrears:</span><span>Rs. ${(savedReceipt.remainingArrears || 0).toFixed(2)}</span></div>
+    ` : ""}
     <div class="row bold"><span>Forward Balance:</span><span>Rs. ${savedReceipt.forwardBalance.toLocaleString()}</span></div>
   </div>
 
@@ -993,6 +1163,7 @@ function EmployeeCollectPaymentContent() {
                   leftIcon={<Plus className="w-3.5 h-3.5" />}
                   onClick={() => {
                     setSavedReceipt(null);
+                    setCustomPayAmount("");
                     setSelectedDates([new Date().toISOString().split('T')[0]]);
                     setNotes("");
                   }}
@@ -1029,100 +1200,100 @@ function EmployeeCollectPaymentContent() {
                 </div>
               </div>
 
-              {/* Full Visible Payment Receipt / Bill */}
-              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden text-xs shadow-xs">
+              {/* Full Visible Payment Receipt / Bill (Black & White) */}
+              <div className="rounded-2xl border border-black bg-white text-black overflow-hidden text-xs shadow-xs">
                 {/* Bill Header */}
-                <div className="bg-emerald-50/90 border-b border-emerald-200/60 px-5 py-4 text-center space-y-1">
-                  <div className="w-11 h-11 mx-auto rounded-full bg-white border border-emerald-200 overflow-hidden shadow-xs">
+                <div className="bg-white border-b border-dashed border-black px-5 py-4 text-center space-y-1">
+                  <div className="w-11 h-11 mx-auto rounded-full bg-white border border-black overflow-hidden">
                     <img
                       src="/images/logo.jpg"
                       alt="N.E.R.C Investment Logo"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover grayscale contrast-125"
                     />
                   </div>
-                  <h3 className="text-base font-extrabold text-emerald-950 tracking-tight">
+                  <h3 className="text-base font-extrabold text-black tracking-tight">
                     N.E.R.C Investment
                   </h3>
-                  <p className="text-[11px] font-medium text-emerald-800">
+                  <p className="text-[11px] font-medium text-neutral-700">
                     මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
                   </p>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 pt-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-black pt-1">
                     ගෙවීම් බිල්පත / PAYMENT RECEIPT
                   </p>
                 </div>
 
                 {/* Receipt Meta */}
-                <div className="px-5 py-3 border-b border-dashed border-slate-200 space-y-1 bg-slate-50/60">
+                <div className="px-5 py-3 border-b border-dashed border-black space-y-1 bg-white">
                   <div className="flex flex-wrap justify-between gap-2">
                     <div>
-                      <span className="text-slate-500">Receipt No: </span>
-                      <span className="font-mono font-bold text-slate-900">{savedReceipt.receiptNo}</span>
+                      <span className="text-neutral-600">Receipt No: </span>
+                      <span className="font-mono font-bold text-black">{savedReceipt.receiptNo}</span>
                     </div>
                     <div>
-                      <span className="text-slate-500">Date: </span>
-                      <span className="font-semibold text-slate-900 tabular-nums">{savedReceipt.payDate}</span>
+                      <span className="text-neutral-600">Date: </span>
+                      <span className="font-semibold text-black tabular-nums">{savedReceipt.payDate}</span>
                     </div>
                   </div>
                   <div>
-                    <span className="text-slate-500">Collected By: </span>
-                    <span className="font-semibold text-emerald-800">{savedReceipt.collectedBy}</span>
+                    <span className="text-neutral-600">Collected By: </span>
+                    <span className="font-bold text-black">{savedReceipt.collectedBy}</span>
                   </div>
                 </div>
 
                 {/* Customer Details */}
-                <div className="px-5 py-3 border-b border-dashed border-slate-200 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="px-5 py-3 border-b border-dashed border-black space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
                     Customer Details
                   </p>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                     <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-slate-500">Name:</span>
-                      <span className="font-semibold text-slate-900">{savedReceipt.customerName}</span>
+                      <span className="text-neutral-600">Name:</span>
+                      <span className="font-semibold text-black">{savedReceipt.customerName}</span>
                     </div>
                     <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-slate-500">Customer ID:</span>
-                      <span className="font-mono font-semibold text-slate-900">{savedReceipt.customerId}</span>
+                      <span className="text-neutral-600">Customer ID:</span>
+                      <span className="font-mono font-semibold text-black">{savedReceipt.customerId}</span>
                     </div>
                     <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-slate-500">Loan No:</span>
-                      <span className="font-mono font-semibold text-emerald-800">{savedReceipt.docNo}</span>
+                      <span className="text-neutral-600">Loan No:</span>
+                      <span className="font-mono font-semibold text-black">{savedReceipt.docNo}</span>
                     </div>
                     <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-slate-500">Phone:</span>
-                      <span className="font-semibold text-slate-900 tabular-nums">{savedReceipt.customerPhone}</span>
+                      <span className="text-neutral-600">Phone:</span>
+                      <span className="font-semibold text-black tabular-nums">{savedReceipt.customerPhone}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Payment Details */}
-                <div className="px-5 py-3 border-b border-dashed border-slate-200 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="px-5 py-3 border-b border-dashed border-black space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
                     Payment Details
                   </p>
                   <div className="space-y-1.5">
                     <div className="flex justify-between">
-                      <span className="text-slate-500">මුල් මුදල / Principal</span>
-                      <span className="font-semibold text-slate-900 tabular-nums">Rs. {savedReceipt.capitalPaid.toFixed(2)}</span>
+                      <span className="text-neutral-700">මුල් මුදල / Principal</span>
+                      <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.capitalPaid.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">සාමාන්‍ය පොලිය / Normal Interest</span>
-                      <span className="font-semibold text-slate-900 tabular-nums">Rs. {savedReceipt.interestPaid.toFixed(2)}</span>
+                      <span className="text-neutral-700">සාමාන්‍ය පොලිය / Normal Interest</span>
+                      <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.interestPaid.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">පසුගිය පොලිය / Arrears Interest</span>
-                      <span className="font-semibold text-slate-900 tabular-nums">Rs. {savedReceipt.diPaid.toFixed(2)}</span>
+                      <span className="text-neutral-700">පසුගිය පොලිය / Arrears Interest</span>
+                      <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.diPaid.toFixed(2)}</span>
                     </div>
                     {savedReceipt.docCharge > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-slate-500">ලේඛන ගාස්තු / Document Charge (1st Day)</span>
-                        <span className="font-semibold text-amber-700 tabular-nums">Rs. {savedReceipt.docCharge.toFixed(2)}</span>
+                        <span className="text-neutral-700">ලේඛන ගාස්තු / Document Charge (1st Day)</span>
+                        <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.docCharge.toFixed(2)}</span>
                       </div>
                     )}
-                    <div className="flex justify-between pt-2 border-t border-slate-100">
-                      <span className="font-bold text-slate-900">මුළු ගෙවීම / TOTAL PAID</span>
-                      <span className="font-extrabold text-emerald-700 text-sm tabular-nums">Rs. {savedReceipt.todayPaid.toFixed(2)}</span>
+                    <div className="flex justify-between pt-2 border-t border-black">
+                      <span className="font-bold text-black">මුළු ගෙවීම / TOTAL PAID</span>
+                      <span className="font-extrabold text-black text-sm tabular-nums">Rs. {savedReceipt.todayPaid.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between text-[11px] text-slate-500 pt-0.5">
+                    <div className="flex justify-between text-[11px] text-neutral-600 pt-0.5">
                       <span>Method: Cash</span>
                       <span className="font-mono">Ref: TXN-{savedReceipt.receiptNo.replace("RCP-", "")}</span>
                     </div>
@@ -1130,32 +1301,58 @@ function EmployeeCollectPaymentContent() {
                 </div>
 
                 {/* Loan Summary */}
-                <div className="px-5 py-3 border-b border-dashed border-slate-200 bg-slate-50/70 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="px-5 py-3 border-b border-dashed border-black bg-white space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
                     Loan Summary
                   </p>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Loan Amount</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
+                    <span className="text-neutral-700">Loan Amount</span>
+                    <span className="font-semibold text-black tabular-nums">
                       Rs. {savedReceipt.loanAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Installments</span>
-                    <span className="font-bold text-slate-900 tabular-nums">{savedReceipt.installmentsLabel}</span>
+                    <span className="text-neutral-700">Installments</span>
+                    <span className="font-bold text-black tabular-nums">{savedReceipt.installmentsLabel}</span>
                   </div>
+                  {savedReceipt.totalArrearsBefore !== undefined && savedReceipt.totalArrearsBefore > 0 && (
+                    <div className="pt-1.5 mt-1 border-t border-dashed border-neutral-400 space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-neutral-700">මුළු හිඟ මුදල / Total Arrears (Before)</span>
+                        <span className="font-semibold text-black tabular-nums">
+                          Rs. {savedReceipt.totalArrearsBefore.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-neutral-700">
+                          {savedReceipt.isPartialArrears
+                            ? "අද ගෙවූ හිඟ මුදල / Arrears Paid (Partial)"
+                            : "අද ගෙවූ හිඟ මුදල / Arrears Paid (Full)"}
+                        </span>
+                        <span className="font-semibold text-black tabular-nums">
+                          Rs. {Math.min(savedReceipt.totalArrearsBefore, savedReceipt.todayPaid - savedReceipt.docCharge).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="font-bold text-black">ඉතිරි හිඟ මුදල / Remaining Arrears</span>
+                        <span className="font-bold text-black tabular-nums">
+                          Rs. {(savedReceipt.remainingArrears || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   <div className="flex justify-between pt-1">
-                    <span className="font-bold text-slate-800">ඉතිරි මුදල / Forward Balance</span>
-                    <span className="font-extrabold text-slate-900 text-sm tabular-nums">
+                    <span className="font-bold text-black">ඉතිරි මුදල / Forward Balance</span>
+                    <span className="font-extrabold text-black text-sm tabular-nums">
                       Rs. {savedReceipt.forwardBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
 
                 {/* Bill Footer */}
-                <div className="px-5 py-3 text-center text-[11px] text-slate-500 space-y-0.5">
+                <div className="px-5 py-3 text-center text-[11px] text-neutral-700 space-y-0.5 bg-white">
                   <p>Need help? Contact: 0719040639 | WhatsApp: 0713031236</p>
-                  <p className="font-bold text-emerald-800">ස්තුතියි! / Thank You!</p>
+                  <p className="font-bold text-black">ස්තුතියි! / Thank You!</p>
                 </div>
               </div>
             </div>
@@ -1203,6 +1400,7 @@ function EmployeeCollectPaymentContent() {
                           onClick={() => {
                             setSelectedLoanId(l._id);
                             setSearchQuery("");
+                            setCustomPayAmount("");
                             setSelectedDates([new Date().toISOString().split('T')[0]]);
                           }}
                           className="w-full px-3 py-2 text-left hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-xs"
@@ -1242,11 +1440,29 @@ function EmployeeCollectPaymentContent() {
                 </div>
               </div>
 
+              {/* Arrears & Late Interest Banner */}
+              {selectedLoan && (arrearsSummary.overdueCount > 0 || arrearsSummary.accruedLateInterest > 0) && (
+                <div className="p-3.5 rounded-xl bg-rose-50/90 border border-rose-200 text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-rose-900">
+                      Arrears / හිඟ වාරික: {arrearsSummary.overdueCount} Day(s)
+                    </span>
+                    <span className="font-extrabold text-rose-700 tabular-nums">
+                      Total Arrears Due: Rs. {arrearsSummary.totalArrearsDue.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-4 text-[11px] text-rose-800">
+                    <span>Overdue Installments: <strong>Rs. {arrearsSummary.overdueInstallmentTotal.toFixed(2)}</strong></span>
+                    <span>Late Interest / DI (Post-Grace): <strong>Rs. {arrearsSummary.accruedLateInterest.toFixed(2)}</strong></span>
+                  </div>
+                </div>
+              )}
+
               {/* Installment Checkboxes Table */}
               <div className="border border-slate-200/80 rounded-xl overflow-hidden">
-                <div className="overflow-x-auto">
+                <div className={`overflow-x-auto ${showMoreDates ? "max-h-96 overflow-y-auto" : ""}`}>
                   <table className="w-full text-left border-collapse">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600">
                         <th className="py-2.5 px-3 w-10">
                           <input
@@ -1273,9 +1489,12 @@ function EmployeeCollectPaymentContent() {
                     <tbody className="divide-y divide-slate-100">
                       {selectedLoan ? visibleDates.map((date) => {
                         const checked = selectedDates.includes(date);
+                        const schedRow = arrearsSummary.scheduleMap.get(date);
+                        const rowDI = schedRow ? schedRow.di : selectedLoan.diPerDay;
                         const rowTotal =
                           selectedLoan.capitalPerDay +
-                          selectedLoan.interestPerDay;
+                          selectedLoan.interestPerDay +
+                          rowDI;
                         return (
                           <tr
                             key={date}
@@ -1311,7 +1530,7 @@ function EmployeeCollectPaymentContent() {
                               {rowTotal.toFixed(2)}
                             </td>
                             <td className="py-2.5 px-3 text-right text-slate-600 tabular-nums">
-                              {selectedLoan.diPerDay.toFixed(2)}
+                              {rowDI.toFixed(2)}
                             </td>
                           </tr>
                         );
@@ -1382,6 +1601,47 @@ function EmployeeCollectPaymentContent() {
                     </span>
                   </div>
                 )}
+                {(arrearsSummary.totalArrearsDue > 0 || arrearsSummary.overdueCount > 0) && (
+                <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-semibold text-slate-800">
+                      Amount Paying (Installment + DI) / ගෙවන මුදල (Rs.)
+                    </label>
+                    {customPayAmount !== "" && (
+                      <button
+                        type="button"
+                        onClick={() => setCustomPayAmount("")}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                      >
+                        Reset to Full (Rs. {totals.calculatedBasePayment.toFixed(2)})
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={customPayAmount}
+                    onChange={(e) => setCustomPayAmount(e.target.value)}
+                    placeholder={`Full amount: ${totals.calculatedBasePayment.toFixed(2)} (or enter partial amount)`}
+                    disabled={!allowedTimeWindow}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:bg-slate-100"
+                  />
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600 pt-0.5">
+                    <span>Late Interest (DI) First: <strong className="text-slate-900">Rs. {totals.appliedDI.toFixed(2)}</strong></span>
+                    <span>Applied to Installments: <strong className="text-slate-900">Rs. {totals.appliedInstallment.toFixed(2)}</strong></span>
+                    {arrearsSummary.totalArrearsDue > 0 && (
+                      <span>
+                        Remaining Arrears:{" "}
+                        <strong className="text-rose-700">
+                          Rs. {Math.max(0, arrearsSummary.totalArrearsDue - totals.basePayment).toFixed(2)}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+                )}
+
                 <div className="sm:col-span-2 p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 flex items-center justify-between">
                   <span className="font-bold text-emerald-900">
                     Total Payment
