@@ -21,7 +21,7 @@ function AdminModuleLandingContent() {
   if (!mod) {
     return (
       <DashboardShell
-        title="MicroFinance Admin"
+        title="LAEL Investment Admin"
         subtitle="Module not found"
         roleLabel="Admin"
         homeHref="/admin"
@@ -50,7 +50,7 @@ function AdminModuleLandingContent() {
 
   return (
     <DashboardShell
-      title="MicroFinance Admin"
+      title="LAEL Investment Admin"
       subtitle="Manage your finance operations"
       roleLabel="Admin"
       homeHref="/admin"

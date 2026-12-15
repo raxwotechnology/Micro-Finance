@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { toast } from "sonner";
 
@@ -32,6 +33,7 @@ interface Loan {
 }
 
 export default function EmployeeMyLoansPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<LoanTab>("All My Loans");
   const [query, setQuery] = useState("");
   const [loans, setLoans] = useState<Loan[]>([]);
@@ -45,16 +47,21 @@ export default function EmployeeMyLoansPage() {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
         const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
         const user = userStr ? JSON.parse(userStr) : null;
-        const employeeId = user?.id || user?._id;
+        const employeeId = user?.id || user?._id || user?.userId;
 
-        if (!employeeId) {
-          console.error("No employee ID found");
-          toast.error("User not authenticated");
+        if (!user) {
+          toast.error("Please log in to view loans");
           setLoading(false);
+          router.replace("/login");
           return;
         }
 
-        const response = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}`);
+        const queryUrl =
+          user.role === "admin" || !employeeId
+            ? `${apiUrl}/loans`
+            : `${apiUrl}/loans?assignedEmployeeId=${employeeId}`;
+
+        const response = await fetch(queryUrl);
         const data = await response.json();
 
         if (response.ok) {

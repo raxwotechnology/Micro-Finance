@@ -659,7 +659,7 @@ function EmployeeCollectPaymentContent() {
     if (!savedReceipt) return;
     const text = `
 ═══════════════════════════════════════════════════════════════
-          N.E.R.C Investment
+          LAEL Investment
           මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
 ═══════════════════════════════════════════════════════════════
 ගෙවීම් බිල්පත / PAYMENT RECEIPT
@@ -752,7 +752,7 @@ function EmployeeCollectPaymentContent() {
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(isThermal ? 12 : 16);
-    doc.text("N.E.R.C Investment", pageWidth / 2, y, { align: "center" });
+    doc.text("LAEL Investment", pageWidth / 2, y, { align: "center" });
     y += isThermal ? 4.5 : 6;
     doc.setFontSize(isThermal ? 8.5 : 11);
     doc.setFont("helvetica", "normal");
@@ -887,7 +887,7 @@ function EmployeeCollectPaymentContent() {
 <body>
   <div class="header">
     <img src="${logoUrl}" alt="Logo" class="logo" />
-    <p class="company">N.E.R.C Investment</p>
+    <p class="company">LAEL Investment</p>
     <p class="sub">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
     <p class="title">ගෙවීම් බිල්පත / PAYMENT RECEIPT</p>
   </div>
@@ -947,7 +947,7 @@ function EmployeeCollectPaymentContent() {
   const generateReceiptContent = (collection: any) => {
     return `
 ═══════════════════════════════════════════════════════════════
-          N.E.R.C Investment
+          LAEL Investment
           මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
 ═══════════════════════════════════════════════════════════════
 ගෙවීම් බිල්පත / PAYMENT RECEIPT
@@ -1207,12 +1207,12 @@ function EmployeeCollectPaymentContent() {
                   <div className="w-11 h-11 mx-auto rounded-full bg-white border border-black overflow-hidden">
                     <img
                       src="/images/logo.jpg"
-                      alt="N.E.R.C Investment Logo"
+                      alt="LAEL Investment Logo"
                       className="w-full h-full object-cover grayscale contrast-125"
                     />
                   </div>
                   <h3 className="text-base font-extrabold text-black tracking-tight">
-                    N.E.R.C Investment
+                    LAEL Investment
                   </h3>
                   <p className="text-[11px] font-medium text-neutral-700">
                     මයික්‍රෝෆයිනෑන්ස් පද්ධතිය

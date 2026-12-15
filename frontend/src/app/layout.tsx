@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MicroFinance · Modern Finance & Loan Operations",
+  title: "LAEL Investment · Modern Finance & Loan Operations",
   description:
     "Unified microfinance management platform for loans, daily collections, field officers, and customer accounts.",
 };

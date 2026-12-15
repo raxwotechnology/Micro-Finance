@@ -143,12 +143,12 @@ function SystemSectionContent() {
         >
           <h2 className="text-base font-bold text-violet-950">{title}</h2>
           <p className="text-slate-500">
-            Configure {title.toLowerCase()} for the N.E.R.C Investment.
+            Configure {title.toLowerCase()} for LAEL Investment.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Primary Setting / Name</label>
-              <input type="text" defaultValue="MicroFinance Lanka (Pvt) Ltd" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              <input type="text" defaultValue="LAEL Investment" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
             </div>
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Default Currency / Zone</label>

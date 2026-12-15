@@ -555,7 +555,7 @@ function DisbursementPageContent() {
               {/* Footer */}
               <div className="text-center mt-6 pt-4 border-t border-slate-200">
                 <p className="text-xs text-slate-500">Generated on {new Date().toLocaleString()}</p>
-                <p className="text-xs text-slate-400 mt-1">Pending Loan Disbursement - N.E.R.C Investment</p>
+                <p className="text-xs text-slate-400 mt-1">Pending Loan Disbursement - LAEL Investment</p>
               </div>
             </div>
 

@@ -92,7 +92,7 @@ export default function CustomerDashboardPage() {
     pdf.setFontSize(18);
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(5, 150, 105);
-    pdf.text('N.E.R.C Investment', pageWidth / 2, y, { align: 'center' });
+    pdf.text('LAEL Investment', pageWidth / 2, y, { align: 'center' });
     y += 6;
     pdf.setFontSize(10);
     pdf.setFont('helvetica', 'normal');
@@ -549,7 +549,7 @@ export default function CustomerDashboardPage() {
             My Profile & Support
           </h3>
           <p className="text-slate-600">
-            Need help? Contact MicroFinance Support:{" "}
+            Need help? Contact LAEL Investment Support:{" "}
             <strong className="tabular-nums">0719040639</strong>
           </p>
         </div>
@@ -580,7 +580,7 @@ export default function CustomerDashboardPage() {
             <div className="p-6 space-y-4 text-xs">
               {/* Company Header */}
               <div className="text-center border-b-2 border-emerald-600 pb-4">
-                <h2 className="text-xl font-bold text-emerald-900">N.E.R.C Investment</h2>
+                <h2 className="text-xl font-bold text-emerald-900">LAEL Investment</h2>
                 <p className="text-slate-600">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
               </div>
 

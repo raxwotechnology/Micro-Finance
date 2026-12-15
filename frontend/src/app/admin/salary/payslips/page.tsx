@@ -81,7 +81,7 @@ export default function PayslipsPage() {
     pdf.setFontSize(16);
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(15, 23, 42);
-    pdf.text('N.E.R.C Investment', 20, y);
+    pdf.text('LAEL Investment', 20, y);
     y += 6;
     pdf.setFontSize(9);
     pdf.setFont('helvetica', 'normal');
@@ -411,7 +411,7 @@ export default function PayslipsPage() {
           {/* Header */}
           <div className="flex justify-between items-start border-b-2 border-slate-800 pb-4 mb-6">
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">N.E.R.C Investment</h1>
+              <h1 className="text-2xl font-bold text-slate-900">LAEL Investment</h1>
               <p className="text-slate-600 mt-1">Bandarawela, Sri Lanka</p>
               <p className="text-slate-600">Tel: 0719040639 | Email: </p>
             </div>

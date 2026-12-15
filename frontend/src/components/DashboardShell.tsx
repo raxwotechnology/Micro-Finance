@@ -81,7 +81,7 @@ export function DashboardShell({
               >
                 <img
                   src="/images/logo.jpg"
-                  alt="N.E.R.C Investment Logo"
+                  alt="LAEL Investment Logo"
                   className="w-full h-full object-cover"
                 />
               </Link>

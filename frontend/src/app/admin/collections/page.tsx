@@ -280,7 +280,7 @@ function TodaysCollectionsPageContent() {
     pdf.setFontSize(18);
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(5, 150, 105);
-    pdf.text('N.E.R.C Investment', pageWidth / 2, y, { align: 'center' });
+    pdf.text('LAEL Investment', pageWidth / 2, y, { align: 'center' });
     y += 6;
     pdf.setFontSize(10);
     pdf.setFont('helvetica', 'normal');
@@ -487,7 +487,7 @@ function TodaysCollectionsPageContent() {
     pdf.setFontSize(18);
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(5, 150, 105);
-    pdf.text('N.E.R.C Investment', pageWidth / 2, y, { align: 'center' });
+    pdf.text('LAEL Investment', pageWidth / 2, y, { align: 'center' });
     y += 6;
     pdf.setFontSize(10);
     pdf.setFont('helvetica', 'normal');
@@ -1095,7 +1095,7 @@ function TodaysCollectionsPageContent() {
             <div id="receipt-content" className="p-0">
               {/* Company Header */}
               <div className="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white p-6 text-center rounded-t-2xl">
-                <h1 className="text-2xl font-bold tracking-wide">MICROFINANCE</h1>
+                <h1 className="text-2xl font-bold tracking-wide">LAEL INVESTMENT</h1>
                 <p className="text-emerald-100 text-sm mt-1">Daily Collection Receipt</p>
                 <div className="mt-3 inline-block bg-white/20 px-4 py-1 rounded-full">
                   <p className="text-xs font-semibold">{selectedReceipt.paymentId}</p>

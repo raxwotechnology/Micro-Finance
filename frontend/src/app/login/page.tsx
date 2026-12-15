@@ -92,13 +92,13 @@ export default function LoginPage() {
             <div className="w-11 h-11 rounded-2xl bg-white border border-white/30 flex items-center justify-center overflow-hidden shadow-xs">
               <img
                 src="/images/logo.jpg"
-                alt="N.E.R.C Investment Logo"
+                alt="LAEL Investment Logo"
                 className="w-full h-full object-cover"
               />
             </div>
             <div>
               <h2 className="text-lg font-bold tracking-tight leading-tight">
-                MicroFinance
+                LAEL Investment
               </h2>
               <p className="text-xs text-emerald-100/80">Management System</p>
             </div>

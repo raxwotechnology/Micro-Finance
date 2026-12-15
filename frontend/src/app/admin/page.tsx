@@ -24,6 +24,27 @@ export default function AdminDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [collectionDate, setCollectionDate] = useState(() =>
+    new Date().toISOString().split("T")[0]
+  );
+  const [empSummary, setEmpSummary] = useState<{
+    employees: Array<{
+      employeeId: string;
+      employeeCode: string;
+      name: string;
+      receiptsCount: number;
+      installmentAndDiAmount: number;
+      documentChargeAmount: number;
+      totalCollected: number;
+    }>;
+    grandTotal: {
+      receiptsCount: number;
+      installmentAndDiAmount: number;
+      documentChargeAmount: number;
+      totalCollected: number;
+    };
+  } | null>(null);
+  const [empSummaryLoading, setEmpSummaryLoading] = useState(false);
   const todayStr = useSyncExternalStore(
     emptySubscribe,
     () =>
@@ -52,6 +73,34 @@ export default function AdminDashboardPage() {
     }
     fetchDashboardStats();
   }, []);
+
+  useEffect(() => {
+    async function fetchEmployeeSummary() {
+      setEmpSummaryLoading(true);
+      try {
+        const res = await api.get<{
+          employees: any[];
+          grandTotal: any;
+        }>(`/dashboard/employee-collections?date=${collectionDate}`);
+        if (res.data) {
+          setEmpSummary({
+            employees: res.data.employees || [],
+            grandTotal: res.data.grandTotal || {
+              receiptsCount: 0,
+              installmentAndDiAmount: 0,
+              documentChargeAmount: 0,
+              totalCollected: 0,
+            },
+          });
+        }
+      } catch (err) {
+        console.error("Failed to fetch employee collection summary:", err);
+      } finally {
+        setEmpSummaryLoading(false);
+      }
+    }
+    fetchEmployeeSummary();
+  }, [collectionDate]);
 
   const financialOverviewCards = stats ? [
     {
@@ -105,7 +154,7 @@ export default function AdminDashboardPage() {
 
   return (
     <DashboardShell
-      title="MicroFinance Admin"
+      title="LAEL Investment Admin"
       subtitle="Manage your finance operations"
       roleLabel="Admin"
       homeHref="/admin"
@@ -193,6 +242,106 @@ export default function AdminDashboardPage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Employee Daily Collection Summary */}
+      <section className="mb-8">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                Employee Daily Collection Summary
+              </h3>
+              <p className="text-xs text-slate-500">
+                Daily collection breakdown and total per field officer
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <div className="relative">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="date"
+                  value={collectionDate}
+                  onChange={(e) => setCollectionDate(e.target.value)}
+                  className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                />
+              </div>
+              <Link
+                href="/admin/collections"
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap"
+              >
+                All Collections →
+              </Link>
+            </div>
+          </div>
+
+          {empSummaryLoading ? (
+            <div className="py-6 text-center text-xs text-slate-500">
+              Loading employee collection summary...
+            </div>
+          ) : !empSummary || empSummary.employees.length === 0 ? (
+            <div className="py-6 text-center text-xs text-slate-500">
+              No employee collections recorded for {collectionDate}.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200/70 rounded-xl">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                    <th className="py-2.5 px-3">Employee</th>
+                    <th className="py-2.5 px-3 text-center">Receipts</th>
+                    <th className="py-2.5 px-3 text-right">Installments + DI</th>
+                    <th className="py-2.5 px-3 text-right">Doc Charges</th>
+                    <th className="py-2.5 px-3 text-right">Total Collected</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {empSummary.employees.map((emp) => (
+                    <tr key={emp.employeeId} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-3">
+                        <p className="font-semibold text-slate-900">{emp.name}</p>
+                        {emp.employeeCode !== "-" && (
+                          <p className="text-[11px] font-mono text-slate-500">
+                            {emp.employeeCode}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-semibold text-slate-700 tabular-nums">
+                        {emp.receiptsCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums">
+                        Rs. {emp.installmentAndDiAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-amber-700 tabular-nums">
+                        Rs. {emp.documentChargeAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700 tabular-nums">
+                        Rs. {emp.totalCollected.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-emerald-50/80 border-t border-emerald-200 font-extrabold text-emerald-950">
+                    <td className="py-3 px-3">Grand Total</td>
+                    <td className="py-3 px-3 text-center tabular-nums">
+                      {empSummary.grandTotal.receiptsCount}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums">
+                      Rs. {empSummary.grandTotal.installmentAndDiAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums">
+                      Rs. {empSummary.grandTotal.documentChargeAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-3 text-right text-sm text-emerald-700 tabular-nums">
+                      Rs. {empSummary.grandTotal.totalCollected.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Management Modules */}

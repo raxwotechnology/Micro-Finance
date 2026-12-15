@@ -326,7 +326,7 @@ export default function EmployeeDashboardPage() {
 
   return (
     <DashboardShell
-      title="MicroFinance · Employee"
+      title="LAEL Investment · Employee"
       subtitle="Field Collection Officer"
       roleLabel="Employee"
       homeHref="/employee"

@@ -144,7 +144,7 @@ export default function CustomerProfilePage({ customerId }: { customerId: string
     );
     if (!number) return "#";
     const name = encodeURIComponent(customerData?.fullName || "Customer");
-    return `https://wa.me/${number}?text=Hello%20${name}%2C%20friendly%20reminder%20regarding%20your%20MicroFinance%20installment.`;
+    return `https://wa.me/${number}?text=Hello%20${name}%2C%20friendly%20reminder%20regarding%20your%20LAEL%20Investment%20installment.`;
   }, [customerData]);
 
   const saveStatus = async (nextStatus: UiStatus) => {

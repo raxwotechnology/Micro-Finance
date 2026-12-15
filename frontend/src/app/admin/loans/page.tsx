@@ -415,7 +415,7 @@ function AdminLoansPageContent() {
             <div className="p-8 space-y-6" id="certificate-content">
               {/* Company Header */}
               <div className="text-center border-b-2 border-emerald-600 pb-6">
-                <h2 className="text-2xl font-bold text-emerald-900">N.E.R.C Investment</h2>
+                <h2 className="text-2xl font-bold text-emerald-900">LAEL Investment</h2>
                 <p className="text-slate-600 mt-1">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
                 <p className="text-xs text-slate-500 mt-2">Certificate of Loan Settlement</p>
                 <p className="text-xs text-slate-500">ණය පිරිසිඳුම් සහතික පත්‍රය</p>
