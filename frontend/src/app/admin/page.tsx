@@ -6,6 +6,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Calendar,
+  Download,
+  Printer,
   Search,
   TrendingDown,
   TrendingUp,
@@ -24,29 +26,49 @@ export default function AdminDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [collectionDate, setCollectionDate] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
 
   useEffect(() => {
-    setCollectionDate(new Date().toISOString().split("T")[0]);
+    const today = new Date().toISOString().split("T")[0];
+    setFromDate(today);
+    setToDate(today);
   }, []);
-  const [empSummary, setEmpSummary] = useState<{
-    employees: Array<{
-      employeeId: string;
-      employeeCode: string;
-      name: string;
-      receiptsCount: number;
-      installmentAndDiAmount: number;
-      documentChargeAmount: number;
-      totalCollected: number;
+
+  const [reportData, setReportData] = useState<{
+    from: string;
+    to: string;
+    groups: Array<{
+      productName: string;
+      rows: Array<{
+        id: string;
+        docNo: string;
+        date: string;
+        customerName: string;
+        customerPhone: string;
+        paidCapital: number;
+        paidInterest: number;
+        totalPaid: number;
+      }>;
+      subTotal: {
+        paidCapital: number;
+        paidInterest: number;
+        totalPaid: number;
+      };
     }>;
     grandTotal: {
-      receiptsCount: number;
-      installmentAndDiAmount: number;
-      documentChargeAmount: number;
-      totalCollected: number;
+      paidCapital: number;
+      paidInterest: number;
+      totalPaid: number;
     };
+    employees: Array<{
+      _id: string;
+      name: string;
+      employeeId: string;
+    }>;
   } | null>(null);
-  const [empSummaryLoading, setEmpSummaryLoading] = useState(false);
+  const [reportLoading, setReportLoading] = useState(false);
   const todayStr = useSyncExternalStore(
     emptySubscribe,
     () =>
@@ -77,33 +99,197 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (!collectionDate) return;
-    async function fetchEmployeeSummary() {
-      setEmpSummaryLoading(true);
+    if (!fromDate || !toDate) return;
+    async function fetchPaymentReport() {
+      setReportLoading(true);
       try {
+        const params = new URLSearchParams({
+          from: fromDate,
+          to: toDate,
+        });
+        if (selectedEmployeeId) {
+          params.set("employeeId", selectedEmployeeId);
+        }
         const res = await api.get<{
-          employees: any[];
+          from: string;
+          to: string;
+          groups: any[];
           grandTotal: any;
-        }>(`/dashboard/employee-collections?date=${collectionDate}`);
+          employees: any[];
+        }>(`/dashboard/payment-collection-report?${params.toString()}`);
         if (res.data) {
-          setEmpSummary({
-            employees: res.data.employees || [],
+          setReportData({
+            from: res.data.from,
+            to: res.data.to,
+            groups: res.data.groups || [],
             grandTotal: res.data.grandTotal || {
-              receiptsCount: 0,
-              installmentAndDiAmount: 0,
-              documentChargeAmount: 0,
-              totalCollected: 0,
+              paidCapital: 0,
+              paidInterest: 0,
+              totalPaid: 0,
             },
+            employees: res.data.employees || [],
           });
         }
       } catch (err) {
-        console.error("Failed to fetch employee collection summary:", err);
+        console.error("Failed to fetch payment collection report:", err);
       } finally {
-        setEmpSummaryLoading(false);
+        setReportLoading(false);
       }
     }
-    fetchEmployeeSummary();
-  }, [collectionDate]);
+    fetchPaymentReport();
+  }, [fromDate, toDate, selectedEmployeeId]);
+
+  const formatReportDate = (dateStr: string) => {
+    if (!dateStr) return "";
+    return new Date(`${dateStr}T00:00:00`).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+  };
+
+  const handleDownloadReportExcel = () => {
+    if (!reportData) return;
+    const lines: string[] = [
+      `"Payment Collection Report"`,
+      `"The Period Of ${formatReportDate(reportData.from)} To ${formatReportDate(reportData.to)}"`,
+      "",
+      `"Loan Product","Doc. No","Date","Customer","Paid Capital","Paid Interest","Total Paid"`,
+    ];
+
+    for (const group of reportData.groups) {
+      for (const row of group.rows) {
+        lines.push(
+          [
+            `"${group.productName}"`,
+            `"${row.docNo}"`,
+            `"${row.date}"`,
+            `"${row.customerName} - ${row.customerPhone}"`,
+            row.paidCapital.toFixed(2),
+            row.paidInterest.toFixed(2),
+            row.totalPaid.toFixed(2),
+          ].join(",")
+        );
+      }
+      lines.push(
+        [
+          `"${group.productName}"`,
+          `"Sub Total"`,
+          `""`,
+          `""`,
+          group.subTotal.paidCapital.toFixed(2),
+          group.subTotal.paidInterest.toFixed(2),
+          group.subTotal.totalPaid.toFixed(2),
+        ].join(",")
+      );
+    }
+
+    lines.push(
+      [
+        `"TOTAL"`,
+        `""`,
+        `""`,
+        `""`,
+        reportData.grandTotal.paidCapital.toFixed(2),
+        reportData.grandTotal.paidInterest.toFixed(2),
+        reportData.grandTotal.totalPaid.toFixed(2),
+      ].join(",")
+    );
+
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Payment_Collection_Report_${reportData.from}_to_${reportData.to}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrintReport = () => {
+    if (!reportData) return;
+    const win = window.open("", "_blank", "width=900,height=900");
+    if (!win) return;
+
+    const groupsHtml = reportData.groups
+      .map(
+        (g) => `
+      <tr class="group-row"><td colspan="6">${g.productName}</td></tr>
+      ${g.rows
+        .map(
+          (r) => `
+        <tr>
+          <td>${r.docNo}</td>
+          <td>${r.date}</td>
+          <td>${r.customerName} - ${r.customerPhone}</td>
+          <td class="num">${r.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          <td class="num">${r.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          <td class="num">${r.totalPaid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        </tr>
+      `
+        )
+        .join("")}
+      <tr class="subtotal-row">
+        <td colspan="3"><strong>Sub Total</strong></td>
+        <td class="num">${g.subTotal.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td class="num">${g.subTotal.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td class="num"><strong>${g.subTotal.totalPaid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+      </tr>
+    `
+      )
+      .join("");
+
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Payment Collection Report</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #0f172a; font-size: 12px; }
+    h2 { text-align: center; margin: 0 0 4px; font-size: 18px; }
+    p.sub { text-align: center; margin: 0 0 16px; color: #475569; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: #a7f3d0; color: #064e3b; padding: 8px; text-align: left; border-bottom: 1px solid #cbd5e1; }
+    th.num, td.num { text-align: right; }
+    td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; }
+    tr.group-row td { background: #0ea5e9; color: #ffffff; font-weight: 700; }
+    tr.subtotal-row td { background: #f8fafc; border-bottom: 2px solid #cbd5e1; }
+    tr.total-row td { background: #ecfdf5; font-weight: 800; font-size: 13px; border-top: 2px solid #059669; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <h2>Payment Collection Report</h2>
+  <p class="sub">The Period Of ${formatReportDate(reportData.from)} To ${formatReportDate(reportData.to)}</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Doc. No</th>
+        <th>Date</th>
+        <th>Customer</th>
+        <th class="num">Paid Capital</th>
+        <th class="num">Paid Interest</th>
+        <th class="num">Total Paid</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${groupsHtml}
+      <tr class="total-row">
+        <td colspan="3">Total</td>
+        <td class="num">${reportData.grandTotal.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td class="num">${reportData.grandTotal.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td class="num">${reportData.grandTotal.totalPaid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+      </tr>
+    </tbody>
+  </table>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
 
   const financialOverviewCards = stats ? [
     {
@@ -135,6 +321,7 @@ export default function AdminDashboardPage() {
   const recentTransactions = stats?.recentTransactions?.map((tx: any) => {
     const rawStatus = tx.status || "pending";
     return {
+      id: tx.id,
       title: "Collection",
       ref: tx.ref || "-",
       amount: tx.amount ?? 0,
@@ -247,97 +434,152 @@ export default function AdminDashboardPage() {
         )}
       </section>
 
-      {/* Employee Daily Collection Summary */}
+      {/* Payment Collection Report (Grouped by Loan Product) */}
       <section className="mb-8">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-4">
+          {/* Top Action & Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                Employee Daily Collection Summary
+                Payment Collection Report
               </h3>
               <p className="text-xs text-slate-500">
-                Daily collection breakdown and total per field officer
+                The Period Of {formatReportDate(fromDate)} To {formatReportDate(toDate)}
               </p>
             </div>
-            <div className="flex items-center gap-2.5">
-              <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="text-slate-500 font-medium">From</span>
                 <input
                   type="date"
-                  value={collectionDate}
-                  onChange={(e) => setCollectionDate(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                 />
               </div>
-              <Link
-                href="/admin/collections"
-                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap"
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="text-slate-500 font-medium">To</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                />
+              </div>
+              <select
+                value={selectedEmployeeId}
+                onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
               >
-                All Collections →
-              </Link>
+                <option value="">All Employees</option>
+                {reportData?.employees.map((emp) => (
+                  <option key={emp._id} value={emp._id}>
+                    {emp.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handlePrintReport}
+                disabled={!reportData}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-xs font-semibold text-slate-800 disabled:opacity-50"
+              >
+                <Printer className="w-3.5 h-3.5 text-amber-600" />
+                Print
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadReportExcel}
+                disabled={!reportData}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-300 bg-white hover:bg-sky-50 text-xs font-semibold text-slate-800 disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5 text-sky-600" />
+                Download Excel
+              </button>
             </div>
           </div>
 
-          {empSummaryLoading ? (
-            <div className="py-6 text-center text-xs text-slate-500">
-              Loading employee collection summary...
+          {reportLoading ? (
+            <div className="py-8 text-center text-xs text-slate-500">
+              Loading payment collection report...
             </div>
-          ) : !empSummary || empSummary.employees.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-500">
-              No employee collections recorded for {collectionDate}.
+          ) : !reportData || reportData.groups.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500">
+              No collections recorded for {fromDate} to {toDate}.
             </div>
           ) : (
-            <div className="overflow-x-auto border border-slate-200/70 rounded-xl">
+            <div className="overflow-x-auto border border-slate-200/80 rounded-xl">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                    <th className="py-2.5 px-3">Employee</th>
-                    <th className="py-2.5 px-3 text-center">Receipts</th>
-                    <th className="py-2.5 px-3 text-right">Installments + DI</th>
-                    <th className="py-2.5 px-3 text-right">Doc Charges</th>
-                    <th className="py-2.5 px-3 text-right">Total Collected</th>
+                  <tr className="bg-emerald-200/80 text-emerald-950 font-bold border-b border-emerald-300">
+                    <th className="py-2.5 px-3">Doc. No</th>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Customer</th>
+                    <th className="py-2.5 px-3 text-right">Paid Capital</th>
+                    <th className="py-2.5 px-3 text-right">Paid Interest</th>
+                    <th className="py-2.5 px-3 text-right">Total Paid</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {empSummary.employees.map((emp) => (
-                    <tr key={emp.employeeId} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-3">
-                        <p className="font-semibold text-slate-900">{emp.name}</p>
-                        {emp.employeeCode !== "-" && (
-                          <p className="text-[11px] font-mono text-slate-500">
-                            {emp.employeeCode}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-semibold text-slate-700 tabular-nums">
-                        {emp.receiptsCount}
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums">
-                        Rs. {emp.installmentAndDiAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-2.5 px-3 text-right text-amber-700 tabular-nums">
-                        Rs. {emp.documentChargeAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700 tabular-nums">
-                        Rs. {emp.totalCollected.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                      </td>
-                    </tr>
+                <tbody>
+                  {reportData.groups.map((group) => (
+                    <React.Fragment key={group.productName}>
+                      <tr className="bg-sky-500 text-white font-bold">
+                        <td colSpan={6} className="py-2 px-3">
+                          {group.productName}
+                        </td>
+                      </tr>
+                      {group.rows.map((row) => (
+                        <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50/70">
+                          <td className="py-2.5 px-3 font-mono font-semibold text-slate-800">
+                            {row.docNo}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600 tabular-nums whitespace-nowrap">
+                            {row.date}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-800">
+                            {row.customerName} - {row.customerPhone}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-800 tabular-nums">
+                            {row.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-800 tabular-nums">
+                            {row.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-semibold text-slate-900 tabular-nums">
+                            {row.totalPaid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+                      ))}
+                      <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-900">
+                        <td colSpan={3} className="py-2.5 px-3">
+                          Sub Total
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">
+                          {group.subTotal.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">
+                          {group.subTotal.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">
+                          {group.subTotal.totalPaid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    </React.Fragment>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-emerald-50/80 border-t border-emerald-200 font-extrabold text-emerald-950">
-                    <td className="py-3 px-3">Grand Total</td>
-                    <td className="py-3 px-3 text-center tabular-nums">
-                      {empSummary.grandTotal.receiptsCount}
+                  <tr className="bg-emerald-50 border-t-2 border-emerald-300 font-extrabold text-slate-900">
+                    <td colSpan={3} className="py-3 px-3">
+                      Total
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums">
-                      Rs. {empSummary.grandTotal.installmentAndDiAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      {reportData.grandTotal.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums">
-                      Rs. {empSummary.grandTotal.documentChargeAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      {reportData.grandTotal.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-3 text-right text-sm text-emerald-700 tabular-nums">
-                      Rs. {empSummary.grandTotal.totalCollected.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                      {reportData.grandTotal.totalPaid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                   </tr>
                 </tfoot>
@@ -426,9 +668,9 @@ export default function AdminDashboardPage() {
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {recentTransactions.map((tx: any) => (
+              {recentTransactions.map((tx: any, idx: number) => (
                 <div
-                  key={tx.ref}
+                  key={tx.id || `${tx.ref}-${idx}`}
                   className="py-3 flex items-center justify-between gap-3"
                 >
                   <div>
