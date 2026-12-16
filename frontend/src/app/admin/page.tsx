@@ -24,9 +24,11 @@ export default function AdminDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [collectionDate, setCollectionDate] = useState(() =>
-    new Date().toISOString().split("T")[0]
-  );
+  const [collectionDate, setCollectionDate] = useState("");
+
+  useEffect(() => {
+    setCollectionDate(new Date().toISOString().split("T")[0]);
+  }, []);
   const [empSummary, setEmpSummary] = useState<{
     employees: Array<{
       employeeId: string;
@@ -75,6 +77,7 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    if (!collectionDate) return;
     async function fetchEmployeeSummary() {
       setEmpSummaryLoading(true);
       try {
