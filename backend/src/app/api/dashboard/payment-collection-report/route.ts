@@ -49,6 +49,7 @@ export async function GET(req: NextRequest) {
     const [collections, products, employees] = await Promise.all([
       Collection.find(filter)
         .populate("customerId", "customerId fullName phone")
+        .populate("employeeId", "name employeeId")
         .populate({
           path: "loanId",
           select:
@@ -100,9 +101,38 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    const empSummaryMap = new Map<
+      string,
+      {
+        employeeId: string;
+        employeeCode: string;
+        name: string;
+        receiptsCount: number;
+        paidCapital: number;
+        paidInterest: number;
+        docCharges: number;
+        totalCollected: number;
+      }
+    >();
+
+    for (const emp of employees) {
+      const id = String(emp._id);
+      empSummaryMap.set(id, {
+        employeeId: id,
+        employeeCode: (emp as any).employeeId || "-",
+        name: emp.name || "Employee",
+        receiptsCount: 0,
+        paidCapital: 0,
+        paidInterest: 0,
+        docCharges: 0,
+        totalCollected: 0,
+      });
+    }
+
     for (const coll of collections) {
       const loan = coll.loanId as any;
       const customer = coll.customerId as any;
+      const emp = coll.employeeId as any;
       const productName = loan?.loanProductId?.name || "General Loan";
 
       if (!groupMap.has(productName)) {
@@ -166,7 +196,55 @@ export async function GET(req: NextRequest) {
         Math.round((group.subTotal.paidInterest + paidInterest) * 100) / 100;
       group.subTotal.totalPaid =
         Math.round((group.subTotal.totalPaid + totalPaid) * 100) / 100;
+
+      // Update employee-wise summary
+      const empKey = emp?._id ? String(emp._id) : "unassigned";
+      if (!empSummaryMap.has(empKey)) {
+        empSummaryMap.set(empKey, {
+          employeeId: empKey,
+          employeeCode: emp?.employeeId || "-",
+          name: emp?.name || "Admin / Unassigned",
+          receiptsCount: 0,
+          paidCapital: 0,
+          paidInterest: 0,
+          docCharges: 0,
+          totalCollected: 0,
+        });
+      }
+      const empEntry = empSummaryMap.get(empKey)!;
+      const docCharge = Number(coll.documentChargeAmount || 0);
+      empEntry.receiptsCount += 1;
+      empEntry.paidCapital =
+        Math.round((empEntry.paidCapital + paidCapital) * 100) / 100;
+      empEntry.paidInterest =
+        Math.round((empEntry.paidInterest + paidInterest) * 100) / 100;
+      empEntry.docCharges =
+        Math.round((empEntry.docCharges + docCharge) * 100) / 100;
+      empEntry.totalCollected =
+        Math.round((empEntry.totalCollected + totalPaid) * 100) / 100;
     }
+
+    const employeeSummary = Array.from(empSummaryMap.values()).sort(
+      (a, b) => b.totalCollected - a.totalCollected || a.name.localeCompare(b.name)
+    );
+
+    const employeeGrandTotal = employeeSummary.reduce(
+      (acc, e) => ({
+        receiptsCount: acc.receiptsCount + e.receiptsCount,
+        paidCapital: Math.round((acc.paidCapital + e.paidCapital) * 100) / 100,
+        paidInterest: Math.round((acc.paidInterest + e.paidInterest) * 100) / 100,
+        docCharges: Math.round((acc.docCharges + e.docCharges) * 100) / 100,
+        totalCollected:
+          Math.round((acc.totalCollected + e.totalCollected) * 100) / 100,
+      }),
+      {
+        receiptsCount: 0,
+        paidCapital: 0,
+        paidInterest: 0,
+        docCharges: 0,
+        totalCollected: 0,
+      }
+    );
 
     // Keep groups that have rows, plus all defined products (matching the screenshot's product sections)
     const groups = Array.from(groupMap.values()).filter(
@@ -190,6 +268,8 @@ export async function GET(req: NextRequest) {
       to: toDateStr,
       groups,
       grandTotal,
+      employeeSummary,
+      employeeGrandTotal,
       employees: employees.map((e) => ({
         _id: String(e._id),
         name: e.name,

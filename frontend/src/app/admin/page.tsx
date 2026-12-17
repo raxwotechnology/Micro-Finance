@@ -62,6 +62,23 @@ export default function AdminDashboardPage() {
       paidInterest: number;
       totalPaid: number;
     };
+    employeeSummary: Array<{
+      employeeId: string;
+      employeeCode: string;
+      name: string;
+      receiptsCount: number;
+      paidCapital: number;
+      paidInterest: number;
+      docCharges: number;
+      totalCollected: number;
+    }>;
+    employeeGrandTotal: {
+      receiptsCount: number;
+      paidCapital: number;
+      paidInterest: number;
+      docCharges: number;
+      totalCollected: number;
+    };
     employees: Array<{
       _id: string;
       name: string;
@@ -115,6 +132,8 @@ export default function AdminDashboardPage() {
           to: string;
           groups: any[];
           grandTotal: any;
+          employeeSummary: any[];
+          employeeGrandTotal: any;
           employees: any[];
         }>(`/dashboard/payment-collection-report?${params.toString()}`);
         if (res.data) {
@@ -126,6 +145,14 @@ export default function AdminDashboardPage() {
               paidCapital: 0,
               paidInterest: 0,
               totalPaid: 0,
+            },
+            employeeSummary: res.data.employeeSummary || [],
+            employeeGrandTotal: res.data.employeeGrandTotal || {
+              receiptsCount: 0,
+              paidCapital: 0,
+              paidInterest: 0,
+              docCharges: 0,
+              totalCollected: 0,
             },
             employees: res.data.employees || [],
           });
@@ -195,6 +222,32 @@ export default function AdminDashboardPage() {
         reportData.grandTotal.totalPaid.toFixed(2),
       ].join(",")
     );
+
+    if (reportData.employeeSummary?.length > 0) {
+      lines.push("", `"Employee-Wise Collection Summary"`, `"Employee","Receipts","Paid Capital","Paid Interest","Doc Charges","Total Collected"`);
+      for (const emp of reportData.employeeSummary) {
+        lines.push(
+          [
+            `"${emp.name}"`,
+            emp.receiptsCount,
+            emp.paidCapital.toFixed(2),
+            emp.paidInterest.toFixed(2),
+            emp.docCharges.toFixed(2),
+            emp.totalCollected.toFixed(2),
+          ].join(",")
+        );
+      }
+      lines.push(
+        [
+          `"Grand Total"`,
+          reportData.employeeGrandTotal?.receiptsCount ?? 0,
+          (reportData.employeeGrandTotal?.paidCapital ?? 0).toFixed(2),
+          (reportData.employeeGrandTotal?.paidInterest ?? 0).toFixed(2),
+          (reportData.employeeGrandTotal?.docCharges ?? 0).toFixed(2),
+          (reportData.employeeGrandTotal?.totalCollected ?? 0).toFixed(2),
+        ].join(",")
+      );
+    }
 
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -283,6 +336,46 @@ export default function AdminDashboardPage() {
       </tr>
     </tbody>
   </table>
+  ${
+    (reportData.employeeSummary?.length ?? 0) > 0
+      ? `<h3 style="margin:24px 0 8px;font-size:15px;">Employee-Wise Collection Summary</h3>
+         <table>
+           <thead>
+             <tr>
+               <th>Employee</th>
+               <th class="num">Receipts</th>
+               <th class="num">Paid Capital</th>
+               <th class="num">Paid Interest</th>
+               <th class="num">Doc Charges</th>
+               <th class="num">Total Collected</th>
+             </tr>
+           </thead>
+           <tbody>
+             ${(reportData.employeeSummary || [])
+               .map(
+                 (emp) => `
+               <tr>
+                 <td><strong>${emp.name}</strong></td>
+                 <td class="num">${emp.receiptsCount}</td>
+                 <td class="num">${emp.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                 <td class="num">${emp.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                 <td class="num">${emp.docCharges.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                 <td class="num"><strong>${emp.totalCollected.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+               </tr>`
+               )
+               .join("")}
+             <tr class="total-row">
+               <td>Grand Total</td>
+               <td class="num">${reportData.employeeGrandTotal?.receiptsCount ?? 0}</td>
+               <td class="num">${(reportData.employeeGrandTotal?.paidCapital ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+               <td class="num">${(reportData.employeeGrandTotal?.paidInterest ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+               <td class="num">${(reportData.employeeGrandTotal?.docCharges ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+               <td class="num">${(reportData.employeeGrandTotal?.totalCollected ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+             </tr>
+           </tbody>
+         </table>`
+      : ""
+  }
   <script>window.onload = function() { window.print(); };</script>
 </body>
 </html>`;
@@ -584,6 +677,109 @@ export default function AdminDashboardPage() {
                   </tr>
                 </tfoot>
               </table>
+            </div>
+          )}
+
+          {/* Employee-Wise Collection Summary (Synced with From/To Dates) */}
+          {!reportLoading && reportData && (reportData.employeeSummary?.length ?? 0) > 0 && (
+            <div className="pt-4 border-t border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm sm:text-base font-bold text-slate-900">
+                    Employee-Wise Collection Summary
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Click an employee row to filter the report above ({formatReportDate(fromDate)} – {formatReportDate(toDate)})
+                  </p>
+                </div>
+                {selectedEmployeeId && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEmployeeId("")}
+                    className="text-xs font-semibold text-emerald-700 hover:underline"
+                  >
+                    Show All Employees
+                  </button>
+                )}
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200/80 rounded-xl">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
+                      <th className="py-2.5 px-3">Employee</th>
+                      <th className="py-2.5 px-3 text-center">Receipts</th>
+                      <th className="py-2.5 px-3 text-right">Paid Capital</th>
+                      <th className="py-2.5 px-3 text-right">Paid Interest</th>
+                      <th className="py-2.5 px-3 text-right">Doc Charges</th>
+                      <th className="py-2.5 px-3 text-right">Total Collected</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {reportData.employeeSummary.map((emp) => {
+                      const isSelected = selectedEmployeeId === emp.employeeId;
+                      return (
+                        <tr
+                          key={emp.employeeId}
+                          onClick={() =>
+                            emp.employeeId !== "unassigned" &&
+                            setSelectedEmployeeId(isSelected ? "" : emp.employeeId)
+                          }
+                          className={`transition-colors ${
+                            emp.employeeId !== "unassigned" ? "cursor-pointer" : ""
+                          } ${
+                            isSelected ? "bg-emerald-50/70" : "hover:bg-slate-50/70"
+                          }`}
+                        >
+                          <td className="py-2.5 px-3">
+                            <p className="font-semibold text-slate-900">{emp.name}</p>
+                            {emp.employeeCode !== "-" && (
+                              <p className="text-[11px] font-mono text-slate-500">
+                                {emp.employeeCode}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-center font-semibold text-slate-700 tabular-nums">
+                            {emp.receiptsCount}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums">
+                            Rs. {emp.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-700 tabular-nums">
+                            Rs. {emp.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-amber-700 tabular-nums">
+                            Rs. {emp.docCharges.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700 tabular-nums">
+                            Rs. {emp.totalCollected.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-emerald-50 border-t-2 border-emerald-300 font-extrabold text-emerald-950">
+                      <td className="py-3 px-3">Grand Total</td>
+                      <td className="py-3 px-3 text-center tabular-nums">
+                        {reportData.employeeGrandTotal.receiptsCount}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">
+                        Rs. {reportData.employeeGrandTotal.paidCapital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">
+                        Rs. {reportData.employeeGrandTotal.paidInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">
+                        Rs. {reportData.employeeGrandTotal.docCharges.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-3 text-right text-sm text-emerald-700 tabular-nums">
+                        Rs. {reportData.employeeGrandTotal.totalCollected.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
           )}
         </div>

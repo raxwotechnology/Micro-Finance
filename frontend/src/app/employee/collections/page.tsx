@@ -751,22 +751,22 @@ function EmployeeCollectPaymentContent() {
     }
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 12 : 16);
+    doc.setFontSize(isThermal ? 14 : 18);
     doc.text("LAEL Investment", pageWidth / 2, y, { align: "center" });
-    y += isThermal ? 4.5 : 6;
-    doc.setFontSize(isThermal ? 8.5 : 11);
+    y += isThermal ? 5.5 : 7;
+    doc.setFontSize(isThermal ? 10 : 12.5);
     doc.setFont("helvetica", "normal");
     doc.text("PAYMENT RECEIPT", pageWidth / 2, y, { align: "center" });
-    y += isThermal ? 3.5 : 5;
+    y += isThermal ? 4 : 5.5;
     doc.line(marginX, y, pageWidth - marginX, y);
-    y += isThermal ? 5 : 7;
+    y += isThermal ? 5.5 : 7.5;
 
     const addRow = (label: string, value: string, bold = false) => {
       doc.setFont("helvetica", bold ? "bold" : "normal");
-      doc.setFontSize(isThermal ? 8 : 10);
+      doc.setFontSize(isThermal ? 9.5 : 11.5);
       doc.text(label, marginX, y);
       doc.text(value, pageWidth - marginX, y, { align: "right", maxWidth: contentWidth * 0.6 });
-      y += isThermal ? 4.8 : 6.5;
+      y += isThermal ? 5.6 : 7.2;
     };
 
     addRow("Receipt No:", savedReceipt.receiptNo, true);
@@ -777,7 +777,7 @@ function EmployeeCollectPaymentContent() {
     y += isThermal ? 4.5 : 6;
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 8 : 10);
+    doc.setFontSize(isThermal ? 9.5 : 11.5);
     doc.text("CUSTOMER DETAILS", marginX, y);
     y += isThermal ? 4.5 : 6;
     addRow("Name:", savedReceipt.customerName);
@@ -789,7 +789,7 @@ function EmployeeCollectPaymentContent() {
     y += isThermal ? 4.5 : 6;
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 8 : 10);
+    doc.setFontSize(isThermal ? 9.5 : 11.5);
     doc.text("PAYMENT DETAILS", marginX, y);
     y += isThermal ? 4.5 : 6;
     addRow("Principal:", `Rs. ${savedReceipt.capitalPaid.toFixed(2)}`);
@@ -809,7 +809,7 @@ function EmployeeCollectPaymentContent() {
     y += isThermal ? 4.5 : 6;
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 8 : 10);
+    doc.setFontSize(isThermal ? 9.5 : 11.5);
     doc.text("LOAN SUMMARY", marginX, y);
     y += isThermal ? 4.5 : 6;
     addRow("Loan Amount:", `Rs. ${savedReceipt.loanAmount.toLocaleString()}`);
@@ -867,20 +867,20 @@ function EmployeeCollectPaymentContent() {
       max-width: ${isThermal ? "72mm" : "700px"};
       color: #000000;
       background: #ffffff;
-      font-size: ${isThermal ? "11px" : "13px"};
-      line-height: 1.45;
+      font-size: ${isThermal ? "13px" : "15px"};
+      line-height: 1.5;
     }
     .header { text-align: center; border-bottom: 1px dashed #000000; padding-bottom: 10px; margin-bottom: 10px; }
-    .logo { width: ${isThermal ? "44px" : "60px"}; height: ${isThermal ? "44px" : "60px"}; border-radius: 50%; object-fit: cover; margin: 0 auto 6px; display: block; border: 1px solid #000000; filter: grayscale(100%) contrast(115%); }
-    .company { font-size: ${isThermal ? "14px" : "20px"}; font-weight: 800; margin: 0; color: #000000; }
-    .sub { font-size: ${isThermal ? "10px" : "12px"}; color: #262626; margin: 2px 0; }
-    .title { font-size: ${isThermal ? "11px" : "13px"}; font-weight: 700; margin-top: 4px; letter-spacing: 0.5px; color: #000000; }
+    .logo { width: ${isThermal ? "48px" : "64px"}; height: ${isThermal ? "48px" : "64px"}; border-radius: 50%; object-fit: cover; margin: 0 auto 6px; display: block; border: 1px solid #000000; filter: grayscale(100%) contrast(115%); }
+    .company { font-size: ${isThermal ? "17px" : "22px"}; font-weight: 800; margin: 0; color: #000000; }
+    .sub { font-size: ${isThermal ? "12px" : "13.5px"}; color: #262626; margin: 2px 0; }
+    .title { font-size: ${isThermal ? "13px" : "15px"}; font-weight: 700; margin-top: 4px; letter-spacing: 0.5px; color: #000000; }
     .section { border-bottom: 1px dashed #000000; padding: 8px 0; }
-    .sec-title { font-size: ${isThermal ? "10px" : "11px"}; font-weight: 700; color: #262626; text-transform: uppercase; margin-bottom: 4px; }
-    .row { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
+    .sec-title { font-size: ${isThermal ? "11.5px" : "12.5px"}; font-weight: 700; color: #262626; text-transform: uppercase; margin-bottom: 4px; }
+    .row { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; }
     .bold { font-weight: 700; }
-    .total { font-size: ${isThermal ? "13px" : "16px"}; font-weight: 800; border-top: 1px solid #000000; padding-top: 6px; margin-top: 6px; }
-    .footer { text-align: center; padding-top: 10px; font-size: ${isThermal ? "10px" : "12px"}; color: #262626; }
+    .total { font-size: ${isThermal ? "15.5px" : "18px"}; font-weight: 800; border-top: 1px solid #000000; padding-top: 6px; margin-top: 6px; }
+    .footer { text-align: center; padding-top: 10px; font-size: ${isThermal ? "11.5px" : "13.5px"}; color: #262626; }
     @media print { body { padding: 0; } }
   </style>
 </head>
@@ -1201,23 +1201,23 @@ function EmployeeCollectPaymentContent() {
               </div>
 
               {/* Full Visible Payment Receipt / Bill (Black & White) */}
-              <div className="rounded-2xl border border-black bg-white text-black overflow-hidden text-xs shadow-xs">
+              <div className="rounded-2xl border border-black bg-white text-black overflow-hidden text-sm shadow-xs">
                 {/* Bill Header */}
                 <div className="bg-white border-b border-dashed border-black px-5 py-4 text-center space-y-1">
-                  <div className="w-11 h-11 mx-auto rounded-full bg-white border border-black overflow-hidden">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-white border border-black overflow-hidden">
                     <img
                       src="/images/logo.jpg"
                       alt="LAEL Investment Logo"
                       className="w-full h-full object-cover grayscale contrast-125"
                     />
                   </div>
-                  <h3 className="text-base font-extrabold text-black tracking-tight">
+                  <h3 className="text-lg font-extrabold text-black tracking-tight">
                     LAEL Investment
                   </h3>
-                  <p className="text-[11px] font-medium text-neutral-700">
+                  <p className="text-xs font-medium text-neutral-700">
                     මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
                   </p>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-black pt-1">
+                  <p className="text-xs font-bold uppercase tracking-wider text-black pt-1">
                     ගෙවීම් බිල්පත / PAYMENT RECEIPT
                   </p>
                 </div>
@@ -1291,7 +1291,7 @@ function EmployeeCollectPaymentContent() {
                     )}
                     <div className="flex justify-between pt-2 border-t border-black">
                       <span className="font-bold text-black">මුළු ගෙවීම / TOTAL PAID</span>
-                      <span className="font-extrabold text-black text-sm tabular-nums">Rs. {savedReceipt.todayPaid.toFixed(2)}</span>
+                      <span className="font-extrabold text-black text-base tabular-nums">Rs. {savedReceipt.todayPaid.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-[11px] text-neutral-600 pt-0.5">
                       <span>Method: Cash</span>
@@ -1343,14 +1343,14 @@ function EmployeeCollectPaymentContent() {
                   )}
                   <div className="flex justify-between pt-1">
                     <span className="font-bold text-black">ඉතිරි මුදල / Forward Balance</span>
-                    <span className="font-extrabold text-black text-sm tabular-nums">
+                    <span className="font-extrabold text-black text-base tabular-nums">
                       Rs. {savedReceipt.forwardBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
 
                 {/* Bill Footer */}
-                <div className="px-5 py-3 text-center text-[11px] text-neutral-700 space-y-0.5 bg-white">
+                <div className="px-5 py-3 text-center text-xs text-neutral-700 space-y-0.5 bg-white">
                   <p>Need help? Contact: 0719040639 | WhatsApp: 0713031236</p>
                   <p className="font-bold text-black">ස්තුතියි! / Thank You!</p>
                 </div>
