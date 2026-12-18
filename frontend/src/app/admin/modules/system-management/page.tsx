@@ -149,6 +149,15 @@ export default function SystemManagementHubPage() {
     role: "employee" as "admin" | "employee" | "customer",
   });
   const [creatingUser, setCreatingUser] = useState(false);
+  const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
+  const [editUserForm, setEditUserForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    role: "admin" as "admin" | "employee" | "customer",
+    newPassword: "",
+  });
+  const [savingUserEdit, setSavingUserEdit] = useState(false);
 
   // Audit Logs state
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -295,6 +304,44 @@ export default function SystemManagementHubPage() {
     } else {
       showBanner("error", res.error || "Failed to update user");
     }
+  };
+
+  const handleOpenEditUser = (user: UserAccount) => {
+    setEditingUser(user);
+    setEditUserForm({
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      newPassword: "",
+    });
+  };
+
+  const handleSaveUserEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSavingUserEdit(true);
+    const payload: Record<string, unknown> = {
+      userId: editingUser._id,
+      name: editUserForm.name,
+      email: editUserForm.email,
+      phone: editUserForm.phone,
+      role: editUserForm.role,
+    };
+    if (editUserForm.newPassword.trim()) {
+      payload.newPassword = editUserForm.newPassword.trim();
+    }
+    const res = await api.patch<{ user: UserAccount }>("/system-settings/users", payload);
+    if (res.data?.user) {
+      setUsers((prev) =>
+        prev.map((u) => (u._id === editingUser._id ? res.data!.user : u))
+      );
+      showBanner("success", `Updated account for ${res.data.user.email}`);
+      setEditingUser(null);
+    } else {
+      showBanner("error", res.error || "Failed to update user");
+    }
+    setSavingUserEdit(false);
   };
 
   const handleDeleteUser = async (user: UserAccount) => {
@@ -573,6 +620,13 @@ export default function SystemManagementHubPage() {
                         <td className="px-4 py-3 text-right space-x-2">
                           <button
                             type="button"
+                            onClick={() => handleOpenEditUser(u)}
+                            className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-emerald-200 hover:bg-emerald-50 text-emerald-700"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleToggleUserStatus(u)}
                             className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700"
                           >
@@ -592,6 +646,99 @@ export default function SystemManagementHubPage() {
                 </tbody>
               </table>
             </div>
+
+            {/* Edit User Modal */}
+            {editingUser && (
+              <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+                <form
+                  onSubmit={handleSaveUserEdit}
+                  className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <h4 className="text-base font-bold text-slate-900">Edit User Account</h4>
+                      <p className="text-xs text-slate-500">Update email, password, or profile details</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser(null)}
+                      className="text-xs font-semibold text-slate-400 hover:text-slate-700 px-2 py-1"
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 text-sm">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        required
+                        value={editUserForm.name}
+                        onChange={(e) => setEditUserForm((p) => ({ ...p, name: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Email Address</label>
+                      <input
+                        type="email"
+                        required
+                        value={editUserForm.email}
+                        onChange={(e) => setEditUserForm((p) => ({ ...p, email: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                        <input
+                          type="text"
+                          required
+                          value={editUserForm.phone}
+                          onChange={(e) => setEditUserForm((p) => ({ ...p, phone: e.target.value }))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">Role</label>
+                        <select
+                          value={editUserForm.role}
+                          onChange={(e) => setEditUserForm((p) => ({ ...p, role: e.target.value as any }))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                        >
+                          <option value="admin">Admin</option>
+                          <option value="employee">Employee</option>
+                          <option value="customer">Customer</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        New Password <span className="font-normal text-slate-400">(leave blank to keep current)</span>
+                      </label>
+                      <input
+                        type="password"
+                        minLength={6}
+                        placeholder="Min 6 characters"
+                        value={editUserForm.newPassword}
+                        onChange={(e) => setEditUserForm((p) => ({ ...p, newPassword: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setEditingUser(null)}>
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" isLoading={savingUserEdit}>
+                      {savingUserEdit ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            )}
           </div>
         );
 
@@ -1032,6 +1179,99 @@ export default function SystemManagementHubPage() {
                 </tbody>
               </table>
             </div>
+
+            {/* Edit User Modal */}
+            {editingUser && (
+              <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+                <form
+                  onSubmit={handleSaveUserEdit}
+                  className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <h4 className="text-base font-bold text-slate-900">Edit User Account</h4>
+                      <p className="text-xs text-slate-500">Update email, password, or profile details</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser(null)}
+                      className="text-xs font-semibold text-slate-400 hover:text-slate-700 px-2 py-1"
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 text-sm">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        required
+                        value={editUserForm.name}
+                        onChange={(e) => setEditUserForm((p) => ({ ...p, name: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Email Address</label>
+                      <input
+                        type="email"
+                        required
+                        value={editUserForm.email}
+                        onChange={(e) => setEditUserForm((p) => ({ ...p, email: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                        <input
+                          type="text"
+                          required
+                          value={editUserForm.phone}
+                          onChange={(e) => setEditUserForm((p) => ({ ...p, phone: e.target.value }))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">Role</label>
+                        <select
+                          value={editUserForm.role}
+                          onChange={(e) => setEditUserForm((p) => ({ ...p, role: e.target.value as any }))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                        >
+                          <option value="admin">Admin</option>
+                          <option value="employee">Employee</option>
+                          <option value="customer">Customer</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        New Password <span className="font-normal text-slate-400">(leave blank to keep current)</span>
+                      </label>
+                      <input
+                        type="password"
+                        minLength={6}
+                        placeholder="Min 6 characters"
+                        value={editUserForm.newPassword}
+                        onChange={(e) => setEditUserForm((p) => ({ ...p, newPassword: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setEditingUser(null)}>
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" isLoading={savingUserEdit}>
+                      {savingUserEdit ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            )}
           </div>
         );
 

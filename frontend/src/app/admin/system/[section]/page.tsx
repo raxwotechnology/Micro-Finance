@@ -125,9 +125,11 @@ function SystemSectionContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              <tr><td className="py-3 px-4 font-bold">Admin</td><td className="py-3 px-4">Loan Approval</td><td className="py-3 px-4">LN1002</td><td className="py-3 px-4">2026-12-03 15:40</td></tr>
-              <tr><td className="py-3 px-4 font-bold">Admin</td><td className="py-3 px-4">Cash Handover Verified</td><td className="py-3 px-4">HO-0001</td><td className="py-3 px-4">2026-12-03 14:15</td></tr>
-              <tr><td className="py-3 px-4 font-bold">Employee A</td><td className="py-3 px-4">User Login</td><td className="py-3 px-4">EMP-001</td><td className="py-3 px-4">2026-12-03 08:05</td></tr>
+              <tr>
+                <td colSpan={4} className="py-6 px-4 text-center text-slate-500">
+                  No audit log entries recorded.
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>

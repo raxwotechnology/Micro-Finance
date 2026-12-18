@@ -96,7 +96,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { userId, isActive, role, newPassword } = body;
+    const { userId, name, email, phone, isActive, role, newPassword } = body;
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -106,6 +106,31 @@ export async function PATCH(req: NextRequest) {
     const user = await User.findById(userId);
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (typeof name === "string" && name.trim()) {
+      user.name = name.trim();
+    }
+
+    if (typeof phone === "string" && phone.trim()) {
+      user.phone = phone.trim();
+    }
+
+    if (typeof email === "string" && email.trim()) {
+      const normalizedEmail = email.toLowerCase().trim();
+      if (normalizedEmail !== user.email) {
+        const existing = await User.findOne({
+          email: normalizedEmail,
+          _id: { $ne: user._id },
+        });
+        if (existing) {
+          return NextResponse.json(
+            { error: "A user with this email already exists" },
+            { status: 409 }
+          );
+        }
+        user.email = normalizedEmail;
+      }
     }
 
     if (typeof isActive === "boolean") {
@@ -122,8 +147,14 @@ export async function PATCH(req: NextRequest) {
       user.role = role;
     }
 
-    if (newPassword && String(newPassword).trim().length >= 6) {
-      user.password = await hashPassword(String(newPassword).trim());
+    if (typeof newPassword === "string" && newPassword.trim().length > 0) {
+      if (newPassword.trim().length < 6) {
+        return NextResponse.json(
+          { error: "New password must be at least 6 characters" },
+          { status: 400 }
+        );
+      }
+      user.password = await hashPassword(newPassword.trim());
     }
 
     await user.save();

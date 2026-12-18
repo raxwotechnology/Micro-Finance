@@ -68,20 +68,6 @@ export default function LoginPage() {
     }
   }
 
-  const fillDemo = (role: RoleTab) => {
-    setSelectedRole(role);
-    if (role === "admin") {
-      setEmail("admin@microfinance.lk");
-      setPassword("admin123");
-    } else if (role === "employee") {
-      setEmail("employee@microfinance.lk");
-      setPassword("employee123");
-    } else {
-      setEmail("customer@microfinance.lk");
-      setPassword("customer123");
-    }
-  };
-
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-5xl bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
@@ -151,7 +137,7 @@ export default function LoginPage() {
               <button
                 key={r}
                 type="button"
-                onClick={() => fillDemo(r)}
+                onClick={() => setSelectedRole(r)}
                 className={`py-2 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${
                   selectedRole === r
                     ? "bg-white text-emerald-700 shadow-xs"
@@ -240,26 +226,6 @@ export default function LoginPage() {
               {loading ? "Signing In..." : "Sign In"}
             </Button>
           </form>
-
-          {/* Quick Demo Fill */}
-          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Quick Demo Credentials
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {(["admin", "employee", "customer"] as const).map((r) => (
-                <Button
-                  key={r}
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => fillDemo(r)}
-                  className="capitalize"
-                >
-                  {r}
-                </Button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>
