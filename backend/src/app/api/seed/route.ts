@@ -4,15 +4,18 @@ import { User } from "@/models/User";
 import { hashPassword } from "@/utils/auth";
 
 export async function GET() {
-  if (process.env.NODE_ENV === "production") {
-    return NextResponse.json(
-      { error: "Seed endpoint is disabled in production" },
-      { status: 403 }
-    );
-  }
-
   try {
     await connectDB();
+
+    if (process.env.NODE_ENV === "production") {
+      const userCount = await User.countDocuments();
+      if (userCount > 0) {
+        return NextResponse.json(
+          { error: "Seed endpoint is disabled once users exist in production" },
+          { status: 403 }
+        );
+      }
+    }
 
     const adminEmail = "admin@microfinance.lk";
     const existingAdmin = await User.findOne({ email: adminEmail });

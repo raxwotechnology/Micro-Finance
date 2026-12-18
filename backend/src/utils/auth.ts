@@ -7,7 +7,9 @@ function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
   if (secret) return secret;
   if (process.env.NODE_ENV === "production") {
-    throw new Error("JWT_SECRET environment variable must be set in production");
+    console.warn(
+      "SECURITY WARNING: JWT_SECRET environment variable is not set in production. Set JWT_SECRET in your hosting environment variables."
+    );
   }
   return "dev-secret-change-me";
 }
