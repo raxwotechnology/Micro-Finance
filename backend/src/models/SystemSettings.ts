@@ -21,6 +21,15 @@ export interface ISystemSettings extends Document {
   employeeIDPrefix?: string;
   paymentIDPrefix?: string;
   maintenanceMode?: boolean;
+  receiptHeaderTitle?: string;
+  receiptFooterText?: string;
+  receiptPaperSize?: "80mm" | "A4";
+  showLogoOnReceipt?: boolean;
+  showCollectorOnReceipt?: boolean;
+  receiptContactPhone?: string;
+  receiptWhatsApp?: string;
+  rolePermissions?: Record<string, Record<string, boolean>>;
+  lastBackupAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +60,46 @@ const SystemSettingsSchema = new Schema<ISystemSettings>(
     employeeIDPrefix: { type: String, default: "EMP" },
     paymentIDPrefix: { type: String, default: "PAY" },
     maintenanceMode: { type: Boolean, default: false },
+    receiptHeaderTitle: { type: String, default: "LAEL Investment", trim: true },
+    receiptFooterText: { type: String, default: "Thank You!", trim: true },
+    receiptPaperSize: { type: String, enum: ["80mm", "A4"], default: "80mm" },
+    showLogoOnReceipt: { type: Boolean, default: true },
+    showCollectorOnReceipt: { type: Boolean, default: true },
+    receiptContactPhone: { type: String, default: "0719040639", trim: true },
+    receiptWhatsApp: { type: String, default: "0713031236", trim: true },
+    rolePermissions: {
+      type: Schema.Types.Mixed,
+      default: {
+        admin: {
+          manageCustomers: true,
+          createLoans: true,
+          approveLoans: true,
+          collectPayments: true,
+          viewReports: true,
+          manageHolidays: true,
+          manageSystemSettings: true,
+        },
+        employee: {
+          manageCustomers: true,
+          createLoans: true,
+          approveLoans: false,
+          collectPayments: true,
+          viewReports: false,
+          manageHolidays: false,
+          manageSystemSettings: false,
+        },
+        customer: {
+          manageCustomers: false,
+          createLoans: false,
+          approveLoans: false,
+          collectPayments: false,
+          viewReports: false,
+          manageHolidays: false,
+          manageSystemSettings: false,
+        },
+      },
+    },
+    lastBackupAt: { type: Date },
   },
   { timestamps: true }
 );

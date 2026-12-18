@@ -45,11 +45,12 @@ export default function PayrollProcessingPage() {
   const [bonus, setBonus] = useState(0);
   const [deductions, setDeductions] = useState(0);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(paymentMethods[0]);
+  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [selectedBank, setSelectedBank] = useState<any>(null);
   const [paymentDate, setPaymentDate] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
@@ -62,7 +63,22 @@ export default function PayrollProcessingPage() {
 
   useEffect(() => {
     fetchEmployees();
+    fetchBankAccounts();
   }, []);
+
+  const fetchBankAccounts = async () => {
+    try {
+      const res = await fetch(`${apiUrl}/bank-accounts`);
+      const data = await res.json();
+      const active = (data.bankAccounts || []).filter((b: any) => b.status === "active");
+      setBankAccounts(active);
+      if (active.length > 0) {
+        setSelectedBank(active[0]);
+      }
+    } catch (error) {
+      console.error("Failed to fetch bank accounts:", error);
+    }
+  };
 
   const fetchEmployees = async () => {
     setLoading(true);
@@ -78,7 +94,6 @@ export default function PayrollProcessingPage() {
           setAllowances(data.employees[0].allowances || 0);
           setBonus(data.employees[0].bonus || 0);
           setDeductions(data.employees[0].deductions || 0);
-          setSelectedBank(data.employees[0].banks?.[0] || null);
         }
       }
     } catch (error) {
@@ -95,7 +110,6 @@ export default function PayrollProcessingPage() {
       setAllowances(selectedEmployee.allowances || 0);
       setBonus(selectedEmployee.bonus || 0);
       setDeductions(selectedEmployee.deductions || 0);
-      setSelectedBank(selectedEmployee.banks?.[0] || null);
     }
   }, [selectedEmployee]);
 
@@ -119,6 +133,8 @@ export default function PayrollProcessingPage() {
           bonus,
           deductions,
           paymentMethod: selectedPaymentMethod.id,
+          bankAccountId:
+            selectedPaymentMethod.id === "bank-transfer" ? selectedBank?._id : undefined,
           paymentDate,
           referenceNumber: referenceNumber || undefined,
           notes,
@@ -134,9 +150,18 @@ export default function PayrollProcessingPage() {
         return;
       }
       if (status === "approved") {
-        setShowSuccessModal(true);
+        const empName =
+          selectedEmployee?.fullName || selectedEmployee?.name || "Employee";
+        setSuccessMessage(
+          `Payment Successful! Rs. ${net.toLocaleString()} has been processed for ${empName}.`
+        );
+        if (selectedPaymentMethod.id === "bank-transfer") {
+          fetchBankAccounts();
+        }
+        setTimeout(() => setSuccessMessage(null), 6000);
       } else {
-        alert("Payroll draft saved successfully.");
+        setSuccessMessage("Payroll draft saved successfully.");
+        setTimeout(() => setSuccessMessage(null), 4000);
       }
     } catch (error) {
       console.error(error);
@@ -401,7 +426,6 @@ export default function PayrollProcessingPage() {
       pdf.text(`Generated on ${paymentDate}`, pageWidth / 2, y, { align: 'center' });
 
       pdf.save(`Payslip_${selectedEmployee.employeeId || selectedEmployee.id || 'unknown'}_${selectedMonth}_${selectedYear}.pdf`);
-      setShowSuccessModal(false);
     } catch (error) {
       console.error("Error generating PDF:", error);
       alert("Error generating PDF. Please try again.");
@@ -428,6 +452,18 @@ export default function PayrollProcessingPage() {
         { label: "Payroll Processing" },
       ]}
     >
+      {successMessage && (
+        <div className="mb-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold flex items-center justify-between gap-3">
+          <span>✅ {successMessage}</span>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs text-xs space-y-4">
           <div className="grid grid-cols-3 gap-4">
@@ -556,33 +592,38 @@ export default function PayrollProcessingPage() {
               <div className="space-y-2">
                 <label className="block text-slate-600 font-semibold">Select Bank</label>
                 <select
-                  value={selectedBank?.id || ""}
+                  value={selectedBank?._id || ""}
                   onChange={(e) => {
-                    const bank = selectedEmployee?.banks?.find((b: any) => b.id === e.target.value);
+                    const bank = bankAccounts.find((b: any) => b._id === e.target.value);
                     if (bank) setSelectedBank(bank);
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 font-semibold bg-white"
                 >
-                  {selectedEmployee?.banks?.map((bank: any) => (
-                    <option key={bank.id} value={bank.id}>
-                      {bank.name} · {bank.account}
-                    </option>
-                  ))}
+                  {bankAccounts.length === 0 ? (
+                    <option value="">No active bank accounts</option>
+                  ) : (
+                    bankAccounts.map((bank: any) => (
+                      <option key={bank._id} value={bank._id}>
+                        {bank.accountName} ({bank.bankName}) · Rs.{" "}
+                        {Number(bank.currentBalance || 0).toLocaleString()}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
               <div className="border-t border-slate-100 pt-3 space-y-2.5">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Bank Name</span>
-                  <span className="font-semibold">{selectedBank?.name}</span>
+                  <span className="font-semibold">{selectedBank?.bankName || "-"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Branch</span>
-                  <span className="font-semibold">{selectedBank?.branch}</span>
+                  <span className="font-semibold">{selectedBank?.branch || "-"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Account Number</span>
-                  <span className="font-semibold">{selectedBank?.account}</span>
+                  <span className="font-semibold">{selectedBank?.accountNumber || "-"}</span>
                 </div>
               </div>
             </>
@@ -647,45 +688,6 @@ export default function PayrollProcessingPage() {
           </div>
         </div>
       </div>
-
-      {showSuccessModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl">
-            <div className="text-center mb-6">
-              <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">✅</span>
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-2">Payment Successful!</h3>
-              <p className="text-slate-600">
-                Payment of <span className="font-bold text-deep-green">Rs. {net.toLocaleString()}</span> has been processed for <span className="font-semibold">{selectedEmployee?.fullName || selectedEmployee?.name || "Employee"}</span>
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              <button
-                onClick={handleDownloadPDF}
-                className="w-full px-5 py-3 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold flex items-center justify-center gap-2"
-              >
-                <span>📄</span>
-                Download Payslip (PDF)
-              </button>
-              <button
-                onClick={handlePrint}
-                className="w-full px-5 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold flex items-center justify-center gap-2"
-              >
-                <span>🖨️</span>
-                Print Payslip
-              </button>
-              <button
-                onClick={() => setShowSuccessModal(false)}
-                className="w-full px-5 py-3 rounded-xl text-slate-500 hover:text-slate-700 font-semibold"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </DashboardShell>
   );
 }

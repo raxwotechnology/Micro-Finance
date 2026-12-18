@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Expense } from "@/models/Expense";
+import { BankAccount } from "@/models/BankAccount";
+import { Transaction } from "@/models/Transaction";
 import { requireAuth, requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
@@ -23,10 +25,20 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) return authErrorResponse();
   try {
     const body = await req.json();
-    const { employeeId, category, amount, description } = body;
+    const {
+      employeeId,
+      category,
+      amount,
+      description,
+      date,
+      status,
+      paymentMethod = "cash",
+      bankAccountId,
+    } = body;
 
     if (!category || !amount || !description) {
       return NextResponse.json(
@@ -35,12 +47,68 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return NextResponse.json(
+        { error: "Amount must be greater than 0" },
+        { status: 400 }
+      );
+    }
+
+    const isAdmin = auth.role === "admin";
+    const finalStatus = isAdmin ? (status || "approved") : "pending";
+    const finalMethod = paymentMethod === "bank" ? "bank" : "cash";
+
     await connectDB();
+
+    if (finalStatus === "approved" && finalMethod === "bank") {
+      if (!bankAccountId) {
+        return NextResponse.json(
+          { error: "Please select a bank account for bank payment" },
+          { status: 400 }
+        );
+      }
+      const bankAccount = await BankAccount.findById(bankAccountId);
+      if (!bankAccount) {
+        return NextResponse.json(
+          { error: "Bank account not found" },
+          { status: 404 }
+        );
+      }
+      if (bankAccount.currentBalance < numericAmount) {
+        return NextResponse.json(
+          {
+            error: `Insufficient balance in ${bankAccount.accountName} (Available: Rs. ${bankAccount.currentBalance.toLocaleString()})`,
+          },
+          { status: 400 }
+        );
+      }
+
+      bankAccount.currentBalance =
+        Math.round((bankAccount.currentBalance - numericAmount) * 100) / 100;
+      await bankAccount.save();
+
+      await Transaction.create({
+        transactionId: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        bankAccountId: bankAccount._id,
+        type: "expense",
+        amount: numericAmount,
+        description: `Expense - ${description}`,
+        reference: category,
+        balanceAfter: bankAccount.currentBalance,
+        status: "posted",
+      });
+    }
+
     const expense = await Expense.create({
       employeeId: employeeId || undefined,
       category,
-      amount: Number(amount),
+      amount: numericAmount,
       description,
+      date: date ? new Date(date) : new Date(),
+      status: finalStatus,
+      paymentMethod: finalMethod,
+      bankAccountId: finalMethod === "bank" && bankAccountId ? bankAccountId : undefined,
     });
 
     return NextResponse.json({ expense }, { status: 201 });
@@ -65,6 +133,44 @@ export async function PATCH(req: NextRequest) {
     }
 
     await connectDB();
+    const existing = await Expense.findById(expenseId);
+    if (!existing) {
+      return NextResponse.json({ error: "Expense not found" }, { status: 404 });
+    }
+
+    if (
+      existing.status !== "approved" &&
+      status === "approved" &&
+      existing.paymentMethod === "bank" &&
+      existing.bankAccountId
+    ) {
+      const bankAccount = await BankAccount.findById(existing.bankAccountId);
+      if (bankAccount) {
+        if (bankAccount.currentBalance < existing.amount) {
+          return NextResponse.json(
+            {
+              error: `Insufficient balance in ${bankAccount.accountName}`,
+            },
+            { status: 400 }
+          );
+        }
+        bankAccount.currentBalance =
+          Math.round((bankAccount.currentBalance - existing.amount) * 100) / 100;
+        await bankAccount.save();
+
+        await Transaction.create({
+          transactionId: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          bankAccountId: bankAccount._id,
+          type: "expense",
+          amount: existing.amount,
+          description: `Expense - ${existing.description}`,
+          reference: existing.category,
+          balanceAfter: bankAccount.currentBalance,
+          status: "posted",
+        });
+      }
+    }
+
     const expense = await Expense.findByIdAndUpdate(
       expenseId,
       { status },

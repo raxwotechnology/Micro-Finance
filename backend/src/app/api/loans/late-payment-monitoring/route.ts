@@ -4,6 +4,7 @@ import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { InterestSettings } from "@/models/InterestSettings";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { getHolidayContext, countWorkingDaysBetween } from "@/utils/holidays";
 
 export async function GET(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
@@ -13,8 +14,12 @@ export async function GET(req: NextRequest) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // Fetch interest settings
-    let settings = await InterestSettings.findOne();
+    // Fetch interest settings & holiday context
+    const [existingSettings, holidayCtx] = await Promise.all([
+      InterestSettings.findOne(),
+      getHolidayContext(),
+    ]);
+    let settings = existingSettings;
     if (!settings) {
       settings = await InterestSettings.create({});
     }
@@ -65,14 +70,17 @@ export async function GET(req: NextRequest) {
       const lateInterestAmount = schedule.lateInterestAmount || 0;
       const totalOutstandingAmount = schedule.totalOutstanding || (overdueAmount + lateInterestAmount);
 
-      // Only count if due date has passed
-      if (today > dueDate) {
+      // Only count if due date has passed and at least 1 working day has elapsed
+      const workingDaysSinceDue = countWorkingDaysBetween(dueDate, today, holidayCtx);
+      const pastGrace = workingDaysSinceDue > loanGracePeriodDays;
+
+      if (today > dueDate && workingDaysSinceDue > 0) {
         totalOverdueAmount += overdueAmount;
         totalLateInterestAmount += lateInterestAmount;
         totalOutstanding += totalOutstandingAmount;
         missedInstallmentsCount++;
 
-        if (today <= gracePeriodEndDate) {
+        if (!pastGrace) {
           customersWithinGracePeriod++;
         } else {
           customersExceedingGracePeriod++;
@@ -91,8 +99,8 @@ export async function GET(req: NextRequest) {
           lateInterestAmount,
           totalOutstanding: totalOutstandingAmount,
           status: schedule.status,
-          withinGracePeriod: today <= gracePeriodEndDate,
-          pastGracePeriod: today > gracePeriodEndDate,
+          withinGracePeriod: !pastGrace,
+          pastGracePeriod: pastGrace,
         });
       }
     }

@@ -23,10 +23,11 @@ export async function GET(req: NextRequest) {
       status: { $in: ["paid", "partial"] },
     });
 
-    // Fetch cash expenses (we'll assume all expenses are cash for now)
+    // Fetch cash expenses (exclude bank-paid expenses)
     const cashExpenses = await Expense.find({
       date: { $gte: startDate, $lte: endDate },
       status: "approved",
+      paymentMethod: { $ne: "bank" },
     });
 
     const totalCashIn = cashCollections.reduce((sum, coll) => sum + coll.totalReceived, 0);
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
     const previousExpenses = await Expense.find({
       date: { $gte: previousDayStart, $lte: previousDayEnd },
       status: "approved",
+      paymentMethod: { $ne: "bank" },
     });
 
     const previousCashIn = previousCollections.reduce((sum, coll) => sum + coll.totalReceived, 0);

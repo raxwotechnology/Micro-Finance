@@ -4,6 +4,7 @@ import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { InterestSettings } from "@/models/InterestSettings";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { getHolidayContext, countWorkingDaysBetween } from "@/utils/holidays";
 
 interface LateInterestCalculation {
   installmentId: string;
@@ -40,8 +41,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Loan not found" }, { status: 404 });
     }
 
-    // Fetch interest settings
-    let settings = await InterestSettings.findOne();
+    // Fetch interest settings & holiday context
+    const [existingSettings, holidayCtx] = await Promise.all([
+      InterestSettings.findOne(),
+      getHolidayContext(),
+    ]);
+    let settings = existingSettings;
     if (!settings) {
       settings = await InterestSettings.create({});
     }
@@ -88,12 +93,9 @@ export async function POST(req: NextRequest) {
       const gracePeriodEndDate = new Date(dueDate);
       gracePeriodEndDate.setDate(gracePeriodEndDate.getDate() + gracePeriodDays);
 
-      // Calculate overdue days
-      let overdueDays = 0;
-      if (today > gracePeriodEndDate) {
-        const diffTime = today.getTime() - gracePeriodEndDate.getTime();
-        overdueDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      }
+      // Calculate overdue days excluding company holidays & weekly offs
+      const workingDaysSinceDue = countWorkingDaysBetween(dueDate, today, holidayCtx);
+      const overdueDays = Math.max(0, workingDaysSinceDue - gracePeriodDays);
 
       // Calculate overdue amount (remaining installment balance)
       const overdueAmount = Math.max(0, schedule.amount - schedule.paidAmount);

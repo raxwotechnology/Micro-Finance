@@ -84,6 +84,22 @@ export const ADMIN_MODULES: AdminModule[] = [
     ],
   },
   {
+    slug: "company-holidays",
+    title: "Company Holidays",
+    description: "Non-collection days & schedule shifting",
+    icon: "📅",
+    accent: "bg-teal-50 text-teal-700 border-teal-200",
+    summaryMetric: "",
+    subModules: [
+      {
+        title: "Holiday Calendar & Rules",
+        description: "Declare holidays, weekly offs, and shift loan schedules",
+        href: "/admin/holidays",
+        icon: "📅",
+      },
+    ],
+  },
+  {
     slug: "employee-management",
     title: "Employee Management",
     description: "Staff and customer assignments",
@@ -148,7 +164,7 @@ export const ADMIN_MODULES: AdminModule[] = [
       {
         title: "System & Account Settings",
         description: "Manage admin profile, security, and app preferences",
-        href: "/admin/reports",
+        href: "/admin/modules/system-management",
         icon: "🛡️",
       },
     ],

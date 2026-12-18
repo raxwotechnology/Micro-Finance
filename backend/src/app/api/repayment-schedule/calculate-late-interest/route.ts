@@ -4,6 +4,7 @@ import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { InterestSettings } from "@/models/InterestSettings";
 import { Loan } from "@/models/Loan";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { getHolidayContext, countWorkingDaysBetween } from "@/utils/holidays";
 
 export async function POST(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
@@ -12,7 +13,10 @@ export async function POST(req: NextRequest) {
     const { scheduleId } = body;
 
     await connectDB();
-    const settings = await InterestSettings.findOne();
+    const [settings, holidayCtx] = await Promise.all([
+      InterestSettings.findOne(),
+      getHolidayContext(),
+    ]);
 
     if (!settings || !settings.lateInterestEnabled) {
       return NextResponse.json({
@@ -68,10 +72,8 @@ export async function POST(req: NextRequest) {
       const dueDate = new Date(schedule.dueDate);
       dueDate.setHours(0, 0, 0, 0);
 
-      // Calculate overdue days after grace period
-      const daysSinceDue = Math.floor(
-        (today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
+      // Calculate overdue days excluding company holidays & weekly offs
+      const daysSinceDue = countWorkingDaysBetween(dueDate, today, holidayCtx);
 
       const chargeableDays = Math.max(0, daysSinceDue - loanGraceDays);
 

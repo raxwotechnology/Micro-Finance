@@ -16,6 +16,8 @@ export interface IExpense extends Document {
   description: string;
   date: Date;
   status: "pending" | "approved" | "rejected";
+  paymentMethod?: "cash" | "bank";
+  bankAccountId?: mongoose.Types.ObjectId;
   reference?: string;
   payrollMonth?: string;
   createdAt: Date;
@@ -48,6 +50,12 @@ const ExpenseSchema = new Schema<IExpense>(
       enum: ["pending", "approved", "rejected"],
       default: "pending",
     },
+    paymentMethod: {
+      type: String,
+      enum: ["cash", "bank"],
+      default: "cash",
+    },
+    bankAccountId: { type: Schema.Types.ObjectId, ref: "BankAccount" },
     reference: { type: String, trim: true },
     payrollMonth: { type: String, trim: true },
   },

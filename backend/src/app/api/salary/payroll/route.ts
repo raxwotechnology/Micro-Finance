@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import { connectDB } from "@/config/db";
 import { Expense } from "@/models/Expense";
 import { User } from "@/models/User";
+import { BankAccount } from "@/models/BankAccount";
+import { Transaction } from "@/models/Transaction";
 import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
@@ -52,6 +54,7 @@ export async function POST(req: NextRequest) {
       bonus = 0,
       deductions = 0,
       paymentMethod = "bank_transfer",
+      bankAccountId,
       paymentDate,
       referenceNumber,
       notes,
@@ -97,13 +100,52 @@ export async function POST(req: NextRequest) {
       notes ? `notes=${notes}` : null,
     ].filter(Boolean);
 
+    const isApproved = status !== "pending";
+    const isBankTransfer =
+      paymentMethod === "bank-transfer" || paymentMethod === "bank_transfer" || paymentMethod === "bank";
+    const numericAmount = Number(amount);
+
+    if (isApproved && isBankTransfer && bankAccountId) {
+      const bankAccount = await BankAccount.findById(bankAccountId);
+      if (!bankAccount) {
+        return NextResponse.json(
+          { error: "Selected bank account not found" },
+          { status: 404 }
+        );
+      }
+      if (bankAccount.currentBalance < numericAmount) {
+        return NextResponse.json(
+          {
+            error: `Insufficient balance in ${bankAccount.accountName} (Available: Rs. ${bankAccount.currentBalance.toLocaleString()})`,
+          },
+          { status: 400 }
+        );
+      }
+      bankAccount.currentBalance =
+        Math.round((bankAccount.currentBalance - numericAmount) * 100) / 100;
+      await bankAccount.save();
+
+      await Transaction.create({
+        transactionId: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        bankAccountId: bankAccount._id,
+        type: "salary_payment",
+        amount: numericAmount,
+        description: `Salary Payment - ${employee.name} (${payrollMonth})`,
+        reference: referenceNumber || `PAY-${Date.now()}`,
+        balanceAfter: bankAccount.currentBalance,
+        status: "posted",
+      });
+    }
+
     const expense = await Expense.create({
       employeeId,
       category: expenseCategory,
-      amount: Number(amount),
+      amount: numericAmount,
       description: descriptionParts.join(" | "),
       date: paymentDate ? new Date(paymentDate) : new Date(),
-      status: status === "pending" ? "pending" : "approved",
+      status: isApproved ? "approved" : "pending",
+      paymentMethod: isBankTransfer ? "bank" : "cash",
+      bankAccountId: isBankTransfer && bankAccountId ? bankAccountId : undefined,
       reference: referenceNumber || `PAY-${Date.now()}`,
       payrollMonth,
     });

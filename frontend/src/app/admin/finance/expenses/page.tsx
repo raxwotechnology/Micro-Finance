@@ -30,26 +30,50 @@ interface Expense {
   description: string;
   date: string;
   status: string;
+  paymentMethod?: "cash" | "bank";
   reference?: string;
   createdAt: string;
 }
 
+interface BankAccount {
+  _id: string;
+  accountName: string;
+  bankName: string;
+  currentBalance: number;
+  status: string;
+}
+
 export default function ExpenseManagementPage() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     category: "office",
     amount: "",
     description: "",
     date: "",
+    paymentMethod: "cash" as "cash" | "bank",
+    bankAccountId: "",
   });
 
   useEffect(() => {
     setFormData((prev) => ({ ...prev, date: new Date().toISOString().split("T")[0] }));
     fetchExpenses();
+    fetchBankAccounts();
   }, []);
+
+  const fetchBankAccounts = async () => {
+    const res = await api.get<{ bankAccounts: BankAccount[] }>("/bank-accounts");
+    const list = res.data?.bankAccounts || [];
+    const active = list.filter((a) => a.status === "active");
+    setBankAccounts(active);
+    if (active.length > 0) {
+      setFormData((prev) => ({ ...prev, bankAccountId: active[0]._id }));
+    }
+  };
 
   const fetchExpenses = async () => {
     setLoading(true);
@@ -67,6 +91,7 @@ export default function ExpenseManagementPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setErrorMsg("");
 
     try {
       const response = await api.post<{ expense: Expense }>("/expenses", {
@@ -74,24 +99,51 @@ export default function ExpenseManagementPage() {
         amount: Number(formData.amount),
         description: formData.description,
         date: formData.date,
+        status: "approved",
+        paymentMethod: formData.paymentMethod,
+        bankAccountId:
+          formData.paymentMethod === "bank" ? formData.bankAccountId : undefined,
       });
 
-      if (response.data) {
+      if (response.data?.expense) {
         setExpenses([response.data.expense, ...expenses]);
-        setFormData({
+        setFormData((prev) => ({
+          ...prev,
           category: "office",
           amount: "",
           description: "",
           date: new Date().toISOString().split("T")[0],
-        });
+        }));
+        if (formData.paymentMethod === "bank") {
+          fetchBankAccounts();
+        }
         setSaved(true);
         setTimeout(() => setSaved(false), 3000);
+      } else if (response.error) {
+        setErrorMsg(response.error);
       }
     } catch (error) {
       console.error("Failed to create expense:", error);
+      setErrorMsg("Failed to create expense");
     }
 
     setSubmitting(false);
+  };
+
+  const handleApprovePending = async (expenseId: string) => {
+    setErrorMsg("");
+    const res = await api.patch<{ expense: Expense }>("/expenses", {
+      expenseId,
+      status: "approved",
+    });
+    if (res.data?.expense) {
+      setExpenses((prev) =>
+        prev.map((ex) => (ex._id === expenseId ? res.data!.expense : ex))
+      );
+      fetchBankAccounts();
+    } else if (res.error) {
+      setErrorMsg(res.error);
+    }
   };
 
   const formatDate = (date: string) => {
@@ -129,7 +181,12 @@ export default function ExpenseManagementPage() {
           <h2 className="text-base font-bold text-deep-green">Add New Expense</h2>
           {saved && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-deep-green font-semibold">
-              ✅ Expense recorded and posted to Expense Ledger.
+              ✅ Expense approved and deducted from {formData.paymentMethod === "bank" ? "Bank Account" : "Cashbook"}.
+            </div>
+          )}
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+              ⚠️ {errorMsg}
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -170,6 +227,46 @@ export default function ExpenseManagementPage() {
                 className="w-full px-3 py-2 rounded-xl border border-slate-200"
               />
             </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Deduct From *</label>
+              <select
+                value={formData.paymentMethod}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    paymentMethod: e.target.value === "bank" ? "bank" : "cash",
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="cash">Cash in Hand (Cashbook)</option>
+                <option value="bank">Bank Account</option>
+              </select>
+            </div>
+            {formData.paymentMethod === "bank" && (
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-600 mb-1">Select Bank Account *</label>
+                <select
+                  value={formData.bankAccountId}
+                  onChange={(e) =>
+                    setFormData({ ...formData, bankAccountId: e.target.value })
+                  }
+                  required
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                >
+                  {bankAccounts.length === 0 ? (
+                    <option value="">No active bank accounts</option>
+                  ) : (
+                    bankAccounts.map((acc) => (
+                      <option key={acc._id} value={acc._id}>
+                        {acc.accountName} ({acc.bankName}) — Rs.{" "}
+                        {acc.currentBalance.toLocaleString()}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
             <div className="sm:col-span-2 lg:col-span-3">
               <label className="block font-semibold text-slate-600 mb-1">Description</label>
               <input
@@ -210,6 +307,7 @@ export default function ExpenseManagementPage() {
                     <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4">Description</th>
                     <th className="py-3 px-4">Amount</th>
+                    <th className="py-3 px-4">Source</th>
                     <th className="py-3 px-4">Status</th>
                   </tr>
                 </thead>
@@ -220,18 +318,30 @@ export default function ExpenseManagementPage() {
                       <td className="py-3 px-4 font-semibold">{getCategoryLabel(expense.category)}</td>
                       <td className="py-3 px-4">{expense.description}</td>
                       <td className="py-3 px-4 font-bold text-rose-600">Rs. {expense.amount.toLocaleString()}</td>
+                      <td className="py-3 px-4 capitalize">{expense.paymentMethod || "cash"}</td>
                       <td className="py-3 px-4">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full font-semibold ${
-                            expense.status === "approved"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : expense.status === "pending"
-                              ? "bg-amber-50 text-amber-700 border border-amber-200"
-                              : "bg-rose-50 text-rose-700 border border-rose-200"
-                          }`}
-                        >
-                          {expense.status.charAt(0).toUpperCase() + expense.status.slice(1)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full font-semibold ${
+                              expense.status === "approved"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : expense.status === "pending"
+                                ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                : "bg-rose-50 text-rose-700 border border-rose-200"
+                            }`}
+                          >
+                            {expense.status.charAt(0).toUpperCase() + expense.status.slice(1)}
+                          </span>
+                          {expense.status === "pending" && (
+                            <button
+                              type="button"
+                              onClick={() => handleApprovePending(expense._id)}
+                              className="px-2 py-0.5 rounded-lg bg-primary-green hover:bg-deep-green text-white text-[11px] font-semibold"
+                            >
+                              Approve
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

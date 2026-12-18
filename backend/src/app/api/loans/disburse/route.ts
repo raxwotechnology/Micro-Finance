@@ -7,6 +7,7 @@ import { BankAccount } from "@/models/BankAccount";
 import { Transaction } from "@/models/Transaction";
 import { AuditLog } from "@/models/AuditLog";
 import { requireAdmin, authErrorResponse } from "@/utils/auth";
+import { getHolidayContext, nextWorkingDay } from "@/utils/holidays";
 
 export async function POST(req: NextRequest) {
   if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
@@ -99,14 +100,19 @@ export async function POST(req: NextRequest) {
       } as Record<string, unknown>);
     }
 
-    // Generate repayment schedule starting from disbursement date
-    const startDate = new Date(disbursementDate);
+    // Generate repayment schedule starting from disbursement date (skipping holidays if enabled)
+    const holidayCtx = await getHolidayContext();
+    const cursor = new Date(disbursementDate);
+    cursor.setHours(0, 0, 0, 0);
     const schedule = [];
-    
+
     for (let i = 1; i <= loan.durationDays; i++) {
-      const dueDate = new Date(startDate);
-      dueDate.setDate(dueDate.getDate() + i); // Next day is first installment
-      
+      cursor.setDate(cursor.getDate() + 1); // Next day is first installment
+      const dueDate = holidayCtx.autoShiftSchedulesOnDisburse
+        ? nextWorkingDay(cursor, holidayCtx)
+        : new Date(cursor);
+      cursor.setTime(dueDate.getTime());
+
       schedule.push({
         loanId: loan._id,
         installmentNumber: i,

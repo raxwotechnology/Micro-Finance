@@ -24,12 +24,20 @@ interface Collection {
     loanId: string;
     dailyInstallment: number;
     remainingBalance: number;
+    principalAmount?: number;
+    approvedAmount?: number;
+    dailyInterestRate?: number;
   };
   employeeId?: {
     name: string;
   };
+  amountPaid?: number;
+  principalPaid?: number;
+  interestAmount?: number;
   documentChargeAmount: number;
   lateInterestPaid: number;
+  arrearsInterestAmount?: number;
+  penaltyAmount?: number;
   totalReceived: number;
   paymentMethod: string;
   status: string;
@@ -61,16 +69,84 @@ export default function IncomeManagementPage() {
     return new Date(date).toISOString().split("T")[0];
   };
 
+  const getNormalInterest = (collection: Collection): number => {
+    if (collection.interestAmount && collection.interestAmount > 0) {
+      return Math.round(collection.interestAmount * 100) / 100;
+    }
+
+    const latePaid = Number(collection.lateInterestPaid || 0);
+    const amountPaid = Number(collection.amountPaid ?? collection.totalReceived ?? 0);
+    const installmentPaid =
+      collection.principalPaid !== undefined && collection.principalPaid > 0
+        ? Number(collection.principalPaid)
+        : Math.max(0, amountPaid - latePaid);
+
+    const loan = collection.loanId;
+    const principal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
+    const dailyRate = Number(loan?.dailyInterestRate || 0);
+    const dailyInstallment = Number(loan?.dailyInstallment || 0);
+
+    if (installmentPaid <= 0 || dailyInstallment <= 0 || dailyRate <= 0 || principal <= 0) {
+      return 0;
+    }
+
+    const interestPerDay = Math.round(principal * (dailyRate / 100) * 100) / 100;
+    if (interestPerDay <= 0) return 0;
+
+    const capitalPerDay = Math.max(
+      0,
+      Math.round((dailyInstallment - interestPerDay) * 100) / 100
+    );
+    const capitalRatio = capitalPerDay / dailyInstallment;
+    const paidCapital = Math.round(installmentPaid * capitalRatio * 100) / 100;
+    return Math.max(0, Math.round((installmentPaid - paidCapital) * 100) / 100);
+  };
+
   const getIncomeBreakdown = (collection: Collection) => {
-    const incomeItems = [];
+    const incomeItems: Array<{ category: string; amount: number }> = [];
+    const normalInterest = getNormalInterest(collection);
+    if (normalInterest > 0) {
+      incomeItems.push({ category: "Normal Interest", amount: normalInterest });
+    }
+    const arrearsInterest = Number(
+      collection.lateInterestPaid || collection.arrearsInterestAmount || 0
+    );
+    if (arrearsInterest > 0) {
+      incomeItems.push({ category: "Arrears Interest", amount: arrearsInterest });
+    }
     if (collection.documentChargeAmount > 0) {
       incomeItems.push({ category: "Document Charges", amount: collection.documentChargeAmount });
     }
-    if (collection.lateInterestPaid > 0) {
-      incomeItems.push({ category: "Arrears Interest", amount: collection.lateInterestPaid });
+    if (collection.penaltyAmount && collection.penaltyAmount > 0) {
+      incomeItems.push({ category: "Penalties", amount: collection.penaltyAmount });
     }
     return incomeItems;
   };
+
+  const incomeRows = collections.flatMap((collection) =>
+    getIncomeBreakdown(collection).map((item, idx) => ({
+      key: `${collection._id}-${idx}`,
+      receiptNumber: collection.receiptNumber,
+      category: item.category,
+      customerName: collection.customerId?.fullName || "-",
+      loanCode: collection.loanId?.loanId || "-",
+      amount: item.amount,
+      date: formatDate(collection.collectedAt),
+      method: collection.paymentMethod.replace(/_/g, " "),
+      recordedBy: collection.employeeId?.name || "System",
+    }))
+  );
+
+  const totalIncome = incomeRows.reduce((sum, r) => sum + r.amount, 0);
+  const totalNormalInterest = incomeRows
+    .filter((r) => r.category === "Normal Interest")
+    .reduce((sum, r) => sum + r.amount, 0);
+  const totalDocCharges = incomeRows
+    .filter((r) => r.category === "Document Charges")
+    .reduce((sum, r) => sum + r.amount, 0);
+  const totalArrearsAndPenalties = incomeRows
+    .filter((r) => r.category === "Arrears Interest" || r.category === "Penalties")
+    .reduce((sum, r) => sum + r.amount, 0);
 
   return (
     <DashboardShell
@@ -91,9 +167,38 @@ export default function IncomeManagementPage() {
         ℹ️ <strong>Accounting Rule:</strong> Loan Principal Recovery reduces <strong>Loan Receivable (Asset)</strong> and is not recorded as Income. Only Normal Interest, Arrears Interest, Document Charges, and Penalties are posted as Income.
       </div>
 
+      {!loading && incomeRows.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+            <p className="text-xs text-slate-500">Total Income</p>
+            <p className="text-lg font-bold text-emerald-700">
+              Rs. {totalIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+            <p className="text-xs text-slate-500">Normal Interest (Collections)</p>
+            <p className="text-lg font-bold text-slate-900">
+              Rs. {totalNormalInterest.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+            <p className="text-xs text-slate-500">Document Charges</p>
+            <p className="text-lg font-bold text-slate-900">
+              Rs. {totalDocCharges.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+            <p className="text-xs text-slate-500">Arrears Interest & Penalties</p>
+            <p className="text-lg font-bold text-slate-900">
+              Rs. {totalArrearsAndPenalties.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="text-center py-8 text-slate-500">Loading income records...</div>
-      ) : collections.length === 0 ? (
+      ) : incomeRows.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-500">
           No income records found.
         </div>
@@ -114,20 +219,20 @@ export default function IncomeManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {collections.flatMap((collection) =>
-                  getIncomeBreakdown(collection).map((item, idx) => (
-                    <tr key={`${collection._id}-${idx}`}>
-                      <td className="py-3 px-4 font-bold text-deep-green">{collection.receiptNumber}</td>
-                      <td className="py-3 px-4 font-semibold">{item.category}</td>
-                      <td className="py-3 px-4">{collection.customerId?.fullName || "-"}</td>
-                      <td className="py-3 px-4">{collection.loanId?.loanId || "-"}</td>
-                      <td className="py-3 px-4 font-bold text-emerald-700">Rs. {item.amount.toLocaleString()}</td>
-                      <td className="py-3 px-4">{formatDate(collection.collectedAt)}</td>
-                      <td className="py-3 px-4 capitalize">{collection.paymentMethod.replace(/_/g, " ")}</td>
-                      <td className="py-3 px-4">{collection.employeeId?.name || "System"}</td>
-                    </tr>
-                  ))
-                )}
+                {incomeRows.map((row) => (
+                  <tr key={row.key}>
+                    <td className="py-3 px-4 font-bold text-deep-green">{row.receiptNumber}</td>
+                    <td className="py-3 px-4 font-semibold">{row.category}</td>
+                    <td className="py-3 px-4">{row.customerName}</td>
+                    <td className="py-3 px-4">{row.loanCode}</td>
+                    <td className="py-3 px-4 font-bold text-emerald-700">
+                      Rs. {row.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-4">{row.date}</td>
+                    <td className="py-3 px-4 capitalize">{row.method}</td>
+                    <td className="py-3 px-4">{row.recordedBy}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
