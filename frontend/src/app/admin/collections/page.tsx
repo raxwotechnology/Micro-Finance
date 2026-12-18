@@ -9,6 +9,7 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { downloadCsv } from "@/lib/exportCsv";
+import { PaymentReceiptView, type ReceiptData } from "@/components/PaymentReceiptView";
 import jsPDF from "jspdf";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
@@ -36,6 +37,7 @@ interface CollectionRow {
   paymentDate: string;
   method: "Cash" | "Bank Transfer";
   status: PaymentStatus;
+  receiptData?: ReceiptData;
 }
 
 const statusTone: Record<PaymentStatus, BadgeTone> = {
@@ -58,6 +60,7 @@ function TodaysCollectionsPageContent() {
     setSelectedDate(new Date().toISOString().split('T')[0]);
   }, []);
   const [selectedReceipt, setSelectedReceipt] = useState<CollectionRow | null>(null);
+  const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
 
   // Payment History View State
   const [historyCustomerQuery, setHistoryCustomerQuery] = useState("");
@@ -111,6 +114,17 @@ function TodaysCollectionsPageContent() {
       Number(c.amountPaid) ||
       0;
 
+    const loanPrincipal = Number(c.loanId?.principalAmount || c.loanId?.approvedAmount || 0);
+    const dailyRate = Number(c.loanId?.dailyInterestRate || 0);
+    const dailyInst = Number(c.loanId?.dailyInstallment || 0);
+    const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
+    const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
+    const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
+    const instPaid = Number(c.principalPaid || Math.max(0, (c.amountPaid || 0) - (c.lateInterestPaid || 0)));
+    const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
+    const normalInterestPaid = Math.max(0, Math.round((instPaid - capitalPaid) * 100) / 100);
+    const paymentDate = collectedAt ? collectedAt.toISOString().split("T")[0] : "-";
+
     return {
       paymentId: c.receiptNumber || c._id || "-",
       customerId: c.customerId?.customerId || c.customerId?._id || "-",
@@ -123,9 +137,27 @@ function TodaysCollectionsPageContent() {
       paymentTime: collectedAt
         ? collectedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
         : "-",
-      paymentDate: collectedAt ? collectedAt.toISOString().split("T")[0] : "-",
+      paymentDate,
       method,
       status,
+      receiptData: {
+        receiptNo: c.receiptNumber || c._id || "-",
+        customerName: c.customerId?.fullName || "Unknown",
+        customerId: c.customerId?.customerId || "-",
+        customerPhone: c.customerId?.phone || "-",
+        docNo: String(c.loanId?.loanId || "-").replace("LN-", ""),
+        payDate: paymentDate,
+        collectedBy: c.employeeId?.name || "Field Officer",
+        capitalPaid,
+        interestPaid: normalInterestPaid,
+        diPaid: Number(c.lateInterestPaid || 0),
+        docCharge: Number(c.documentChargeAmount || 0),
+        todayPaid: Number(c.totalReceived ?? c.amountPaid ?? 0),
+        loanAmount: loanPrincipal,
+        totalPayable: Number(c.loanId?.totalPayable || loanPrincipal),
+        forwardBalance: Number(c.loanId?.remainingBalance || 0),
+        paymentMethod: method,
+      },
     };
   };
 
@@ -1088,127 +1120,29 @@ function TodaysCollectionsPageContent() {
         </div>
       </section>
 
-      {/* Receipt Modal */}
-      {selectedReceipt && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div id="receipt-content" className="p-0">
-              {/* Company Header */}
-              <div className="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white p-6 text-center rounded-t-2xl">
-                <h1 className="text-2xl font-bold tracking-wide">LAEL INVESTMENT</h1>
-                <p className="text-emerald-100 text-sm mt-1">Daily Collection Receipt</p>
-                <div className="mt-3 inline-block bg-white/20 px-4 py-1 rounded-full">
-                  <p className="text-xs font-semibold">{selectedReceipt.paymentId}</p>
-                </div>
+      {/* Receipt Modal (Shared Black & White Bill) */}
+      {selectedReceipt && selectedReceipt.receiptData && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Payment Receipt</h3>
+                <p className="text-xs text-slate-500 font-mono">{selectedReceipt.paymentId}</p>
               </div>
-
-              {/* Receipt Body */}
-              <div className="p-6 space-y-4">
-                {/* Date & Time */}
-                <div className="flex justify-between items-center text-xs text-slate-500 border-b border-dashed border-slate-200 pb-3">
-                  <span>Date: {selectedReceipt.paymentDate}</span>
-                  <span>Time: {selectedReceipt.paymentTime}</span>
-                </div>
-
-                {/* Customer Info */}
-                <div className="bg-slate-50 rounded-lg p-4">
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Customer Information</h3>
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-slate-800">{selectedReceipt.customerName}</p>
-                    <p className="text-xs text-slate-500">ID: {selectedReceipt.customerId} | NIC: {selectedReceipt.nic}</p>
-                  </div>
-                </div>
-
-                {/* Loan Info */}
-                <div className="bg-slate-50 rounded-lg p-4">
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Loan Information</h3>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-600">Loan ID</span>
-                    <span className="font-semibold text-slate-800">{selectedReceipt.loanId}</span>
-                  </div>
-                  <div className="flex justify-between text-sm mt-1">
-                    <span className="text-slate-600">Method</span>
-                    <span className="font-semibold text-slate-800">{selectedReceipt.method}</span>
-                  </div>
-                </div>
-
-                {/* Collector Info */}
-                <div className="bg-slate-50 rounded-lg p-4">
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Collected By</h3>
-                  <p className="text-sm font-semibold text-slate-800">{selectedReceipt.employee}</p>
-                </div>
-
-                {/* Payment Details */}
-                <div className="border-2 border-emerald-200 rounded-lg p-4 bg-emerald-50/50">
-                  <div className="flex justify-between items-baseline mb-2">
-                    <span className="text-xs text-slate-500">Due Amount</span>
-                    <span className="text-sm text-slate-600">Rs. {selectedReceipt.dueAmount.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between items-baseline mb-2">
-                    <span className="text-xs text-slate-500">Paid Amount</span>
-                    <span className="text-2xl font-bold text-emerald-600">Rs. {selectedReceipt.paidAmount.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between items-center pt-2 border-t border-emerald-200">
-                    <span className="text-xs text-slate-500">Status</span>
-                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                      selectedReceipt.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' :
-                      selectedReceipt.status === 'Partial' ? 'bg-amber-100 text-amber-700' :
-                      'bg-rose-100 text-rose-700'
-                    }`}>
-                      {selectedReceipt.status}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Amount in Words */}
-                <div className="text-center text-xs text-slate-500 italic">
-                  Amount in words: {selectedReceipt.paidAmount} Sri Lankan Rupees Only
-                </div>
-
-                {/* Signatures */}
-                <div className="grid grid-cols-2 gap-4 pt-4 mt-4 border-t border-slate-200">
-                  <div className="text-center">
-                    <div className="h-12 border-b border-slate-300 mb-1"></div>
-                    <p className="text-xs text-slate-500">Customer Signature</p>
-                  </div>
-                  <div className="text-center">
-                    <div className="h-12 border-b border-slate-300 mb-1"></div>
-                    <p className="text-xs text-slate-500">Collector Signature</p>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="text-center pt-4 mt-4 border-t border-slate-200">
-                  <p className="text-xs text-slate-400">This is a computer-generated receipt</p>
-                  <p className="text-xs text-slate-400 mt-1">Microfinance Management System</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="p-4 border-t border-slate-200 flex gap-3 bg-slate-50 rounded-b-2xl">
               <button
-                onClick={handlePrintReceipt}
-                className="flex-1 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
-              >
-                <span>🖨️</span>
-                Print
-              </button>
-              <button
-                onClick={handleDownloadPDF}
-                className="flex-1 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
-              >
-                <span>📥</span>
-                Download PDF
-              </button>
-              <button
+                type="button"
                 onClick={() => setSelectedReceipt(null)}
-                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
               >
-                <span>✓</span>
                 Close
               </button>
             </div>
+
+            <PaymentReceiptView
+              receipt={selectedReceipt.receiptData}
+              printFormat={printFormat}
+              onPrintFormatChange={setPrintFormat}
+            />
           </div>
         </div>
       )}

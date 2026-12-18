@@ -5,7 +5,7 @@ import { hashPassword, signToken } from "@/utils/auth";
 
 export async function POST(req: NextRequest) {
   try {
-    const { name, email, phone, password, role } = await req.json();
+    const { name, email, phone, password } = await req.json();
 
     if (!name || !email || !phone || !password) {
       return NextResponse.json(
@@ -24,12 +24,13 @@ export async function POST(req: NextRequest) {
     }
 
     const hashedPassword = await hashPassword(password);
+    // Public registration is strictly restricted to customer accounts
     const user = await User.create({
       name,
       email: email.toLowerCase(),
       phone,
       password: hashedPassword,
-      role: role || "customer",
+      role: "customer",
     });
 
     const token = signToken({

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { LoanProduct } from "@/models/LoanProduct";
+import { requireAuth, requireAdmin, authErrorResponse } from "@/utils/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee", "customer"])) return authErrorResponse();
   try {
     await connectDB();
     const products = await LoanProduct.find({ isActive: true }).sort({
@@ -19,6 +21,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     const body = await req.json();
     const {
@@ -66,6 +69,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     const body = await req.json();
     const { id, ...updates } = body;

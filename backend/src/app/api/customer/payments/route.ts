@@ -52,28 +52,51 @@ export async function GET(req: NextRequest) {
     // Get all payments for customer
     const payments = await Collection.find({ customerId: customer._id })
       .sort({ collectedAt: -1 })
-      .populate("loanId", "loanId")
+      .populate("loanId", "loanId principalAmount approvedAmount dailyInterestRate dailyInstallment remainingBalance totalPayable")
       .populate("employeeId", "name employeeId")
       .lean();
 
-    const paymentHistory = payments.map((p) => ({
-      id: p.receiptNumber,
-      receiptNumber: p.receiptNumber,
-      date: p.collectedAt ? new Date(p.collectedAt).toISOString().split('T')[0] : "-",
-      amount: p.totalReceived,
-      amountPaid: p.totalReceived,
-      principal: p.principalPaid || 0,
-      interest: p.lateInterestPaid || 0,
-      principalPaid: p.principalPaid || 0,
-      lateInterestPaid: p.lateInterestPaid || 0,
-      documentChargeAmount: p.documentChargeAmount || 0,
-      status: p.status.charAt(0).toUpperCase() + p.status.slice(1),
-      reference: `TXN-${p.receiptNumber.replace('RCP-', '')}`,
-      loanId: p.loanId ? (p.loanId as any).loanId : "-",
-      collectedBy: p.employeeId ? (p.employeeId as any).name : "System",
-      method: p.paymentMethod || "Cash",
-      paymentMethod: p.paymentMethod || "Cash",
-    }));
+    const paymentHistory = payments.map((p) => {
+      const loan = p.loanId as any;
+      const loanPrincipal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
+      const dailyRate = Number(loan?.dailyInterestRate || 0);
+      const dailyInst = Number(loan?.dailyInstallment || 0);
+      const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
+      const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
+      const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
+
+      const instPaid = Number(p.principalPaid || Math.max(0, (p.amountPaid || 0) - (p.lateInterestPaid || 0)));
+      const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
+      const normalInterestPaid = Math.max(0, Math.round((instPaid - capitalPaid) * 100) / 100);
+
+      return {
+        id: p.receiptNumber,
+        receiptNumber: p.receiptNumber,
+        date: p.collectedAt ? new Date(p.collectedAt).toISOString().split('T')[0] : "-",
+        amount: p.totalReceived,
+        amountPaid: p.amountPaid,
+        totalReceived: p.totalReceived,
+        principal: capitalPaid,
+        interest: normalInterestPaid,
+        capitalPaid,
+        normalInterestPaid,
+        principalPaid: p.principalPaid || 0,
+        lateInterestPaid: p.lateInterestPaid || 0,
+        documentChargeAmount: p.documentChargeAmount || 0,
+        status: p.status.charAt(0).toUpperCase() + p.status.slice(1),
+        reference: `TXN-${p.receiptNumber.replace('RCP-', '')}`,
+        loanId: loan ? loan.loanId : "-",
+        loanAmount: loanPrincipal,
+        totalPayable: Number(loan?.totalPayable || loanPrincipal),
+        forwardBalance: Number(loan?.remainingBalance || 0),
+        customerName: customer.fullName,
+        customerId: customer.customerId,
+        customerPhone: customer.phone,
+        collectedBy: p.employeeId ? (p.employeeId as any).name : "System",
+        method: p.paymentMethod || "Cash",
+        paymentMethod: p.paymentMethod || "Cash",
+      };
+    });
 
     const totalPayments = paymentHistory.length;
     const totalPaid = payments.reduce((sum, p) => sum + p.totalReceived, 0);

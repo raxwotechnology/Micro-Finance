@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { CommissionSettings } from "@/models/CommissionSettings";
+import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 async function getOrCreateSettings() {
   let settings = await CommissionSettings.findOne();
@@ -10,7 +11,8 @@ async function getOrCreateSettings() {
   return settings;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     await connectDB();
     const settings = await getOrCreateSettings();
@@ -25,6 +27,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     await connectDB();
     const body = await req.json();

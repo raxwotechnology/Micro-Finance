@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
 
     const collections = await Collection.find(filter)
       .populate("customerId", "customerId fullName phone nic")
-      .populate("loanId", "loanId dailyInstallment remainingBalance")
+      .populate("loanId", "loanId dailyInstallment remainingBalance principalAmount approvedAmount dailyInterestRate totalPayable")
       .populate("employeeId", "name")
       .sort({ collectedAt: -1 });
 

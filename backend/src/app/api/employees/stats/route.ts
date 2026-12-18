@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { User } from "@/models/User";
+import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     await connectDB();
 

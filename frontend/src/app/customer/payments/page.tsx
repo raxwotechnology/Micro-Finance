@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Receipt, Download, ChevronDown, ChevronUp, Search, X, Printer } from "lucide-react";
+import { PaymentReceiptView, type ReceiptData } from "@/components/PaymentReceiptView";
 import jsPDF from "jspdf";
 
 const customerBottomNav: BottomNavItem[] = [
@@ -17,6 +18,7 @@ export default function CustomerPaymentHistoryPage() {
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<any>(null);
+  const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
   const [loading, setLoading] = useState(true);
   const [paymentData, setPaymentData] = useState<any>(null);
   const [customer, setCustomer] = useState<any>(null);
@@ -532,174 +534,46 @@ export default function CustomerPaymentHistoryPage() {
         )}
       </div>
 
-      {/* Payment Receipt Modal */}
+      {/* Payment Receipt Modal (Shared Black & White Bill) */}
       {showReceiptModal && selectedPayment && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl">
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-emerald-950 to-emerald-800 text-white p-4 rounded-t-2xl">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold">ගෙවීම් බිල්පත / Payment Receipt</h3>
-                  <p className="text-xs text-emerald-200">{selectedPayment.id}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowReceiptModal(false)}
-                  className="text-white hover:text-emerald-200"
-                >
-                  <X className="w-6 h-6" />
-                </button>
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Payment Receipt</h3>
+                <p className="text-xs text-slate-500 font-mono">{selectedPayment.receiptNumber || selectedPayment.id}</p>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowReceiptModal(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            {/* Receipt Content */}
-            <div className="p-6 space-y-4 text-xs">
-              {/* Company Header */}
-              <div className="text-center border-b-2 border-emerald-600 pb-4">
-                <h2 className="text-xl font-bold text-emerald-900">LAEL Investment</h2>
-                <p className="text-slate-600">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
-              </div>
-
-              {/* Receipt Number & Date */}
-              <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-xl">
-                <div>
-                  <p className="text-slate-500">බිල්පත් අංකය / Receipt No</p>
-                  <p className="font-bold text-slate-900">{selectedPayment.id}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500">දිනය / Date</p>
-                  <p className="font-bold text-slate-900">{selectedPayment.date}</p>
-                </div>
-              </div>
-
-              {/* Customer Details */}
-              <div className="bg-sky-50 p-3 rounded-xl border border-sky-200">
-                <h4 className="font-bold text-sky-900 mb-2">පාරිභෝගික විස්තර / Customer Details</h4>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <p className="text-slate-500">නම / Name</p>
-                    <p className="font-semibold">{customer?.fullName || "Customer"}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500">අනන්‍ය අංකය / ID</p>
-                    <p className="font-semibold">{customer?.customerId || "-"}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500">ණය අංකය / Loan ID</p>
-                    <p className="font-semibold">{selectedPayment.loanId || "-"}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500">දුරකථන / Phone</p>
-                    <p className="font-semibold">{customer?.phone || "-"}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Payment Breakdown */}
-              <div className="bg-white border-2 border-slate-200 rounded-xl p-4">
-                <h4 className="font-bold text-slate-900 mb-3">ගෙවීම් විස්තර / Payment Details</h4>
-                <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">මුල් මුදල / Principal</span>
-                    <span className="font-semibold text-emerald-700">Rs. {(selectedPayment?.principal || 0).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">සාමාන්‍ය පොලිය / Normal Interest</span>
-                    <span className="font-semibold text-amber-700">Rs. {(selectedPayment?.interest || 0).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">පසුගිය පොලිය / Arrears Interest</span>
-                    <span className="font-semibold">Rs. 0.00</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">විද්‍යාල ගාස්තු / Penalty</span>
-                    <span className="font-semibold">Rs. 0.00</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">ලේඛන ගාස්තු / Document Charges</span>
-                    <span className="font-semibold text-violet-700">Rs. {(selectedPayment?.documentChargeAmount || 0).toFixed(2)}</span>
-                  </div>
-                  <div className="border-t-2 border-slate-300 pt-2 mt-2 flex justify-between">
-                    <span className="font-bold text-slate-900">මුළු ගෙවීම / TOTAL PAID</span>
-                    <span className="font-bold text-emerald-900 text-lg">Rs. {(selectedPayment?.amount || 0).toFixed(2)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Payment Method */}
-              <div className="bg-amber-50 p-3 rounded-xl border border-amber-200">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <p className="text-slate-500">ගෙවීම් ක්‍රමය / Method</p>
-                    <p className="font-semibold">{selectedPayment?.method || "Cash"}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500">ගෙවීම් අන්තර්ගතය / Reference</p>
-                    <p className="font-semibold font-mono">{selectedPayment?.reference || "-"}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Loan Summary */}
-              <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
-                <h4 className="font-bold text-emerald-900 mb-2">ණය සාරාංශය / Loan Summary</h4>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <p className="text-slate-600">මුල් ණය / Original</p>
-                    <p className="font-semibold">Rs. {paymentData?.totalBorrowed?.toLocaleString() || "0"}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-600">ගෙවා ඇති / Paid</p>
-                    <p className="font-semibold text-emerald-700">Rs. {paymentData?.totalPaid?.toLocaleString() || "0"}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-600">ඉතිරි / Outstanding</p>
-                    <p className="font-semibold text-rose-600">Rs. {(paymentData?.totalBorrowed - paymentData?.totalPaid || 0).toLocaleString()}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-600">ඊළඟ ගෙවීම / Next</p>
-                    <p className="font-semibold">Rs. 0</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Customer Copy Notice */}
-              <div className="bg-slate-100 p-3 rounded-xl text-center">
-                <p className="font-bold text-slate-700">⚠️ පාරිභෝගික පිටපත / CUSTOMER COPY</p>
-                <p className="text-slate-600 mt-1">කරුණාකර මෙම බිල්පත ආරක්ෂිතව තබන්න</p>
-                <p className="text-slate-500 text-[10px] mt-1">Please keep this receipt for your records</p>
-              </div>
-
-              {/* Contact Info */}
-              <div className="text-center text-slate-600 space-y-1">
-                <p>ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:</p>
-                <p className="font-semibold">📞 0719040639 | 📧 </p>
-                <p className="font-bold text-emerald-700 mt-2">ස්තුතියි! / Thank You!</p>
-              </div>
-            </div>
-
-            {/* Modal Footer - Action Buttons */}
-            <div className="bg-slate-50 p-4 rounded-b-2xl border-t border-slate-200">
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold flex items-center justify-center gap-2"
-                >
-                  <Printer className="w-4 h-4" />
-                  Print / මුද්‍රණය
-                </button>
-                <button
-                  type="button"
-                  onClick={downloadReceipt}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-primary-green text-slate-700 text-xs font-semibold flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4" />
-                  Download PDF
-                </button>
-              </div>
-            </div>
+            <PaymentReceiptView
+              receipt={{
+                receiptNo: selectedPayment.receiptNumber || selectedPayment.id,
+                customerName: selectedPayment.customerName || customer?.fullName || "Customer",
+                customerId: selectedPayment.customerId || customer?.customerId || "-",
+                customerPhone: selectedPayment.customerPhone || customer?.phone || "-",
+                docNo: String(selectedPayment.loanId || "-").replace("LN-", ""),
+                payDate: selectedPayment.date || "-",
+                collectedBy: selectedPayment.collectedBy || "Field Officer",
+                capitalPaid: Number(selectedPayment.capitalPaid ?? selectedPayment.principal ?? 0),
+                interestPaid: Number(selectedPayment.normalInterestPaid ?? selectedPayment.interest ?? 0),
+                diPaid: Number(selectedPayment.lateInterestPaid ?? 0),
+                docCharge: Number(selectedPayment.documentChargeAmount ?? 0),
+                todayPaid: Number(selectedPayment.totalReceived ?? selectedPayment.amount ?? 0),
+                loanAmount: Number(selectedPayment.loanAmount ?? paymentData?.totalBorrowed ?? 0),
+                totalPayable: Number(selectedPayment.totalPayable ?? selectedPayment.loanAmount ?? paymentData?.totalBorrowed ?? 0),
+                forwardBalance: Number(selectedPayment.forwardBalance ?? 0),
+                paymentMethod: selectedPayment.paymentMethod || selectedPayment.method || "Cash",
+              } satisfies ReceiptData}
+              printFormat={printFormat}
+              onPrintFormatChange={setPrintFormat}
+            />
           </div>
         </div>
       )}

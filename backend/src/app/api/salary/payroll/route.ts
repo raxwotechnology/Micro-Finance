@@ -3,8 +3,10 @@ import mongoose from "mongoose";
 import { connectDB } from "@/config/db";
 import { Expense } from "@/models/Expense";
 import { User } from "@/models/User";
+import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -37,6 +39,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     await connectDB();
     const body = await req.json();

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Expense } from "@/models/Expense";
+import { requireAuth, requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -21,6 +23,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     const body = await req.json();
     const { employeeId, category, amount, description } = body;
@@ -51,6 +54,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     const { expenseId, status } = await req.json();
     if (!expenseId || !status) {

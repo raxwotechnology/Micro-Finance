@@ -18,6 +18,12 @@ import {
 import { toast } from "sonner";
 import { jsPDF } from "jspdf";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import {
+  PaymentReceiptView,
+  downloadReceiptPdf,
+  printReceiptBill,
+  type ReceiptData,
+} from "@/components/PaymentReceiptView";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 
@@ -50,6 +56,7 @@ interface LoanOption {
   customerPhone: string;
   loanAmount: number;
   principalAmount: number;
+  totalPayable: number;
   paidInstallments: number;
   totalInstallments: number;
   forwardBalance: number;
@@ -116,26 +123,7 @@ function EmployeeCollectPaymentContent() {
   const [collectionsLoading, setCollectionsLoading] = useState(false);
   const [collectionHistory, setCollectionHistory] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [savedReceipt, setSavedReceipt] = useState<{
-    receiptNo: string;
-    customerName: string;
-    customerId: string;
-    customerPhone: string;
-    docNo: string;
-    payDate: string;
-    capitalPaid: number;
-    interestPaid: number;
-    diPaid: number;
-    todayPaid: number;
-    docCharge: number;
-    loanAmount: number;
-    installmentsLabel: string;
-    forwardBalance: number;
-    collectedBy: string;
-    totalArrearsBefore?: number;
-    remainingArrears?: number;
-    isPartialArrears?: boolean;
-  } | null>(null);
+  const [savedReceipt, setSavedReceipt] = useState<ReceiptData | null>(null);
   const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
   const [customPayAmount, setCustomPayAmount] = useState<string>("");
   const [allowedTimeWindow, setAllowedTimeWindow] = useState(isWithinCollectionWindow());
@@ -238,6 +226,7 @@ function EmployeeCollectPaymentContent() {
               customerPhone: l.customerId?.phone || "Unknown",
               loanAmount: principalAmount,
               principalAmount,
+              totalPayable: l.totalPayable || principalAmount,
               paidInstallments: paidCount,
               totalInstallments: l.durationDays || 60,
               forwardBalance: l.remainingBalance || 0,
@@ -488,7 +477,9 @@ function EmployeeCollectPaymentContent() {
         totalInterest: 0,
         totalDI: 0,
         calculatedBasePayment: 0,
+        fullDueToday: 0,
         basePayment: 0,
+        appliedDocCharge: 0,
         appliedDI: 0,
         appliedInstallment: 0,
         docCharge: 0,
@@ -509,13 +500,23 @@ function EmployeeCollectPaymentContent() {
     const calculatedBasePayment =
       Math.round((scheduledCapital + scheduledInterest + totalDI) * 100) / 100;
 
+    const docChargePercent = selectedLoan.documentChargePercent ?? 10;
+    const docCharge = selectedLoan.isFirstPayment
+      ? Math.round(((selectedLoan.principalAmount || 0) * docChargePercent) / 100 * 100) / 100
+      : 0;
+    const fullDueToday = Math.round((calculatedBasePayment + docCharge) * 100) / 100;
+
     const hasArrears = arrearsSummary.totalArrearsDue > 0 || arrearsSummary.overdueCount > 0;
     const isCustom = hasArrears && customPayAmount.trim() !== "";
-    const basePayment = isCustom
+    const totalPayment = isCustom
       ? Math.max(0, Math.round((Number(customPayAmount) || 0) * 100) / 100)
+      : fullDueToday;
+    const appliedDocCharge = Math.min(totalPayment, docCharge);
+    const basePayment = isCustom
+      ? Math.max(0, Math.round((totalPayment - appliedDocCharge) * 100) / 100)
       : calculatedBasePayment;
 
-    // Waterfall preview: Late Interest (DI) first, then oldest installments
+    // Waterfall preview: Doc Charge (1st day) -> Late Interest (DI) -> Oldest installments
     const appliedDI = Math.min(basePayment, totalDI);
     const appliedInstallment = Math.max(0, Math.round((basePayment - appliedDI) * 100) / 100);
 
@@ -528,19 +529,15 @@ function EmployeeCollectPaymentContent() {
       ? Math.max(0, Math.round((appliedInstallment - totalCapital) * 100) / 100)
       : scheduledInterest;
 
-    const docChargePercent = selectedLoan.documentChargePercent ?? 10;
-    const docCharge = selectedLoan.isFirstPayment
-      ? Math.round(((selectedLoan.principalAmount || 0) * docChargePercent) / 100 * 100) / 100
-      : 0;
-    const totalPayment = Math.round((basePayment + docCharge) * 100) / 100;
-
     return {
       count,
       totalCapital,
       totalInterest,
       totalDI,
       calculatedBasePayment,
+      fullDueToday,
       basePayment,
+      appliedDocCharge,
       appliedDI,
       appliedInstallment,
       docCharge,
@@ -550,7 +547,7 @@ function EmployeeCollectPaymentContent() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (totals.basePayment <= 0) {
+    if (totals.totalPayment <= 0) {
       toast.error("Please select an installment date or enter a payment amount.");
       return;
     }
@@ -601,12 +598,20 @@ function EmployeeCollectPaymentContent() {
             );
 
       const totalArrearsBefore = arrearsSummary.totalArrearsDue;
+      const totalDueToday = Math.round((totalArrearsBefore + totals.docCharge) * 100) / 100;
+      const actualTotalReceived = data.collection?.totalReceived ?? totals.totalPayment;
+      const actualDocCharge = data.collection?.documentChargeAmount ?? totals.docCharge;
+      const actualDiPaid = data.collection?.lateInterestPaid ?? totals.appliedDI;
+      const actualInstallmentBase = Math.max(
+        0,
+        Math.round((actualTotalReceived - actualDocCharge) * 100) / 100
+      );
       const remainingArrears =
         totalArrearsBefore > 0
-          ? Math.max(0, Math.round((totalArrearsBefore - totals.basePayment) * 100) / 100)
+          ? Math.max(0, Math.round((totalArrearsBefore - actualInstallmentBase) * 100) / 100)
           : 0;
       const isPartialArrears =
-        totalArrearsBefore > 0 && totals.basePayment < totalArrearsBefore;
+        totalDueToday > 0 && actualTotalReceived < totalDueToday;
 
       setSavedReceipt({
         receiptNo: data.collection.receiptNumber,
@@ -617,14 +622,16 @@ function EmployeeCollectPaymentContent() {
         payDate,
         capitalPaid: totals.totalCapital,
         interestPaid: totals.totalInterest,
-        diPaid: data.collection?.lateInterestPaid ?? totals.appliedDI,
-        todayPaid: data.collection?.totalReceived ?? totals.totalPayment,
-        docCharge: data.collection?.documentChargeAmount ?? totals.docCharge,
+        diPaid: actualDiPaid,
+        todayPaid: actualTotalReceived,
+        docCharge: actualDocCharge,
         loanAmount: selectedLoan.loanAmount,
+        totalPayable: selectedLoan.totalPayable,
         installmentsLabel: `${newPaidCount}/${selectedLoan.totalInstallments}`,
         forwardBalance: newBalance,
         collectedBy: user?.name || user?.fullName || "Field Officer",
         totalArrearsBefore,
+        totalDueToday,
         remainingArrears,
         isPartialArrears,
       });
@@ -708,240 +715,14 @@ function EmployeeCollectPaymentContent() {
     );
   };
 
-  const downloadPdfBill = async () => {
+  const downloadPdfBill = () => {
     if (!savedReceipt) return;
-
-    const isThermal = printFormat === "thermal";
-    const doc = isThermal
-      ? new jsPDF({ unit: "mm", format: [80, 185] })
-      : new jsPDF({ unit: "mm", format: "a4" });
-
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const marginX = isThermal ? 5 : 20;
-    const contentWidth = pageWidth - marginX * 2;
-    let y = isThermal ? 8 : 18;
-
-    // Try embedding handshake logo
-    try {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.src = "/images/logo.jpg";
-      await new Promise<void>((resolve) => {
-        img.onload = () => resolve();
-        img.onerror = () => resolve();
-        setTimeout(resolve, 1000);
-      });
-      if (img.complete && img.naturalWidth > 0) {
-        const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        const ctx = canvas.getContext("2d");
-        let logoData: string | HTMLImageElement = img;
-        if (ctx) {
-          ctx.filter = "grayscale(100%) contrast(115%)";
-          ctx.drawImage(img, 0, 0);
-          logoData = canvas.toDataURL("image/jpeg", 0.9);
-        }
-        const logoSize = isThermal ? 12 : 16;
-        doc.addImage(logoData, "JPEG", (pageWidth - logoSize) / 2, y, logoSize, logoSize);
-        y += logoSize + (isThermal ? 3 : 4);
-      }
-    } catch {
-      // Continue without logo if image loading fails
-    }
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 14 : 18);
-    doc.text("LAEL Investment", pageWidth / 2, y, { align: "center" });
-    y += isThermal ? 5.5 : 7;
-    doc.setFontSize(isThermal ? 10 : 12.5);
-    doc.setFont("helvetica", "normal");
-    doc.text("PAYMENT RECEIPT", pageWidth / 2, y, { align: "center" });
-    y += isThermal ? 4 : 5.5;
-    doc.line(marginX, y, pageWidth - marginX, y);
-    y += isThermal ? 5.5 : 7.5;
-
-    const addRow = (label: string, value: string, bold = false) => {
-      doc.setFont("helvetica", bold ? "bold" : "normal");
-      doc.setFontSize(isThermal ? 9.5 : 11.5);
-      doc.text(label, marginX, y);
-      doc.text(value, pageWidth - marginX, y, { align: "right", maxWidth: contentWidth * 0.6 });
-      y += isThermal ? 5.6 : 7.2;
-    };
-
-    addRow("Receipt No:", savedReceipt.receiptNo, true);
-    addRow("Date:", savedReceipt.payDate);
-    addRow("Collected By:", savedReceipt.collectedBy, true);
-    y += 1.5;
-    doc.line(marginX, y, pageWidth - marginX, y);
-    y += isThermal ? 4.5 : 6;
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 9.5 : 11.5);
-    doc.text("CUSTOMER DETAILS", marginX, y);
-    y += isThermal ? 4.5 : 6;
-    addRow("Name:", savedReceipt.customerName);
-    addRow("Customer ID:", savedReceipt.customerId);
-    addRow("Loan No:", savedReceipt.docNo);
-    addRow("Phone:", savedReceipt.customerPhone);
-    y += 1.5;
-    doc.line(marginX, y, pageWidth - marginX, y);
-    y += isThermal ? 4.5 : 6;
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 9.5 : 11.5);
-    doc.text("PAYMENT DETAILS", marginX, y);
-    y += isThermal ? 4.5 : 6;
-    addRow("Principal:", `Rs. ${savedReceipt.capitalPaid.toFixed(2)}`);
-    addRow("Normal Interest:", `Rs. ${savedReceipt.interestPaid.toFixed(2)}`);
-    addRow("Arrears Interest:", `Rs. ${savedReceipt.diPaid.toFixed(2)}`);
-    if (savedReceipt.docCharge > 0) {
-      addRow("Document Charge (1st Day):", `Rs. ${savedReceipt.docCharge.toFixed(2)}`);
-    }
-    y += 1;
-    doc.line(marginX, y, pageWidth - marginX, y);
-    y += isThermal ? 4.5 : 6;
-    addRow("TOTAL PAID:", `Rs. ${savedReceipt.todayPaid.toFixed(2)}`, true);
-    addRow("Method:", "Cash");
-    addRow("Reference:", `TXN-${savedReceipt.receiptNo.replace("RCP-", "")}`);
-    y += 1.5;
-    doc.line(marginX, y, pageWidth - marginX, y);
-    y += isThermal ? 4.5 : 6;
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(isThermal ? 9.5 : 11.5);
-    doc.text("LOAN SUMMARY", marginX, y);
-    y += isThermal ? 4.5 : 6;
-    addRow("Loan Amount:", `Rs. ${savedReceipt.loanAmount.toLocaleString()}`);
-    addRow("Installments:", savedReceipt.installmentsLabel);
-    if (savedReceipt.totalArrearsBefore && savedReceipt.totalArrearsBefore > 0) {
-      addRow("Total Arrears (Before):", `Rs. ${savedReceipt.totalArrearsBefore.toFixed(2)}`);
-      addRow(
-        savedReceipt.isPartialArrears ? "Arrears Paid (Partial):" : "Arrears Paid (Full):",
-        `Rs. ${Math.min(savedReceipt.totalArrearsBefore, savedReceipt.todayPaid - savedReceipt.docCharge).toFixed(2)}`
-      );
-      addRow("Remaining Arrears:", `Rs. ${(savedReceipt.remainingArrears || 0).toFixed(2)}`, true);
-    }
-    addRow("Forward Balance:", `Rs. ${savedReceipt.forwardBalance.toLocaleString()}`, true);
-    y += isThermal ? 2.5 : 5;
-    doc.line(marginX, y, pageWidth - marginX, y);
-    y += isThermal ? 4.5 : 6;
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(isThermal ? 7 : 9);
-    doc.text("Contact: 0719040639 | WhatsApp: 0713031236", pageWidth / 2, y, { align: "center" });
-    y += isThermal ? 4 : 5;
-    doc.setFont("helvetica", "bold");
-    doc.text("Thank You!", pageWidth / 2, y, { align: "center" });
-
-    doc.save(`Receipt_${savedReceipt.receiptNo}_${printFormat}.pdf`);
-    toast.success(`Downloaded Receipt_${savedReceipt.receiptNo}_${printFormat}.pdf`);
+    downloadReceiptPdf(savedReceipt, printFormat);
   };
 
-  const openOfficialBill = (mode: "print" | "pdf") => {
+  const openOfficialBill = (_mode: "print" | "pdf") => {
     if (!savedReceipt) return;
-    const isThermal = printFormat === "thermal";
-    const win = window.open("", "_blank", isThermal ? "width=360,height=720" : "width=850,height=900");
-    if (!win) {
-      toast.error("Please allow popups to print/download the bill.");
-      return;
-    }
-
-    const logoUrl = `${window.location.origin}/images/logo.jpg`;
-    const html = `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Receipt ${savedReceipt.receiptNo}</title>
-  <style>
-    @page {
-      size: ${isThermal ? "80mm auto" : "A4"};
-      margin: ${isThermal ? "4mm" : "15mm"};
-    }
-    * { box-sizing: border-box; }
-    body {
-      font-family: ${isThermal ? "'Courier New', ui-monospace, monospace" : "system-ui, -apple-system, sans-serif"};
-      margin: 0 auto;
-      padding: ${isThermal ? "4px" : "24px"};
-      width: ${isThermal ? "72mm" : "100%"};
-      max-width: ${isThermal ? "72mm" : "700px"};
-      color: #000000;
-      background: #ffffff;
-      font-size: ${isThermal ? "13px" : "15px"};
-      line-height: 1.5;
-    }
-    .header { text-align: center; border-bottom: 1px dashed #000000; padding-bottom: 10px; margin-bottom: 10px; }
-    .logo { width: ${isThermal ? "48px" : "64px"}; height: ${isThermal ? "48px" : "64px"}; border-radius: 50%; object-fit: cover; margin: 0 auto 6px; display: block; border: 1px solid #000000; filter: grayscale(100%) contrast(115%); }
-    .company { font-size: ${isThermal ? "17px" : "22px"}; font-weight: 800; margin: 0; color: #000000; }
-    .sub { font-size: ${isThermal ? "12px" : "13.5px"}; color: #262626; margin: 2px 0; }
-    .title { font-size: ${isThermal ? "13px" : "15px"}; font-weight: 700; margin-top: 4px; letter-spacing: 0.5px; color: #000000; }
-    .section { border-bottom: 1px dashed #000000; padding: 8px 0; }
-    .sec-title { font-size: ${isThermal ? "11.5px" : "12.5px"}; font-weight: 700; color: #262626; text-transform: uppercase; margin-bottom: 4px; }
-    .row { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; }
-    .bold { font-weight: 700; }
-    .total { font-size: ${isThermal ? "15.5px" : "18px"}; font-weight: 800; border-top: 1px solid #000000; padding-top: 6px; margin-top: 6px; }
-    .footer { text-align: center; padding-top: 10px; font-size: ${isThermal ? "11.5px" : "13.5px"}; color: #262626; }
-    @media print { body { padding: 0; } }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <img src="${logoUrl}" alt="Logo" class="logo" />
-    <p class="company">LAEL Investment</p>
-    <p class="sub">මයික්‍රෝෆයිනෑන්ස් පද්ධතිය</p>
-    <p class="title">ගෙවීම් බිල්පත / PAYMENT RECEIPT</p>
-  </div>
-
-  <div class="section">
-    <div class="row"><span>Receipt No:</span><span class="bold">${savedReceipt.receiptNo}</span></div>
-    <div class="row"><span>Date:</span><span>${savedReceipt.payDate}</span></div>
-    <div class="row"><span>Collected By:</span><span class="bold">${savedReceipt.collectedBy}</span></div>
-  </div>
-
-  <div class="section">
-    <div class="sec-title">Customer Details</div>
-    <div class="row"><span>Name:</span><span class="bold">${savedReceipt.customerName}</span></div>
-    <div class="row"><span>Customer ID:</span><span>${savedReceipt.customerId}</span></div>
-    <div class="row"><span>Loan No:</span><span class="bold">${savedReceipt.docNo}</span></div>
-    <div class="row"><span>Phone:</span><span>${savedReceipt.customerPhone}</span></div>
-  </div>
-
-  <div class="section">
-    <div class="sec-title">Payment Details</div>
-    <div class="row"><span>මුල් මුදල / Principal:</span><span>Rs. ${savedReceipt.capitalPaid.toFixed(2)}</span></div>
-    <div class="row"><span>සාමාන්‍ය පොලිය / Normal Interest:</span><span>Rs. ${savedReceipt.interestPaid.toFixed(2)}</span></div>
-    <div class="row"><span>පසුගිය පොලිය / Arrears Interest:</span><span>Rs. ${savedReceipt.diPaid.toFixed(2)}</span></div>
-    ${savedReceipt.docCharge > 0 ? `<div class="row"><span>ලේඛන ගාස්තු / Doc Charge (1st Day):</span><span>Rs. ${savedReceipt.docCharge.toFixed(2)}</span></div>` : ""}
-    <div class="row total"><span>මුළු ගෙවීම / TOTAL PAID:</span><span>Rs. ${savedReceipt.todayPaid.toFixed(2)}</span></div>
-    <div class="row"><span>Method: Cash</span><span>Ref: TXN-${savedReceipt.receiptNo.replace("RCP-", "")}</span></div>
-  </div>
-
-  <div class="section">
-    <div class="sec-title">Loan Summary</div>
-    <div class="row"><span>Loan Amount:</span><span>Rs. ${savedReceipt.loanAmount.toLocaleString()}</span></div>
-    <div class="row"><span>Installments:</span><span class="bold">${savedReceipt.installmentsLabel}</span></div>
-    ${savedReceipt.totalArrearsBefore && savedReceipt.totalArrearsBefore > 0 ? `
-      <div class="row"><span>Total Arrears (Before):</span><span>Rs. ${savedReceipt.totalArrearsBefore.toFixed(2)}</span></div>
-      <div class="row"><span>${savedReceipt.isPartialArrears ? "Arrears Paid (Partial):" : "Arrears Paid (Full):"}</span><span>Rs. ${Math.min(savedReceipt.totalArrearsBefore, savedReceipt.todayPaid - savedReceipt.docCharge).toFixed(2)}</span></div>
-      <div class="row bold"><span>Remaining Arrears:</span><span>Rs. ${(savedReceipt.remainingArrears || 0).toFixed(2)}</span></div>
-    ` : ""}
-    <div class="row bold"><span>Forward Balance:</span><span>Rs. ${savedReceipt.forwardBalance.toLocaleString()}</span></div>
-  </div>
-
-  <div class="footer">
-    <div>Need help? 0719040639 | WhatsApp: 0713031236</div>
-    <div class="bold" style="margin-top:4px;">ස්තුතියි! / Thank You!</div>
-  </div>
-  <script>window.onload = function() { window.print(); };</script>
-</body>
-</html>`;
-
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    if (mode === "pdf") {
-      toast.info("Select 'Save as PDF' in the print dialog to download.");
-    }
+    printReceiptBill(savedReceipt, printFormat);
   };
 
   const generateReceiptContent = (collection: any) => {
@@ -975,45 +756,49 @@ function EmployeeCollectPaymentContent() {
 `;
   };
 
+  const collectionToReceiptData = (c: any): ReceiptData => {
+    const loan = c.loanId;
+    const loanPrincipal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
+    const dailyRate = Number(loan?.dailyInterestRate || 0);
+    const dailyInst = Number(loan?.dailyInstallment || 0);
+    const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
+    const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
+    const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
+    const instPaid = Number(
+      c.principalPaid || Math.max(0, (c.amountPaid || 0) - (c.lateInterestPaid || 0))
+    );
+    const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
+    const normalInterestPaid = Math.max(
+      0,
+      Math.round((instPaid - capitalPaid) * 100) / 100
+    );
+
+    return {
+      receiptNo: c.receiptNumber || "-",
+      customerName: c.customerId?.fullName || "Unknown",
+      customerId: c.customerId?.customerId || "-",
+      customerPhone: c.customerId?.phone || "-",
+      docNo: String(loan?.loanId || "-").replace("LN-", ""),
+      payDate: c.collectedAt ? new Date(c.collectedAt).toISOString().split("T")[0] : "-",
+      collectedBy: c.employeeId?.name || currentUser?.name || "Field Officer",
+      capitalPaid,
+      interestPaid: normalInterestPaid,
+      diPaid: Number(c.lateInterestPaid || 0),
+      docCharge: Number(c.documentChargeAmount || 0),
+      todayPaid: Number(c.totalReceived ?? c.amountPaid ?? 0),
+      loanAmount: loanPrincipal,
+      totalPayable: Number(loan?.totalPayable || loanPrincipal),
+      forwardBalance: Number(loan?.remainingBalance || 0),
+      paymentMethod: c.paymentMethod || "Cash",
+    };
+  };
+
   const downloadSingleReceipt = (collection: any) => {
-    const receiptContent = generateReceiptContent(collection);
-    const blob = new Blob([receiptContent], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Receipt_${collection.receiptNumber}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success(`Downloaded ${collection.receiptNumber}`);
+    downloadReceiptPdf(collectionToReceiptData(collection), printFormat);
   };
 
   const printSingleReceipt = (collection: any) => {
-    const receiptContent = generateReceiptContent(collection);
-    const win = window.open("", "_blank", "width=420,height=720");
-    if (!win) {
-      toast.error("Please allow popups to print the receipt.");
-      return;
-    }
-
-    const html = `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Receipt ${collection.receiptNumber}</title>
-  <style>
-    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; padding: 16px; color: #0f172a; font-size: 12px; white-space: pre; }
-    @media print { body { padding: 0; } }
-  </style>
-</head>
-<body>${receiptContent}</body>
-<script>window.onload = function() { window.print(); };</script>
-</html>`;
-
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
+    printReceiptBill(collectionToReceiptData(collection), printFormat);
   };
 
   const downloadAllReceipts = () => {
@@ -1022,24 +807,66 @@ function EmployeeCollectPaymentContent() {
       return;
     }
 
-    let allReceipts = "";
+    const doc = new jsPDF({ unit: "mm", format: [80, 175] });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const marginX = 5;
+
     collectionHistory.forEach((c: any, index: number) => {
-      allReceipts += generateReceiptContent(c);
-      if (index < collectionHistory.length - 1) {
-        allReceipts += "\n\n" + "=".repeat(60) + "\n\n";
+      if (index > 0) doc.addPage([80, 175]);
+      const r = collectionToReceiptData(c);
+      let y = 10;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13);
+      doc.text("LAEL Investment", pageWidth / 2, y, { align: "center" });
+      y += 5;
+      doc.setFontSize(9.5);
+      doc.setFont("helvetica", "normal");
+      doc.text("PAYMENT RECEIPT", pageWidth / 2, y, { align: "center" });
+      y += 4;
+      doc.line(marginX, y, pageWidth - marginX, y);
+      y += 5;
+
+      const addRow = (label: string, value: string, bold = false) => {
+        doc.setFont("helvetica", bold ? "bold" : "normal");
+        doc.setFontSize(9);
+        doc.text(label, marginX, y);
+        doc.text(value, pageWidth - marginX, y, { align: "right" });
+        y += 5.2;
+      };
+
+      addRow("Receipt No:", r.receiptNo, true);
+      addRow("Date:", r.payDate);
+      addRow("Collected By:", r.collectedBy, true);
+      y += 1;
+      doc.line(marginX, y, pageWidth - marginX, y);
+      y += 4.5;
+      addRow("Customer:", r.customerName);
+      addRow("Loan No:", r.docNo);
+      y += 1;
+      doc.line(marginX, y, pageWidth - marginX, y);
+      y += 4.5;
+      addRow("Principal:", `Rs. ${r.capitalPaid.toFixed(2)}`);
+      addRow("Normal Interest:", `Rs. ${r.interestPaid.toFixed(2)}`);
+      addRow("Arrears Interest:", `Rs. ${r.diPaid.toFixed(2)}`);
+      if (r.docCharge > 0) {
+        addRow("Doc Charge (1st Day):", `Rs. ${r.docCharge.toFixed(2)}`);
       }
+      doc.line(marginX, y, pageWidth - marginX, y);
+      y += 4.5;
+      addRow("TOTAL PAID:", `Rs. ${r.todayPaid.toFixed(2)}`, true);
+      addRow("Forward Balance:", `Rs. ${r.forwardBalance.toLocaleString()}`, true);
+      y += 3;
+      doc.line(marginX, y, pageWidth - marginX, y);
+      y += 5;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.text("Thank You!", pageWidth / 2, y, { align: "center" });
     });
 
-    const blob = new Blob([allReceipts], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `All_Receipts_${new Date().toISOString().split('T')[0]}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success(`Downloaded ${collectionHistory.length} receipts`);
+    const fileName = `All_Receipts_${new Date().toISOString().split("T")[0]}.pdf`;
+    doc.save(fileName);
+    toast.success(`Downloaded ${collectionHistory.length} receipts as PDF`);
   };
 
   const printAllReceipts = () => {
@@ -1200,161 +1027,12 @@ function EmployeeCollectPaymentContent() {
                 </div>
               </div>
 
-              {/* Full Visible Payment Receipt / Bill (Black & White) */}
-              <div className="rounded-2xl border border-black bg-white text-black overflow-hidden text-sm shadow-xs">
-                {/* Bill Header */}
-                <div className="bg-white border-b border-dashed border-black px-5 py-4 text-center space-y-1">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-white border border-black overflow-hidden">
-                    <img
-                      src="/images/logo.jpg"
-                      alt="LAEL Investment Logo"
-                      className="w-full h-full object-cover grayscale contrast-125"
-                    />
-                  </div>
-                  <h3 className="text-lg font-extrabold text-black tracking-tight">
-                    LAEL Investment
-                  </h3>
-                  <p className="text-xs font-medium text-neutral-700">
-                    මයික්‍රෝෆයිනෑන්ස් පද්ධතිය
-                  </p>
-                  <p className="text-xs font-bold uppercase tracking-wider text-black pt-1">
-                    ගෙවීම් බිල්පත / PAYMENT RECEIPT
-                  </p>
-                </div>
-
-                {/* Receipt Meta */}
-                <div className="px-5 py-3 border-b border-dashed border-black space-y-1 bg-white">
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <div>
-                      <span className="text-neutral-600">Receipt No: </span>
-                      <span className="font-mono font-bold text-black">{savedReceipt.receiptNo}</span>
-                    </div>
-                    <div>
-                      <span className="text-neutral-600">Date: </span>
-                      <span className="font-semibold text-black tabular-nums">{savedReceipt.payDate}</span>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-neutral-600">Collected By: </span>
-                    <span className="font-bold text-black">{savedReceipt.collectedBy}</span>
-                  </div>
-                </div>
-
-                {/* Customer Details */}
-                <div className="px-5 py-3 border-b border-dashed border-black space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
-                    Customer Details
-                  </p>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                    <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-neutral-600">Name:</span>
-                      <span className="font-semibold text-black">{savedReceipt.customerName}</span>
-                    </div>
-                    <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-neutral-600">Customer ID:</span>
-                      <span className="font-mono font-semibold text-black">{savedReceipt.customerId}</span>
-                    </div>
-                    <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-neutral-600">Loan No:</span>
-                      <span className="font-mono font-semibold text-black">{savedReceipt.docNo}</span>
-                    </div>
-                    <div className="flex justify-between col-span-2 sm:col-span-1">
-                      <span className="text-neutral-600">Phone:</span>
-                      <span className="font-semibold text-black tabular-nums">{savedReceipt.customerPhone}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Payment Details */}
-                <div className="px-5 py-3 border-b border-dashed border-black space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
-                    Payment Details
-                  </p>
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between">
-                      <span className="text-neutral-700">මුල් මුදල / Principal</span>
-                      <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.capitalPaid.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-neutral-700">සාමාන්‍ය පොලිය / Normal Interest</span>
-                      <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.interestPaid.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-neutral-700">පසුගිය පොලිය / Arrears Interest</span>
-                      <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.diPaid.toFixed(2)}</span>
-                    </div>
-                    {savedReceipt.docCharge > 0 && (
-                      <div className="flex justify-between">
-                        <span className="text-neutral-700">ලේඛන ගාස්තු / Document Charge (1st Day)</span>
-                        <span className="font-semibold text-black tabular-nums">Rs. {savedReceipt.docCharge.toFixed(2)}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between pt-2 border-t border-black">
-                      <span className="font-bold text-black">මුළු ගෙවීම / TOTAL PAID</span>
-                      <span className="font-extrabold text-black text-base tabular-nums">Rs. {savedReceipt.todayPaid.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-neutral-600 pt-0.5">
-                      <span>Method: Cash</span>
-                      <span className="font-mono">Ref: TXN-{savedReceipt.receiptNo.replace("RCP-", "")}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Loan Summary */}
-                <div className="px-5 py-3 border-b border-dashed border-black bg-white space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
-                    Loan Summary
-                  </p>
-                  <div className="flex justify-between">
-                    <span className="text-neutral-700">Loan Amount</span>
-                    <span className="font-semibold text-black tabular-nums">
-                      Rs. {savedReceipt.loanAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-neutral-700">Installments</span>
-                    <span className="font-bold text-black tabular-nums">{savedReceipt.installmentsLabel}</span>
-                  </div>
-                  {savedReceipt.totalArrearsBefore !== undefined && savedReceipt.totalArrearsBefore > 0 && (
-                    <div className="pt-1.5 mt-1 border-t border-dashed border-neutral-400 space-y-1">
-                      <div className="flex justify-between">
-                        <span className="text-neutral-700">මුළු හිඟ මුදල / Total Arrears (Before)</span>
-                        <span className="font-semibold text-black tabular-nums">
-                          Rs. {savedReceipt.totalArrearsBefore.toFixed(2)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-neutral-700">
-                          {savedReceipt.isPartialArrears
-                            ? "අද ගෙවූ හිඟ මුදල / Arrears Paid (Partial)"
-                            : "අද ගෙවූ හිඟ මුදල / Arrears Paid (Full)"}
-                        </span>
-                        <span className="font-semibold text-black tabular-nums">
-                          Rs. {Math.min(savedReceipt.totalArrearsBefore, savedReceipt.todayPaid - savedReceipt.docCharge).toFixed(2)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="font-bold text-black">ඉතිරි හිඟ මුදල / Remaining Arrears</span>
-                        <span className="font-bold text-black tabular-nums">
-                          Rs. {(savedReceipt.remainingArrears || 0).toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  <div className="flex justify-between pt-1">
-                    <span className="font-bold text-black">ඉතිරි මුදල / Forward Balance</span>
-                    <span className="font-extrabold text-black text-base tabular-nums">
-                      Rs. {savedReceipt.forwardBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Bill Footer */}
-                <div className="px-5 py-3 text-center text-xs text-neutral-700 space-y-0.5 bg-white">
-                  <p>Need help? Contact: 0719040639 | WhatsApp: 0713031236</p>
-                  <p className="font-bold text-black">ස්තුතියි! / Thank You!</p>
-                </div>
-              </div>
+              <PaymentReceiptView
+                receipt={savedReceipt}
+                printFormat={printFormat}
+                onPrintFormatChange={setPrintFormat}
+                showActions={false}
+              />
             </div>
           ) : (
             /* New Payment Form */
@@ -1605,7 +1283,7 @@ function EmployeeCollectPaymentContent() {
                 <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label className="font-semibold text-slate-800">
-                      Amount Paying (Installment + DI) / ගෙවන මුදල (Rs.)
+                      Total Cash Paying Today (incl. Doc Charge & DI) / අද ගෙවන මුළු මුදල (Rs.)
                     </label>
                     {customPayAmount !== "" && (
                       <button
@@ -1613,7 +1291,7 @@ function EmployeeCollectPaymentContent() {
                         onClick={() => setCustomPayAmount("")}
                         className="text-[11px] font-semibold text-emerald-700 hover:underline"
                       >
-                        Reset to Full (Rs. {totals.calculatedBasePayment.toFixed(2)})
+                        Reset to Full (Rs. {totals.fullDueToday.toFixed(2)})
                       </button>
                     )}
                   </div>
@@ -1623,12 +1301,15 @@ function EmployeeCollectPaymentContent() {
                     step="0.01"
                     value={customPayAmount}
                     onChange={(e) => setCustomPayAmount(e.target.value)}
-                    placeholder={`Full amount: ${totals.calculatedBasePayment.toFixed(2)} (or enter partial amount)`}
+                    placeholder={`Full total due: ${totals.fullDueToday.toFixed(2)} (or enter partial cash amount)`}
                     disabled={!allowedTimeWindow}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:bg-slate-100"
                   />
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600 pt-0.5">
-                    <span>Late Interest (DI) First: <strong className="text-slate-900">Rs. {totals.appliedDI.toFixed(2)}</strong></span>
+                    {totals.docCharge > 0 && (
+                      <span>Doc Charge (1st Day): <strong className="text-slate-900">Rs. {totals.appliedDocCharge.toFixed(2)}</strong></span>
+                    )}
+                    <span>Late Interest (DI): <strong className="text-slate-900">Rs. {totals.appliedDI.toFixed(2)}</strong></span>
                     <span>Applied to Installments: <strong className="text-slate-900">Rs. {totals.appliedInstallment.toFixed(2)}</strong></span>
                     {arrearsSummary.totalArrearsDue > 0 && (
                       <span>

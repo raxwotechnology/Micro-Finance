@@ -142,7 +142,7 @@ export default function CustomerMyLoansPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Search by Loan ID, Product, or Amount..."
+              placeholder="Search by Loan ID or Amount..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-primary-green focus:ring-2 focus:ring-primary-green/20"
@@ -175,7 +175,6 @@ export default function CustomerMyLoansPage() {
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
                   <th className="py-3 px-4">Loan ID</th>
-                  <th className="py-3 px-4">Product</th>
                   <th className="py-3 px-4">Loan Amount</th>
                   <th className="py-3 px-4">Outstanding</th>
                   <th className="py-3 px-4">Status</th>
@@ -185,7 +184,7 @@ export default function CustomerMyLoansPage() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={5} className="py-8 text-center text-slate-500">
                       No loans found in {activeTab}.
                     </td>
                   </tr>
@@ -197,7 +196,6 @@ export default function CustomerMyLoansPage() {
                           {l.loanId}
                         </Link>
                       </td>
-                      <td className="py-3 px-4">{l.loanProductId?.name || "-"}</td>
                       <td className="py-3 px-4 font-semibold">Rs. {(l.principalAmount ?? 0).toLocaleString()}</td>
                       <td className="py-3 px-4 font-bold">Rs. {(l.remainingBalance ?? 0).toLocaleString()}</td>
                       <td className="py-3 px-4 font-semibold capitalize">

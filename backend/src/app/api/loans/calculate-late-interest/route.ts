@@ -3,6 +3,7 @@ import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { InterestSettings } from "@/models/InterestSettings";
+import { requireAuth, authErrorResponse } from "@/utils/auth";
 
 interface LateInterestCalculation {
   installmentId: string;
@@ -19,6 +20,7 @@ interface LateInterestCalculation {
 }
 
 export async function POST(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     const body = await req.json();
     const { loanId, forceRecalculate = false } = body;
@@ -189,6 +191,7 @@ export async function POST(req: NextRequest) {
 
 // GET endpoint to get late interest status for a specific loan
 export async function GET(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     const { searchParams } = new URL(req.url);
     const loanId = searchParams.get("loanId");

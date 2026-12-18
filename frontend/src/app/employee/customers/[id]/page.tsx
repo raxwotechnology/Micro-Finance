@@ -3,7 +3,9 @@
 import React, { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { Receipt, X } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { PaymentReceiptView, type ReceiptData } from "@/components/PaymentReceiptView";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -18,6 +20,8 @@ function EmployeeCustomerProfileContent() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedReceipt, setSelectedReceipt] = useState<ReceiptData | null>(null);
+  const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
@@ -238,90 +242,135 @@ function EmployeeCustomerProfileContent() {
           </div>
         </section>
 
-        {/* Loan History */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <h3 className="text-sm font-bold text-deep-green mb-3 flex items-center gap-2">
-            📜 Loan History
-          </h3>
-          <div className="space-y-2">
-            {completedLoans.length === 0 ? (
-              <p className="text-slate-500 text-center py-4">No completed loans</p>
-            ) : (
-              completedLoans.map((loan: any) => (
-                <div key={loan._id} className="p-2 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <p className="font-bold text-slate-900">{loan.loanId}</p>
-                      <p className="text-[10px] text-slate-500">{loan.loanProductId?.name || "Loan"}</p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold capitalize">{loan.status}</span>
-                  </div>
-                  <p className="text-[10px] text-slate-600 mt-1">Rs. {(loan.principalAmount || 0).toLocaleString()} · Fully repaid</p>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
         {/* Payment History */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs md:col-span-2 lg:col-span-1">
-          <h3 className="text-sm font-bold text-deep-green mb-3 flex items-center gap-2">
-            💳 Payment History
-          </h3>
-          <div className="space-y-2 max-h-48 overflow-y-auto">
-            {collections.length === 0 ? (
-              <p className="text-slate-500 text-center py-4">No payment history</p>
-            ) : (
-              collections.slice(0, 10).map((collection: any) => (
-                <div key={collection._id} className="flex justify-between items-center p-2 rounded-lg bg-slate-50 border border-slate-200">
-                  <div>
-                    <p className="font-bold text-slate-900">{collection.receiptNumber}</p>
-                    <p className="text-[10px] text-slate-500">{collection.collectedAt ? new Date(collection.collectedAt).toISOString().split('T')[0] : "-"}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-emerald-700">Rs. {(collection.totalReceived || collection.amountPaid || 0).toLocaleString()}</p>
-                    <p className="text-[10px] text-slate-500">{collection.loanId?.loanId || "-"}</p>
-                  </div>
-                </div>
-              ))
-            )}
+        <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs md:col-span-2 lg:col-span-3">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-deep-green flex items-center gap-2">
+              💳 Payment History
+            </h3>
+            <span className="text-xs font-semibold text-slate-500">
+              {collections.length} Payment{collections.length === 1 ? "" : "s"}
+            </span>
           </div>
-        </section>
+          {collections.length === 0 ? (
+            <p className="text-slate-500 text-center py-4">No payment history</p>
+          ) : (
+            <div className="overflow-x-auto border border-slate-100 rounded-xl max-h-80 overflow-y-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-slate-50 border-b border-slate-200">
+                  <tr className="text-slate-600 font-bold">
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Receipt No</th>
+                    <th className="py-2.5 px-3">Loan ID</th>
+                    <th className="py-2.5 px-3">Method</th>
+                    <th className="py-2.5 px-3 text-right">Amount</th>
+                    <th className="py-2.5 px-3 text-right">Bill</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {collections.map((collection: any) => {
+                    const loan = collection.loanId;
+                    const loanPrincipal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
+                    const dailyRate = Number(loan?.dailyInterestRate || 0);
+                    const dailyInst = Number(loan?.dailyInstallment || 0);
+                    const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
+                    const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
+                    const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
+                    const instPaid = Number(
+                      collection.principalPaid ||
+                        Math.max(0, (collection.amountPaid || 0) - (collection.lateInterestPaid || 0))
+                    );
+                    const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
+                    const normalInterestPaid = Math.max(
+                      0,
+                      Math.round((instPaid - capitalPaid) * 100) / 100
+                    );
+                    const payDate = collection.collectedAt
+                      ? new Date(collection.collectedAt).toISOString().split("T")[0]
+                      : "-";
 
-        {/* Guarantor Details */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <h3 className="text-sm font-bold text-deep-green mb-3 flex items-center gap-2">
-            🤝 Guarantor Details
-          </h3>
-          <div className="space-y-3">
-            {customer.guarantors && customer.guarantors.length > 0 ? (
-              customer.guarantors.map((g: any, idx: number) => (
-                <div key={idx} className="p-3 rounded-xl bg-sky-50 border border-sky-200">
-                  <p className="font-bold text-slate-900">{g.name || "Unknown"}</p>
-                  <dl className="mt-2 space-y-1 text-[10px]">
-                    <div className="flex justify-between"><dt className="text-slate-500">NIC</dt><dd className="font-semibold">{g.nic || "-"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-slate-500">Phone</dt><dd className="font-semibold">{g.phone || "-"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-slate-500">Relation</dt><dd className="font-semibold">{g.relation || "-"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-slate-500">Address</dt><dd className="font-semibold text-right">{g.address || "-"}</dd></div>
-                  </dl>
-                </div>
-              ))
-            ) : (
-              <p className="text-slate-500 text-center py-4">No guarantor information</p>
-            )}
-          </div>
-        </section>
-
-        {/* Field Visit History */}
-        <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs md:col-span-2 lg:col-span-2">
-          <h3 className="text-sm font-bold text-deep-green mb-3 flex items-center gap-2">
-            🛵 Field Visit History
-          </h3>
-          <div className="space-y-2">
-            <p className="text-slate-500 text-center py-4">Field visit history coming soon...</p>
-          </div>
+                    return (
+                      <tr key={collection._id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3 font-medium text-slate-800 tabular-nums">
+                          {payDate}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-slate-700">
+                          {collection.receiptNumber}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-slate-600">
+                          {loan?.loanId || "-"}
+                        </td>
+                        <td className="py-2.5 px-3 capitalize text-slate-600">
+                          {collection.paymentMethod || "Cash"}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums">
+                          Rs. {(collection.totalReceived || collection.amountPaid || 0).toLocaleString()}
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedReceipt({
+                                receiptNo: collection.receiptNumber,
+                                customerName,
+                                customerId: customer.customerId || "-",
+                                customerPhone,
+                                docNo: String(loan?.loanId || "-").replace("LN-", ""),
+                                payDate,
+                                collectedBy: collection.employeeId?.name || "Field Officer",
+                                capitalPaid,
+                                interestPaid: normalInterestPaid,
+                                diPaid: Number(collection.lateInterestPaid || 0),
+                                docCharge: Number(collection.documentChargeAmount || 0),
+                                todayPaid: Number(collection.totalReceived ?? collection.amountPaid ?? 0),
+                                loanAmount: loanPrincipal,
+                                totalPayable: Number(loan?.totalPayable || loanPrincipal),
+                                forwardBalance: Number(loan?.remainingBalance || 0),
+                                paymentMethod: collection.paymentMethod || "Cash",
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-black text-white text-[11px] font-semibold"
+                          >
+                            <Receipt className="w-3 h-3" />
+                            Bill
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       </div>
+
+      {/* Receipt Modal (Shared Black & White Bill) */}
+      {selectedReceipt && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Payment Receipt</h3>
+                <p className="text-xs text-slate-500 font-mono">{selectedReceipt.receiptNo}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedReceipt(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <PaymentReceiptView
+              receipt={selectedReceipt}
+              printFormat={printFormat}
+              onPrintFormatChange={setPrintFormat}
+            />
+          </div>
+        </div>
+      )}
     </DashboardShell>
   );
 }

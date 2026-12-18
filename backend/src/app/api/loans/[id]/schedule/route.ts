@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
+import { requireAuth, authErrorResponse } from "@/utils/auth";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!requireAuth(req, ["admin", "employee", "customer"])) return authErrorResponse();
   try {
     const { id } = await context.params;
     await connectDB();

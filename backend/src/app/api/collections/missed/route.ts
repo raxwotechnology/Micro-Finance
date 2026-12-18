@@ -1,10 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { InterestSettings } from "@/models/InterestSettings";
 import { Loan } from "@/models/Loan";
+import { requireAuth, authErrorResponse } from "@/utils/auth";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     await connectDB();
     const settings = await InterestSettings.findOne();

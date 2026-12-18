@@ -3,8 +3,10 @@ import { connectDB } from "@/config/db";
 import { Collection } from "@/models/Collection";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { CashHandover } from "@/models/CashHandover";
+import { requireAuth, authErrorResponse } from "@/utils/auth";
 
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     await connectDB();
 

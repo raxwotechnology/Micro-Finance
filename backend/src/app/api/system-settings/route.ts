@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { SystemSettings } from "@/models/SystemSettings";
+import { requireAuth, requireAdmin, authErrorResponse } from "@/utils/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     await connectDB();
     let settings = await SystemSettings.findOne();
@@ -20,6 +22,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     const body = await req.json();
     await connectDB();

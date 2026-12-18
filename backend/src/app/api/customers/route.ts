@@ -3,9 +3,10 @@ import bcrypt from "bcryptjs";
 import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
 import { User } from "@/models/User";
-import { hashPassword } from "@/utils/auth";
+import { hashPassword, requireAuth, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     const body = await req.json();
     const { fullName, nic, phone, address, email, password } = body;
@@ -127,6 +129,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     const body = await req.json();
     const { id, newPassword, ...updates } = body;

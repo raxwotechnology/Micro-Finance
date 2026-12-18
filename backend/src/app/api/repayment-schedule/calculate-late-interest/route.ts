@@ -3,8 +3,10 @@ import { connectDB } from "@/config/db";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { InterestSettings } from "@/models/InterestSettings";
 import { Loan } from "@/models/Loan";
+import { requireAuth, authErrorResponse } from "@/utils/auth";
 
 export async function POST(req: NextRequest) {
+  if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     const body = await req.json();
     const { scheduleId } = body;

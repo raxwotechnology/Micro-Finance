@@ -26,7 +26,23 @@ export async function GET(req: NextRequest) {
 
     const filter: Record<string, unknown> = {};
     if (status) filter.status = status;
-    if (customerId) filter.customerId = customerId;
+    if (auth.role === "customer") {
+      const ownCustomer = await Customer.findOne({ userId: auth.userId }).select("_id").lean();
+      if (!ownCustomer) {
+        return NextResponse.json({ loans: [] });
+      }
+      filter.customerId = ownCustomer._id;
+    } else if (customerId) {
+      if (mongoose.Types.ObjectId.isValid(customerId)) {
+        filter.customerId = new mongoose.Types.ObjectId(customerId);
+      } else {
+        const matchedCustomer = await Customer.findOne({ customerId }).select("_id").lean();
+        if (!matchedCustomer) {
+          return NextResponse.json({ loans: [] });
+        }
+        filter.customerId = matchedCustomer._id;
+      }
+    }
     if (assignedEmployeeId) {
       const assignedCustomers = await Customer.find({ assignedEmployeeId }).select("_id").lean();
       const assignedCustomerIds = assignedCustomers.map((c) => c._id);

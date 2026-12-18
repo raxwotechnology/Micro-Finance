@@ -47,12 +47,17 @@ export async function GET(
       .populate("loanProductId", "name durationDays")
       .sort({ createdAt: -1 });
 
-    const collections = await Collection.find({ customerId: customer._id })
-      .populate("loanId", "loanId dailyInstallment")
+    const loanIds = loans.map((l) => l._id);
+
+    const collections = await Collection.find({
+      $or: [
+        { customerId: customer._id },
+        ...(loanIds.length > 0 ? [{ loanId: { $in: loanIds } }] : []),
+      ],
+    })
+      .populate("loanId", "loanId dailyInstallment principalAmount approvedAmount dailyInterestRate remainingBalance totalPayable")
       .populate("employeeId", "name")
       .sort({ collectedAt: -1 });
-
-    const loanIds = loans.map((l) => l._id);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 

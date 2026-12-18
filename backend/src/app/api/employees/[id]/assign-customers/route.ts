@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { User } from "@/models/User";
 import { Customer } from "@/models/Customer";
+import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     await connectDB();
     const { id } = await params;

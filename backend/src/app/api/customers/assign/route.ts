@@ -3,8 +3,10 @@ import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
 import { AuditLog } from "@/models/AuditLog";
 import mongoose from "mongoose";
+import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function POST(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     const body = await req.json();
     const { customerIds, employeeId, remarks } = body;

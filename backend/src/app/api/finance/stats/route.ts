@@ -3,8 +3,10 @@ import { connectDB } from "@/config/db";
 import { BankAccount } from "@/models/BankAccount";
 import { Collection } from "@/models/Collection";
 import { Expense } from "@/models/Expense";
+import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function GET(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     await connectDB();
 

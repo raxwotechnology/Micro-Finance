@@ -3,8 +3,10 @@ import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { Collection } from "@/models/Collection";
 import { AuditLog } from "@/models/AuditLog";
+import { requireAdmin, authErrorResponse } from "@/utils/auth";
 
 export async function POST(req: NextRequest) {
+  if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
   try {
     const body = await req.json();
     const { loanId, discountAmount, finalPaymentAmount, approvedBy } = body;
