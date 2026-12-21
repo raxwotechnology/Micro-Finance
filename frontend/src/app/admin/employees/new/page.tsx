@@ -54,6 +54,15 @@ export default function AddEmployeePage() {
       email: formData.get("email") as string,
       phone: formData.get("phone") as string,
       password: password,
+      nic: (formData.get("nic") as string) || undefined,
+      joiningDate: (formData.get("joiningDate") as string) || undefined,
+      whatsapp: (formData.get("whatsapp") as string) || undefined,
+      address: (formData.get("address") as string) || undefined,
+      basicSalary: formData.get("basicSalary") ? Number(formData.get("basicSalary")) : undefined,
+      bankName: (formData.get("bankName") as string) || undefined,
+      bankBranch: (formData.get("bankBranch") as string) || undefined,
+      bankAccount: (formData.get("bankAccount") as string) || undefined,
+      isActive: (formData.get("status") as string) !== "inactive",
     };
 
     if (!employeeData.name || !employeeData.email || !employeeData.phone || !password) {
@@ -202,19 +211,19 @@ export default function AddEmployeePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block font-semibold text-slate-600 mb-1">Basic Salary (Rs.)</label>
-                <input type="number" defaultValue={25000} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                <input type="number" name="basicSalary" defaultValue={25000} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
               </div>
               <div>
                 <label className="block font-semibold text-slate-600 mb-1">Bank</label>
-                <input type="text" placeholder="e.g., Commercial Bank" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                <input type="text" name="bankName" placeholder="e.g., Commercial Bank" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
               </div>
               <div>
                 <label className="block font-semibold text-slate-600 mb-1">Branch</label>
-                <input type="text" placeholder="e.g., Colombo Main" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                <input type="text" name="bankBranch" placeholder="e.g., Colombo Main" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
               </div>
               <div>
                 <label className="block font-semibold text-slate-600 mb-1">Account Number</label>
-                <input type="text" placeholder="e.g., 10023456" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                <input type="text" name="bankAccount" placeholder="e.g., 10023456" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
               </div>
             </div>
           </section>

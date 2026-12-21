@@ -42,7 +42,21 @@ export async function POST(req: NextRequest) {
   try {
     await connectDB();
     const body = await req.json();
-    const { name, email, phone, password } = body;
+    const {
+      name,
+      email,
+      phone,
+      password,
+      nic,
+      joiningDate,
+      whatsapp,
+      address,
+      basicSalary,
+      bankName,
+      bankBranch,
+      bankAccount,
+      isActive,
+    } = body;
 
     if (!name || !email || !phone || !password) {
       return NextResponse.json(
@@ -70,7 +84,15 @@ export async function POST(req: NextRequest) {
       phone,
       password: hashedPassword,
       role: "employee",
-      isActive: true,
+      isActive: isActive !== undefined ? Boolean(isActive) : true,
+      nic: nic || "",
+      joiningDate: joiningDate || "",
+      whatsapp: whatsapp || "",
+      address: address || "",
+      basicSalary: basicSalary !== undefined ? Number(basicSalary) || 0 : 0,
+      bankName: bankName || "",
+      bankBranch: bankBranch || "",
+      bankAccount: bankAccount || "",
     });
 
     return NextResponse.json(

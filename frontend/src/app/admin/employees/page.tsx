@@ -18,6 +18,20 @@ export default function AllEmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDelete = async (emp: Employee) => {
+    if (!window.confirm(`Are you sure you want to delete ${emp.name}?`)) return;
+    setDeletingId(emp._id);
+    const result = await employeeService.delete(emp._id);
+    if (result.error) {
+      toast.error(result.error);
+    } else {
+      setEmployees((prev) => prev.filter((e) => e._id !== emp._id));
+      toast.success(`${emp.name} deleted successfully`);
+    }
+    setDeletingId(null);
+  };
 
   useEffect(() => {
     async function fetchEmployees() {
@@ -134,6 +148,14 @@ export default function AllEmployeesPage() {
                       >
                         Assign Customers
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(emp)}
+                        disabled={deletingId === emp._id}
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-semibold disabled:opacity-50"
+                      >
+                        {deletingId === emp._id ? "Deleting..." : "Delete"}
+                      </button>
                     </td>
                   </tr>
                 ))

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { User } from "@/models/User";
 import { Customer } from "@/models/Customer";
-import { requireAdmin, authErrorResponse } from "@/utils/auth";
+import { requireAdmin, authErrorResponse, hashPassword } from "@/utils/auth";
 
 export async function GET(
   req: NextRequest,
@@ -40,11 +40,17 @@ export async function PATCH(
       email,
       phone,
       isActive,
+      nic,
+      joiningDate,
+      whatsapp,
+      address,
       basicSalary,
       bankAccount,
       bankName,
+      bankBranch,
       commissionRate,
       salaryEffectiveDate,
+      password,
     } = body;
 
     const updates: Record<string, unknown> = {};
@@ -52,15 +58,24 @@ export async function PATCH(
     if (email !== undefined) updates.email = email;
     if (phone !== undefined) updates.phone = phone;
     if (isActive !== undefined) updates.isActive = isActive;
+    if (nic !== undefined) updates.nic = nic;
+    if (joiningDate !== undefined) updates.joiningDate = joiningDate;
+    if (whatsapp !== undefined) updates.whatsapp = whatsapp;
+    if (address !== undefined) updates.address = address;
     if (basicSalary !== undefined) updates.basicSalary = Number(basicSalary) || 0;
     if (bankAccount !== undefined) updates.bankAccount = bankAccount;
     if (bankName !== undefined) updates.bankName = bankName;
+    if (bankBranch !== undefined) updates.bankBranch = bankBranch;
     if (commissionRate !== undefined) updates.commissionRate = Number(commissionRate) || 0;
     if (salaryEffectiveDate !== undefined) updates.salaryEffectiveDate = salaryEffectiveDate;
+    if (password && String(password).trim().length >= 6) {
+      updates.password = await hashPassword(String(password).trim());
+    }
 
-    const employee = await User.findByIdAndUpdate(id, updates, { new: true }).select(
-      "-password"
-    );
+    const employee = await User.findByIdAndUpdate(id, updates, {
+      new: true,
+      strict: false,
+    }).select("-password");
 
     if (!employee) {
       return NextResponse.json({ error: "Employee not found" }, { status: 404 });

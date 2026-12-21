@@ -7,6 +7,14 @@ export interface Employee {
   phone: string;
   role: "employee";
   isActive: boolean;
+  nic?: string;
+  joiningDate?: string;
+  whatsapp?: string;
+  address?: string;
+  basicSalary?: number;
+  bankName?: string;
+  bankBranch?: string;
+  bankAccount?: string;
   assignedCustomers?: string[];
   createdAt: string;
   updatedAt: string;
@@ -17,6 +25,15 @@ export interface CreateEmployeeInput {
   email: string;
   phone: string;
   password: string;
+  nic?: string;
+  joiningDate?: string;
+  whatsapp?: string;
+  address?: string;
+  basicSalary?: number;
+  bankName?: string;
+  bankBranch?: string;
+  bankAccount?: string;
+  isActive?: boolean;
 }
 
 export const employeeService = {
@@ -35,7 +52,7 @@ export const employeeService = {
     return result.data ? { data: result.data.employee } : result;
   },
 
-  update: async (id: string, data: Partial<Employee>) => {
+  update: async (id: string, data: Partial<Employee> & { password?: string }) => {
     const result = await api.patch<{ employee: Employee }>(`/employees/${id}`, data);
     return result.data ? { data: result.data.employee } : result;
   },
