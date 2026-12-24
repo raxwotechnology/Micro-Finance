@@ -87,7 +87,7 @@ const generateUpcomingDates = () => {
 
 const UPCOMING_DATES = generateUpcomingDates();
 
-// Check if current time is within allowed collection window (7:00 AM - 7:00 PM Sri Lanka Time)
+// Check if current time is within allowed collection window (7:00 AM - 8:00 PM Sri Lanka Time)
 const isWithinCollectionWindow = (): boolean => {
   const now = new Date();
   const slTime = new Intl.DateTimeFormat("en-US", {
@@ -96,7 +96,7 @@ const isWithinCollectionWindow = (): boolean => {
     hour12: false,
   }).format(now);
   const hour = Number(slTime);
-  return hour >= 7 && hour < 19;
+  return hour >= 7 && hour < 20;
 };
 
 function EmployeeCollectPaymentContent() {
@@ -1046,13 +1046,13 @@ function EmployeeCollectPaymentContent() {
                 </h2>
                 <Badge tone={allowedTimeWindow ? "emerald" : "rose"}>
                   <Clock className="w-3 h-3" />
-                  {allowedTimeWindow ? "7:00 AM – 7:00 PM (Open)" : "Closed (7:00 AM – 7:00 PM)"}
+                  {allowedTimeWindow ? "7:00 AM – 8:00 PM (Open)" : "Closed (7:00 AM – 8:00 PM)"}
                 </Badge>
               </div>
 
               {!allowedTimeWindow && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/80 text-xs text-rose-800">
-                  <strong>Collection Closed:</strong> Payment entries are only allowed between 7:00 AM – 7:00 PM (Sri Lanka Time). Please try again during the collection window.
+                  <strong>Collection Closed:</strong> Payment entries are only allowed between 7:00 AM – 8:00 PM (Sri Lanka Time). Please try again during the collection window.
                 </div>
               )}
 

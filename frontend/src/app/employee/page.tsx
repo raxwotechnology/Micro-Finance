@@ -369,7 +369,7 @@ export default function EmployeeDashboardPage() {
         <Clock className="w-4 h-4 text-amber-600 shrink-0" />
         <span>
           <strong>Collection Window:</strong> Payment entries are allowed between{" "}
-          <strong>7:00 AM – 7:00 PM (Sri Lanka Time)</strong>. History & reports
+          <strong>7:00 AM – 8:00 PM (Sri Lanka Time)</strong>. History & reports
           remain accessible 24/7.
         </span>
       </div>

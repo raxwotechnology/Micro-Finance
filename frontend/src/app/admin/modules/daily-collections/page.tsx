@@ -96,7 +96,7 @@ export default function DailyCollectionsHubPage() {
       <div className="mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
         <span>
           🕒 <strong>Collection Entry Window:</strong> Employees can record collections between{" "}
-          <strong>7:00 AM – 7:00 PM (Sri Lanka Time)</strong>. Payment history is viewable 24/7.
+          <strong>7:00 AM – 8:00 PM (Sri Lanka Time)</strong>. Payment history is viewable 24/7.
         </span>
       </div>
 

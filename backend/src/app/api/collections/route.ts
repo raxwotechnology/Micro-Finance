@@ -65,13 +65,13 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { loanId, employeeId, amountPaid, paymentMethod, adminOverride, installmentDates, notes } = body;
 
-    // Server-side 7:00 AM - 7:00 PM Sri Lanka Time restriction
+    // Server-side 7:00 AM - 8:00 PM Sri Lanka Time restriction
     const currentHour = getSriLankaHour();
-    if (!adminOverride && (currentHour < 7 || currentHour >= 19)) {
+    if (!adminOverride && (currentHour < 7 || currentHour >= 20)) {
       return NextResponse.json(
         {
           error:
-            "Daily collections are only allowed between 7:00 AM and 7:00 PM (Asia/Colombo).",
+            "Daily collections are only allowed between 7:00 AM and 8:00 PM (Asia/Colombo).",
         },
         { status: 403 }
       );
