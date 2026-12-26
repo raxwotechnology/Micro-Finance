@@ -4,6 +4,8 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import jsPDF from "jspdf";
+import { toSLDate } from "@/lib/dates";
+import { round2 } from "@/lib/loanMath";
 
 const salaryBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -38,7 +40,7 @@ export default function PayrollProcessingPage() {
   const [employees, setEmployees] = useState<any[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
   const [selectedYear, setSelectedYear] = useState(2026);
-  const [selectedMonth, setSelectedMonth] = useState(months[10]);
+  const [selectedMonth, setSelectedMonth] = useState(months[0]);
   const [basic, setBasic] = useState(0);
   const [commission, setCommission] = useState(0);
   const [allowances, setAllowances] = useState(0);
@@ -55,11 +57,14 @@ export default function PayrollProcessingPage() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
-    setPaymentDate(new Date().toISOString().split('T')[0]);
+    const today = toSLDate();
+    setPaymentDate(today);
+    setSelectedYear(Number(today.slice(0, 4)));
+    setSelectedMonth(months[Number(today.slice(5, 7)) - 1]);
   }, []);
 
-  const gross = basic + commission + allowances + bonus;
-  const net = Math.max(0, gross - deductions);
+  const gross = round2(basic + commission + allowances + bonus);
+  const net = Math.max(0, round2(gross - deductions));
 
   useEffect(() => {
     fetchEmployees();
@@ -118,6 +123,10 @@ export default function PayrollProcessingPage() {
   const submitPayroll = async (status: "approved" | "pending") => {
     if (!selectedEmployee) {
       alert("Please select an employee first.");
+      return;
+    }
+    if (selectedPaymentMethod.id === "bank-transfer" && !selectedBank) {
+      alert("Please add or select a bank account first.");
       return;
     }
     try {
@@ -212,7 +221,7 @@ export default function PayrollProcessingPage() {
       pdf.text('Employee ID', 20, y);
       pdf.setTextColor(0, 0, 0);
       pdf.setFont('helvetica', 'bold');
-      pdf.text(selectedEmployee.employeeId || selectedEmployee.id || 'N/A', 70, y);
+      pdf.text(selectedEmployee.employeeId || '-', 70, y);
       y += 8;
 
       pdf.setFont('helvetica', 'normal');
@@ -350,7 +359,7 @@ export default function PayrollProcessingPage() {
         pdf.text('Bank Name', 20, y);
         pdf.setTextColor(0, 0, 0);
         pdf.setFont('helvetica', 'bold');
-        pdf.text(selectedBank.name, 70, y);
+        pdf.text(selectedBank.bankName || "-", 70, y);
         y += 8;
 
         pdf.setFont('helvetica', 'normal');
@@ -358,7 +367,7 @@ export default function PayrollProcessingPage() {
         pdf.text('Branch', 20, y);
         pdf.setTextColor(0, 0, 0);
         pdf.setFont('helvetica', 'bold');
-        pdf.text(selectedBank.branch, 70, y);
+        pdf.text(selectedBank.branch || "-", 70, y);
         y += 8;
 
         pdf.setFont('helvetica', 'normal');
@@ -366,7 +375,7 @@ export default function PayrollProcessingPage() {
         pdf.text('Account Number', 20, y);
         pdf.setTextColor(0, 0, 0);
         pdf.setFont('helvetica', 'bold');
-        pdf.text(selectedBank.account, 70, y);
+        pdf.text(selectedBank.accountNumber || "-", 70, y);
         y += 8;
       }
 
@@ -425,7 +434,7 @@ export default function PayrollProcessingPage() {
       y += 5;
       pdf.text(`Generated on ${paymentDate}`, pageWidth / 2, y, { align: 'center' });
 
-      pdf.save(`Payslip_${selectedEmployee.employeeId || selectedEmployee.id || 'unknown'}_${selectedMonth}_${selectedYear}.pdf`);
+      pdf.save(`Payslip_${selectedEmployee.employeeId || selectedEmployee.name || 'employee'}_${selectedMonth}_${selectedYear}.pdf`);
     } catch (error) {
       console.error("Error generating PDF:", error);
       alert("Error generating PDF. Please try again.");
@@ -483,7 +492,7 @@ export default function PayrollProcessingPage() {
                   <option>No employees found</option>
                 ) : employees.map((emp) => (
                   <option key={emp._id} value={emp._id}>
-                    {emp.employeeId || emp.id} · {emp.fullName || emp.name}
+                    {emp.fullName || emp.name}
                   </option>
                 ))}
               </select>
@@ -515,7 +524,7 @@ export default function PayrollProcessingPage() {
 
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <h2 className="text-base font-bold text-deep-green">{selectedEmployee?.employeeId || selectedEmployee?.id} – Monthly Payroll</h2>
+              <h2 className="text-base font-bold text-deep-green">Monthly Payroll</h2>
               <p className="text-slate-500">{selectedEmployee?.fullName || selectedEmployee?.name} · {selectedMonth} {selectedYear}</p>
             </div>
             <span className="px-3 py-1 rounded-full bg-emerald-50 text-deep-green font-bold">

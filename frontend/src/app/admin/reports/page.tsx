@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { loanPrincipal } from "@/lib/loanMath";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -62,7 +63,9 @@ export default function AdminReportsPage() {
   }, []);
 
   const filtered = statusFilter
-    ? loans.filter((l) => l.status === statusFilter)
+    ? loans.filter((l) =>
+        statusFilter === "overdue" ? l.isOverdue : l.status === statusFilter
+      )
     : loans;
 
   function exportCSV() {
@@ -78,7 +81,7 @@ export default function AdminReportsPage() {
     const rows = filtered.map((l) => [
       l.loanId,
       `"${l.customerId?.fullName || "-"}"`,
-      l.principalAmount,
+      loanPrincipal(l),
       l.durationDays,
       l.dailyInstallment,
       l.remainingBalance,
@@ -197,7 +200,7 @@ export default function AdminReportsPage() {
                 <td className="p-3 font-semibold">
                   {l.customerId?.fullName || "-"}
                 </td>
-                <td className="p-3">Rs. {l.principalAmount.toLocaleString()}</td>
+                <td className="p-3">Rs. {loanPrincipal(l).toLocaleString()}</td>
                 <td className="p-3">{l.durationDays} Days</td>
                 <td className="p-3">Rs. {l.dailyInstallment}</td>
                 <td className="p-3">Rs. {l.remainingBalance.toLocaleString()}</td>

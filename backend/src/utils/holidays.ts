@@ -2,6 +2,7 @@ import { Holiday } from "@/models/Holiday";
 import { HolidayConfig } from "@/models/HolidayConfig";
 import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
+import { addDays, slDateKey, slDay } from "@/utils/dates";
 
 export interface HolidayContext {
   holidaySet: Set<string>;
@@ -11,10 +12,7 @@ export interface HolidayContext {
 }
 
 export function formatDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return slDateKey(date);
 }
 
 export async function getHolidayContext(): Promise<HolidayContext> {
@@ -47,7 +45,7 @@ export async function getHolidayContext(): Promise<HolidayContext> {
 export function isHolidayDate(date: Date, ctx: HolidayContext): boolean {
   const key = formatDateKey(date);
   if (ctx.holidaySet.has(key)) return true;
-  if (ctx.weeklyOffSet.has(date.getDay())) return true;
+  if (ctx.weeklyOffSet.has(slDay(date).getUTCDay())) return true;
   return false;
 }
 
@@ -56,13 +54,12 @@ export function isHolidayDate(date: Date, ctx: HolidayContext): boolean {
  * until a non-holiday working day is found (capped at 60 days for safety).
  */
 export function nextWorkingDay(date: Date, ctx: HolidayContext): Date {
-  const cursor = new Date(date);
-  cursor.setHours(0, 0, 0, 0);
+  let cursor = slDay(date);
   for (let i = 0; i < 60; i++) {
     if (!isHolidayDate(cursor, ctx)) {
       return cursor;
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addDays(cursor, 1);
   }
   return cursor;
 }
@@ -76,28 +73,25 @@ export function countWorkingDaysBetween(
   endDate: Date,
   ctx: HolidayContext
 ): number {
-  const start = new Date(startDate);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(endDate);
-  end.setHours(0, 0, 0, 0);
+  const start = slDay(startDate);
+  const end = slDay(endDate);
 
   if (end <= start) return 0;
 
   if (!ctx.excludeHolidaysFromArrears) {
-    return Math.floor(
+    return Math.round(
       (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)
     );
   }
 
   let count = 0;
-  const cursor = new Date(start);
-  cursor.setDate(cursor.getDate() + 1);
+  let cursor = addDays(start, 1);
 
   while (cursor <= end) {
     if (!isHolidayDate(cursor, ctx)) {
       count++;
     }
-    cursor.setDate(cursor.getDate() + 1);
+    cursor = addDays(cursor, 1);
   }
 
   return count;
@@ -147,23 +141,27 @@ export async function shiftActiveSchedulesForHoliday(
     let loanTouched = false;
     let prevShiftedDate: Date | null = null;
 
+    // Nothing to move when no installment falls on the holiday itself
+    // (for example when it is already a weekly off day).
+    if (!loanSchedules.some((s) => formatDateKey(s.dueDate) === holidayDateStr)) {
+      continue;
+    }
+
     for (const schedule of loanSchedules) {
       const currentKey = formatDateKey(new Date(schedule.dueDate));
       if (currentKey < holidayDateStr && !prevShiftedDate) {
         continue;
       }
 
-      const candidate = new Date(schedule.dueDate);
-      candidate.setHours(0, 0, 0, 0);
+      let candidate = slDay(schedule.dueDate);
 
       // Shift forward if it's on/after the holiday, or if a previous installment shifted into/past it
       if (currentKey >= holidayDateStr) {
-        candidate.setDate(candidate.getDate() + 1);
+        candidate = addDays(candidate, 1);
       }
 
       if (prevShiftedDate && candidate <= prevShiftedDate) {
-        candidate.setTime(prevShiftedDate.getTime());
-        candidate.setDate(candidate.getDate() + 1);
+        candidate = addDays(prevShiftedDate, 1);
       }
 
       const finalDate = nextWorkingDay(candidate, ctx);

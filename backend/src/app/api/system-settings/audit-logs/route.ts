@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { AuditLog } from "@/models/AuditLog";
 import { requireAdmin, authErrorResponse } from "@/utils/auth";
+import { escapeRegex } from "@/utils/codes";
 
 export async function GET(req: NextRequest) {
   const admin = requireAdmin(req);
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
 
     const query: Record<string, unknown> = {};
     if (search) {
-      const regex = new RegExp(search, "i");
+      const regex = new RegExp(escapeRegex(search), "i");
       query.$or = [
         { action: regex },
         { entityType: regex },

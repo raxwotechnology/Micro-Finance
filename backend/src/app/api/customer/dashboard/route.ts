@@ -2,8 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { Collection } from "@/models/Collection";
+import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { Customer } from "@/models/Customer";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { slDateKey, slDay } from "@/utils/dates";
+import { DISBURSED_LOAN_STATUSES, OPEN_LOAN_STATUSES } from "@/utils/loanLedger";
+import {
+  installmentPartOf,
+  round2,
+  splitCapitalAndInterest,
+  unpaidInstallment,
+} from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req, ["admin", "employee", "customer"]);
@@ -47,31 +56,56 @@ export async function GET(req: NextRequest) {
 
     // Get customer's loans
     const loans = await Loan.find({ customerId: customer._id });
-    const activeLoans = loans.filter((l) => l.status === "active");
-    const totalOutstanding = activeLoans.reduce((sum, l) => sum + l.remainingBalance, 0);
-    const totalRepaid = loans.reduce((sum, l) => sum + (l.principalAmount - l.remainingBalance), 0);
-    const totalBorrowed = loans.reduce((sum, l) => sum + l.principalAmount, 0);
+    const disbursedLoans = loans.filter((l) =>
+      (DISBURSED_LOAN_STATUSES as readonly string[]).includes(l.status)
+    );
+    const activeLoans = loans.filter((l) =>
+      (OPEN_LOAN_STATUSES as readonly string[]).includes(l.status)
+    );
+    const totalOutstanding = round2(
+      activeLoans.reduce((sum, l) => sum + l.remainingBalance, 0)
+    );
+    const totalBorrowed = round2(
+      disbursedLoans.reduce((sum, l) => sum + (l.approvedAmount || l.principalAmount), 0)
+    );
+    const totalPayable = round2(
+      disbursedLoans.reduce((sum, l) => sum + l.totalPayable, 0)
+    );
+    const totalRepaid = round2(
+      disbursedLoans.reduce((sum, l) => sum + (l.totalPayable - l.remainingBalance), 0)
+    );
 
-    // Get next installment (from first active loan)
-    const nextInstallment = activeLoans.length > 0 ? activeLoans[0].dailyInstallment : 0;
-    const nextPaymentDate = activeLoans.length > 0 ? new Date().toISOString().split('T')[0] : "-";
+    // Next installments from the real repayment schedule
+    const openInstallments = await RepaymentSchedule.find({
+      loanId: { $in: activeLoans.map((l) => l._id) },
+      status: { $in: ["pending", "partial", "missed"] },
+    })
+      .sort({ dueDate: 1, installmentNumber: 1 })
+      .limit(5)
+      .lean();
+    const nextInstallment = openInstallments[0]
+      ? unpaidInstallment(openInstallments[0])
+      : 0;
+    const nextPaymentDate = openInstallments[0]
+      ? slDateKey(openInstallments[0].dueDate)
+      : "-";
 
     // Get recent payments
     const recentPayments = await Collection.find({ customerId: customer._id })
       .sort({ collectedAt: -1 })
       .limit(5)
-      .populate("loanId", "loanId")
+      .populate("loanId", "loanId approvedAmount principalAmount totalInterestAmount")
       .populate("employeeId", "name employeeId")
       .lean();
 
     const paymentHistory = recentPayments.map((p) => ({
       id: p.receiptNumber,
       receiptNumber: p.receiptNumber,
-      date: p.collectedAt ? new Date(p.collectedAt).toISOString().split('T')[0] : "-",
+      date: p.collectedAt ? slDateKey(p.collectedAt) : "-",
       amount: p.totalReceived,
-      amountPaid: p.totalReceived,
-      principal: p.principalPaid || 0,
-      interest: p.lateInterestPaid || 0,
+      amountPaid: p.amountPaid,
+      principal: splitCapitalAndInterest(p.loanId as any, installmentPartOf(p)).capital,
+      interest: splitCapitalAndInterest(p.loanId as any, installmentPartOf(p)).interest,
       principalPaid: p.principalPaid || 0,
       lateInterestPaid: p.lateInterestPaid || 0,
       documentChargeAmount: p.documentChargeAmount || 0,
@@ -83,12 +117,12 @@ export async function GET(req: NextRequest) {
       paymentMethod: p.paymentMethod || "Cash",
     }));
 
-    // Get upcoming payments (simplified - would use repayment schedule in real system)
-    const upcomingPayments = activeLoans.slice(0, 5).map((l, idx) => ({
+    const today = slDay();
+    const upcomingPayments = openInstallments.map((s, idx) => ({
       no: idx + 1,
-      dueDate: new Date().toISOString().split('T')[0],
-      amount: `Rs. ${l.dailyInstallment.toLocaleString()}`,
-      status: "Pending",
+      dueDate: slDateKey(s.dueDate),
+      amount: `Rs. ${unpaidInstallment(s).toLocaleString()}`,
+      status: slDay(s.dueDate) < today ? "Overdue" : "Pending",
     }));
 
     const stats = {
@@ -103,6 +137,7 @@ export async function GET(req: NextRequest) {
       nextPaymentDate,
       totalRepaid,
       totalBorrowed,
+      totalPayable,
       paymentHistory,
       upcomingPayments,
     };

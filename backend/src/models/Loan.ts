@@ -37,6 +37,12 @@ export interface ILoan extends Document {
   lateInterestCalculationType?: "daily" | "weekly" | "monthly" | "one_time";
   lateInterestCalculationBase?: "overdue_installment" | "outstanding_balance";
   compoundingMethod?: "simple" | "compound";
+  disbursementDate?: Date;
+  guarantorName?: string;
+  guarantorNic?: string;
+  guarantorPhone?: string;
+  guarantorAddress?: string;
+  guarantorRelationship?: string;
   status: LoanStatus;
   notes?: string;
   createdAt: Date;
@@ -83,6 +89,12 @@ const LoanSchema = new Schema<ILoan>(
       type: String,
       enum: ["simple", "compound"],
     },
+    disbursementDate: { type: Date },
+    guarantorName: { type: String, trim: true },
+    guarantorNic: { type: String, trim: true },
+    guarantorPhone: { type: String, trim: true },
+    guarantorAddress: { type: String, trim: true },
+    guarantorRelationship: { type: String, trim: true },
     status: {
       type: String,
       enum: [
@@ -99,7 +111,8 @@ const LoanSchema = new Schema<ILoan>(
     },
     notes: { type: String, trim: true },
   },
-  { timestamps: true }
+  // Two payments saved at the same moment must not overwrite each other's balance
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 export const Loan: Model<ILoan> =

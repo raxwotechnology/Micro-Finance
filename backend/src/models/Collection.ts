@@ -15,6 +15,7 @@ export interface ICollection extends Document {
   principalPaid?: number;
   lateInterestPaid?: number;
   totalReceived: number;
+  balanceAfter?: number;
   paymentMethod: "cash" | "bank_transfer" | "online";
   status: "paid" | "partial" | "missed" | "overdue" | "reversed";
   paymentAllocation?: Array<{
@@ -45,6 +46,7 @@ const CollectionSchema = new Schema<ICollection>(
     principalPaid: { type: Number, default: 0 },
     lateInterestPaid: { type: Number, default: 0 },
     totalReceived: { type: Number, required: true },
+    balanceAfter: { type: Number },
     paymentMethod: {
       type: String,
       enum: ["cash", "bank_transfer", "online"],

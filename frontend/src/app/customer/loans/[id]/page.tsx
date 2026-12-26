@@ -7,6 +7,7 @@ import { Receipt, Download, ChevronDown, ChevronUp, Search, Calendar, X, Printer
 import { loanService, Loan } from "@/lib/services/loanService";
 import { PaymentReceiptView, type ReceiptData } from "@/components/PaymentReceiptView";
 import jsPDF from "jspdf";
+import { loanPrincipal, round2, splitCapitalAndInterest } from "@/lib/loanMath";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/customer", icon: "🏠" },
@@ -257,7 +258,7 @@ function CustomerLoanDetailsPageContent() {
     pdf.text('Original / මුල් ණය', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${loan?.principalAmount?.toLocaleString() || "0"}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${loanPrincipal(loan).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 5;
 
     pdf.setFont('helvetica', 'normal');
@@ -265,7 +266,7 @@ function CustomerLoanDetailsPageContent() {
     pdf.text('Paid / ගෙවා ඇති', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${((loan?.totalPayable ?? 0) - (loan?.remainingBalance ?? 0)).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${round2((loan?.totalPayable ?? 0) - (loan?.remainingBalance ?? 0)).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 5;
 
     pdf.setFont('helvetica', 'normal');
@@ -371,7 +372,7 @@ function CustomerLoanDetailsPageContent() {
                     />
                   </div>
                   <div className="flex justify-between mt-2 text-slate-500">
-                    <span>Rs. {(loan.totalPayable - loan.remainingBalance).toLocaleString()} paid</span>
+                    <span>Rs. {round2(loan.totalPayable - loan.remainingBalance).toLocaleString()} paid</span>
                     <span>Rs. {loan.remainingBalance.toLocaleString()} remaining</span>
                   </div>
                 </div>
@@ -385,7 +386,7 @@ function CustomerLoanDetailsPageContent() {
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
                       <p className="text-slate-500">Original Amount</p>
-                      <p className="font-bold text-slate-900 mt-1">Rs. {loan.principalAmount.toLocaleString()}</p>
+                      <p className="font-bold text-slate-900 mt-1">Rs. {loanPrincipal(loan).toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-slate-500">Outstanding Principal</p>
@@ -393,7 +394,7 @@ function CustomerLoanDetailsPageContent() {
                     </div>
                     <div>
                       <p className="text-slate-500">Total Amount Paid</p>
-                      <p className="font-bold text-emerald-700 mt-1">Rs. {(loan.totalPayable - loan.remainingBalance).toLocaleString()}</p>
+                      <p className="font-bold text-emerald-700 mt-1">Rs. {round2(loan.totalPayable - loan.remainingBalance).toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-slate-500">Remaining Balance</p>
@@ -421,7 +422,7 @@ function CustomerLoanDetailsPageContent() {
                   <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                     <div>
                       <p className="text-slate-500">Daily Interest Rate</p>
-                      <p className="font-bold text-slate-900 mt-1">{loan.dailyInterestRate}%</p>
+                      <p className="font-bold text-slate-900 mt-1">{Number((loan.dailyInterestRate || 0).toFixed(4))}%</p>
                     </div>
                     <div>
                       <p className="text-slate-500">Loan Tenure</p>
@@ -460,12 +461,12 @@ function CustomerLoanDetailsPageContent() {
                     </div>
                     <div>
                       <p className="text-slate-500">Total Interest</p>
-                      <p className="font-bold text-slate-900 mt-1">Rs. {(loan.totalPayable - loan.principalAmount).toLocaleString()}</p>
+                      <p className="font-bold text-slate-900 mt-1">Rs. {(loan.totalInterestAmount ?? 0).toLocaleString()}</p>
                       <p className="text-xs text-slate-500">Over {loan.durationDays} days</p>
                     </div>
                     <div>
                       <p className="text-slate-500">Total Principal Paid</p>
-                      <p className="font-bold text-emerald-700 mt-1">Rs. {(loan.principalAmount - (loan.remainingBalance - (loan.totalPayable - loan.principalAmount))).toLocaleString()}</p>
+                      <p className="font-bold text-emerald-700 mt-1">Rs. {splitCapitalAndInterest(loan, loan.totalPayable - loan.remainingBalance).capital.toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-slate-500">Status</p>
@@ -626,8 +627,8 @@ function CustomerLoanDetailsPageContent() {
                 diPaid: Number(selectedPayment.lateInterestPaid ?? 0),
                 docCharge: Number(selectedPayment.documentChargeAmount ?? 0),
                 todayPaid: Number(selectedPayment.totalReceived ?? selectedPayment.amount ?? 0),
-                loanAmount: Number(loan.principalAmount || 0),
-                totalPayable: Number(loan.totalPayable || loan.principalAmount || 0),
+                loanAmount: loanPrincipal(loan),
+                totalPayable: Number(loan.totalPayable || loanPrincipal(loan)),
                 forwardBalance: Number(loan.remainingBalance || 0),
                 paymentMethod: selectedPayment.paymentMethod || selectedPayment.method || "Cash",
               } satisfies ReceiptData}

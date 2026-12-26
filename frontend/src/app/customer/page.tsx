@@ -448,13 +448,13 @@ export default function CustomerDashboardPage() {
               Repayment Progress
             </span>
             <span className="font-bold text-emerald-700 tabular-nums">
-              {loading ? "-" : dashboardData?.totalBorrowed > 0 ? `${Math.round((dashboardData.totalRepaid / dashboardData.totalBorrowed) * 100)}%` : "0%"}
+              {loading ? "-" : dashboardData?.totalPayable > 0 ? `${Math.round((dashboardData.totalRepaid / dashboardData.totalPayable) * 100)}%` : "0%"}
             </span>
           </div>
           <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full"
-              style={{ width: loading ? "0%" : dashboardData?.totalBorrowed > 0 ? `${Math.min(100, (dashboardData.totalRepaid / dashboardData.totalBorrowed) * 100)}%` : "0%" }}
+              style={{ width: loading ? "0%" : dashboardData?.totalPayable > 0 ? `${Math.min(100, (dashboardData.totalRepaid / dashboardData.totalPayable) * 100)}%` : "0%" }}
             />
           </div>
         </div>

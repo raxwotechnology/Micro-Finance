@@ -4,6 +4,9 @@ import { Customer } from "@/models/Customer";
 import { Loan } from "@/models/Loan";
 import { Collection } from "@/models/Collection";
 import { requireAdmin, authErrorResponse } from "@/utils/auth";
+import { slDayRange } from "@/utils/dates";
+import { OPEN_LOAN_STATUSES } from "@/utils/loanLedger";
+import { round2 } from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
   if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
@@ -11,18 +14,17 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     const totalCustomers = await Customer.countDocuments({ isActive: true });
-    const activeLoans = await Loan.countDocuments({ status: "active" });
-    
-    const loans = await Loan.find({ status: "active" });
-    const outstandingBalance = loans.reduce((sum, loan) => sum + loan.remainingBalance, 0);
+    const loans = await Loan.find({ status: { $in: OPEN_LOAN_STATUSES } })
+      .select("remainingBalance")
+      .lean();
+    const activeLoans = loans.length;
+    const outstandingBalance = round2(
+      loans.reduce((sum, loan) => sum + loan.remainingBalance, 0)
+    );
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
+    const { start, end } = slDayRange();
     const todayCollections = await Collection.find({
-      collectedAt: { $gte: today, $lt: tomorrow },
+      collectedAt: { $gte: start, $lt: end },
       status: { $in: ["paid", "partial"] },
     });
     const todayCollectionAmount = todayCollections.reduce(

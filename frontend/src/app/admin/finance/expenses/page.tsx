@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import api from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
 
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -60,7 +61,7 @@ export default function ExpenseManagementPage() {
   });
 
   useEffect(() => {
-    setFormData((prev) => ({ ...prev, date: new Date().toISOString().split("T")[0] }));
+    setFormData((prev) => ({ ...prev, date: toSLDate() }));
     fetchExpenses();
     fetchBankAccounts();
   }, []);
@@ -112,7 +113,7 @@ export default function ExpenseManagementPage() {
           category: "office",
           amount: "",
           description: "",
-          date: new Date().toISOString().split("T")[0],
+          date: toSLDate(),
         }));
         if (formData.paymentMethod === "bank") {
           fetchBankAccounts();
@@ -149,7 +150,7 @@ export default function ExpenseManagementPage() {
   const formatDate = (date: string) => {
     if (!date) return "-";
     const d = new Date(date);
-    return isNaN(d.getTime()) ? "-" : d.toISOString().split("T")[0];
+    return isNaN(d.getTime()) ? "-" : toSLDate(d);
   };
 
   const getCategoryLabel = (category: string) => {

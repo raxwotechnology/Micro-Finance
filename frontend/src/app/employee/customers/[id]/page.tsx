@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import { Receipt, X } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { PaymentReceiptView, type ReceiptData } from "@/components/PaymentReceiptView";
+import { toSLDate } from "@/lib/dates";
+import { loanPrincipal, splitCapitalAndInterest } from "@/lib/loanMath";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -99,8 +101,8 @@ function EmployeeCustomerProfileContent() {
   const customerNIC = customer.nic || "Unknown";
   const customerAddress = customer.address || "Unknown";
 
-  const activeLoans = loans.filter((l: any) => l.status === "active");
-  const completedLoans = loans.filter((l: any) => l.status === "completed");
+  const activeLoans = loans.filter((l: any) => l.status === "active" || l.status === "overdue");
+  const completedLoans = loans.filter((l: any) => l.status === "completed" || l.status === "settled");
 
   return (
     <DashboardShell
@@ -147,7 +149,7 @@ function EmployeeCustomerProfileContent() {
             <div className="flex justify-between"><dt className="text-slate-500">Customer ID</dt><dd className="font-semibold">{customer.customerId}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">Full Name</dt><dd className="font-semibold">{customerName}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">NIC Number</dt><dd className="font-semibold">{customerNIC}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-500">Date of Birth</dt><dd className="font-semibold">{customer.dateOfBirth ? new Date(customer.dateOfBirth).toISOString().split('T')[0] : "-"}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-500">Date of Birth</dt><dd className="font-semibold">{customer.dateOfBirth ? toSLDate(customer.dateOfBirth) : "-"}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">Gender</dt><dd className="font-semibold">{customer.gender || "-"}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">Marital Status</dt><dd className="font-semibold">{customer.maritalStatus || "-"}</dd></div>
           </dl>
@@ -270,23 +272,16 @@ function EmployeeCustomerProfileContent() {
                 <tbody className="divide-y divide-slate-100">
                   {collections.map((collection: any) => {
                     const loan = collection.loanId;
-                    const loanPrincipal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
-                    const dailyRate = Number(loan?.dailyInterestRate || 0);
-                    const dailyInst = Number(loan?.dailyInstallment || 0);
-                    const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
-                    const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
-                    const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
-                    const instPaid = Number(
-                      collection.principalPaid ||
-                        Math.max(0, (collection.amountPaid || 0) - (collection.lateInterestPaid || 0))
-                    );
-                    const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
-                    const normalInterestPaid = Math.max(
-                      0,
-                      Math.round((instPaid - capitalPaid) * 100) / 100
-                    );
+                    const { capital: capitalPaid, interest: normalInterestPaid } =
+                      splitCapitalAndInterest(
+                        loan,
+                        Number(
+                          collection.principalPaid ||
+                            Math.max(0, (collection.amountPaid || 0) - (collection.lateInterestPaid || 0))
+                        )
+                      );
                     const payDate = collection.collectedAt
-                      ? new Date(collection.collectedAt).toISOString().split("T")[0]
+                      ? toSLDate(collection.collectedAt)
                       : "-";
 
                     return (
@@ -323,9 +318,9 @@ function EmployeeCustomerProfileContent() {
                                 diPaid: Number(collection.lateInterestPaid || 0),
                                 docCharge: Number(collection.documentChargeAmount || 0),
                                 todayPaid: Number(collection.totalReceived ?? collection.amountPaid ?? 0),
-                                loanAmount: loanPrincipal,
-                                totalPayable: Number(loan?.totalPayable || loanPrincipal),
-                                forwardBalance: Number(loan?.remainingBalance || 0),
+                                loanAmount: loanPrincipal(loan),
+                                totalPayable: Number(loan?.totalPayable || loanPrincipal(loan)),
+                                forwardBalance: Number(collection.balanceAfter ?? loan?.remainingBalance ?? 0),
                                 paymentMethod: collection.paymentMethod || "Cash",
                               })
                             }

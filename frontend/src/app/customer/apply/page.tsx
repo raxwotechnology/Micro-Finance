@@ -1,7 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { getAuthHeaders } from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/customer", icon: "🏠" },
@@ -18,20 +22,140 @@ type AppView =
   | "Rejected Applications"
   | "Application Documents";
 
-const STEP_TITLES = [
-  "Loan Details",
-  "Personal Information",
-  "Employment & Income",
-  "Guarantor Details",
-  "Document Uploads",
-  "Review & Submit",
-];
+const STEP_TITLES = ["Loan Details", "Guarantor Details", "Review & Submit"];
+
+const EMPTY_FORM = {
+  loanProductId: "",
+  amount: "",
+  durationDays: "60",
+  purpose: "",
+  guarantorName: "",
+  guarantorNic: "",
+  guarantorRelationship: "",
+  guarantorPhone: "",
+  guarantorAddress: "",
+};
+
+const STATUS_LABELS: Record<string, { label: string; category: string }> = {
+  pending: { label: "Waiting for approval", category: "Pending" },
+  approved: { label: "Approved, waiting for payout", category: "Approved" },
+  active: { label: "Paid out (active loan)", category: "Approved" },
+  overdue: { label: "Paid out (active loan)", category: "Approved" },
+  completed: { label: "Completed", category: "Approved" },
+  settled: { label: "Settled", category: "Approved" },
+  rejected: { label: "Rejected", category: "Rejected" },
+  cancelled: { label: "Cancelled", category: "Rejected" },
+};
+
+function progressSteps(status: string) {
+  const isRejected = status === "rejected" || status === "cancelled";
+  const isPaidOut = ["active", "overdue", "completed", "settled"].includes(status);
+  const isApproved = status === "approved" || isPaidOut;
+  return [
+    { title: "Application Submitted", desc: "Your request was sent to the office.", state: "Completed" },
+    {
+      title: "Loan Decision",
+      desc: "The office checks your details and decides.",
+      state: isRejected ? "Rejected" : isApproved ? "Completed" : "In Progress",
+    },
+    {
+      title: "Loan Disbursement",
+      desc: "The approved amount is paid to you.",
+      state: isPaidOut ? "Completed" : isApproved ? "In Progress" : "Pending",
+    },
+  ];
+}
+
+const STATE_BADGES: Record<string, string> = {
+  Completed: "bg-emerald-50 text-emerald-700",
+  "In Progress": "bg-amber-50 text-amber-700",
+  Rejected: "bg-rose-50 text-rose-700",
+  Pending: "bg-slate-100 text-slate-600",
+};
 
 export default function CustomerLoanApplicationsPage() {
   const [view, setView] = useState<AppView>("Overview");
   const [step, setStep] = useState(1);
-  const [submitted, setSubmitted] = useState(false);
+  const [submittedId, setSubmittedId] = useState("");
   const [applications, setApplications] = useState<any[]>([]);
+  const [products, setProducts] = useState<any[]>([]);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [trackedId, setTrackedId] = useState("");
+
+  const loadApplications = async () => {
+    try {
+      const res = await fetch(`${API_URL}/loans`, { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setApplications(
+        (data.loans || []).map((l: any) => ({
+          id: l.loanId,
+          date: l.createdAt ? toSLDate(l.createdAt) : "-",
+          type: l.loanProductId?.name || "General Loan",
+          amount: `Rs. ${Number(l.principalAmount || 0).toLocaleString()}`,
+          duration: `${l.durationDays} Days`,
+          rawStatus: l.status,
+          reason: l.approvalNotes || "",
+          status: STATUS_LABELS[l.status]?.label || l.status,
+          category: STATUS_LABELS[l.status]?.category || "Pending",
+        }))
+      );
+    } catch {
+      setError("Could not load your applications.");
+    }
+  };
+
+  useEffect(() => {
+    loadApplications();
+    fetch(`${API_URL}/loan-products`, { headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((d) => setProducts(d.products || []))
+      .catch(() => {});
+  }, []);
+
+  const updateField = (key: keyof typeof EMPTY_FORM, value: string) =>
+    setForm((prev) => ({ ...prev, [key]: value }));
+
+  const product = products.find((p) => p._id === form.loanProductId);
+  const tracked = applications.find((a) => a.id === trackedId) || applications[0];
+
+  const submitApplication = async () => {
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_URL}/loans`, {
+        method: "POST",
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          loanProductId: form.loanProductId || undefined,
+          principalAmount: Number(form.amount),
+          durationDays: Number(form.durationDays),
+          guarantorName: form.guarantorName,
+          guarantorNic: form.guarantorNic,
+          guarantorPhone: form.guarantorPhone,
+          guarantorAddress: form.guarantorAddress,
+          guarantorRelationship: form.guarantorRelationship,
+          notes: form.purpose,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not submit your application.");
+        return;
+      }
+      setSubmittedId(data.loan.loanId);
+      setTrackedId(data.loan.loanId);
+      setForm(EMPTY_FORM);
+      setStep(1);
+      await loadApplications();
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const filteredApps = useMemo(() => {
     if (view === "Pending Applications") return applications.filter((a) => a.category === "Pending");
@@ -95,7 +219,8 @@ export default function CustomerLoanApplicationsPage() {
             type="button"
             onClick={() => {
               setView(tab);
-              setSubmitted(false);
+              setSubmittedId("");
+              setError("");
             }}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${
               view === tab
@@ -108,6 +233,12 @@ export default function CustomerLoanApplicationsPage() {
         ))}
       </div>
 
+      {error && (
+        <div className="mb-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          {error}
+        </div>
+      )}
+
       {/* Overview */}
       {view === "Overview" && (
         <div className="space-y-6">
@@ -115,13 +246,14 @@ export default function CustomerLoanApplicationsPage() {
             <div>
               <h2 className="text-lg font-extrabold text-deep-green">Apply for a New Loan</h2>
               <p className="text-xs text-slate-600 mt-1">
-                Submit a new loan request with your personal details and supporting documents.
+                Send a loan request to the office and follow its progress here.
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
                 setView("New Application");
+                setSubmittedId("");
                 setStep(1);
               }}
               className="px-5 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold shrink-0"
@@ -131,42 +263,44 @@ export default function CustomerLoanApplicationsPage() {
           </div>
 
           {/* Application Tracking Workflow */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs text-xs">
-            <h3 className="text-base font-bold text-slate-900 mb-4">
-              Application Progress · APP-00045
-            </h3>
-            <div className="space-y-3">
-              {[
-                { title: "Application Submitted", status: "Completed", desc: "Customer submitted the application.", badge: "bg-emerald-50 text-emerald-700" },
-                { title: "Employee Verification", status: "Completed", desc: "Employee checks personal details and documents.", badge: "bg-emerald-50 text-emerald-700" },
-                { title: "Admin Review", status: "In Progress", desc: "Admin evaluates the application and eligibility.", badge: "bg-amber-50 text-amber-700" },
-                { title: "Loan Decision", status: "Pending", desc: "Approved or rejected with an appropriate reason.", badge: "bg-slate-100 text-slate-600" },
-                { title: "Loan Disbursement", status: "Pending", desc: "Approved funds are disbursed after required checks.", badge: "bg-slate-100 text-slate-600" },
-              ].map((item) => (
-                <div key={item.title} className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <div>
-                    <p className="font-bold text-slate-900">{item.title}</p>
-                    <p className="text-slate-500">{item.desc}</p>
+          {tracked && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs text-xs">
+              <h3 className="text-base font-bold text-slate-900 mb-1">
+                Application Progress · {tracked.id}
+              </h3>
+              <p className="text-slate-500 mb-4">
+                {tracked.amount} · {tracked.duration} · {tracked.status}
+              </p>
+              <div className="space-y-3">
+                {progressSteps(tracked.rawStatus).map((item) => (
+                  <div key={item.title} className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <div>
+                      <p className="font-bold text-slate-900">{item.title}</p>
+                      <p className="text-slate-500">{item.desc}</p>
+                    </div>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${STATE_BADGES[item.state]}`}>
+                      {item.state}
+                    </span>
                   </div>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${item.badge}`}>
-                    {item.status}
-                  </span>
-                </div>
-              ))}
+                ))}
+              </div>
+              {tracked.category === "Rejected" && tracked.reason && (
+                <p className="mt-3 text-rose-700">Reason: {tracked.reason}</p>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* 6-Step New Loan Application */}
+      {/* New Loan Application */}
       {view === "New Application" && (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs max-w-2xl text-xs">
-          {submitted ? (
+          {submittedId ? (
             <div className="text-center py-6 space-y-3">
               <div className="text-4xl">✅</div>
               <h3 className="text-lg font-extrabold text-deep-green">Application Submitted!</h3>
               <p className="text-slate-600">
-                Your application <strong>APP-00046</strong> has been submitted for Employee Verification & Admin Approval.
+                Your application <strong>{submittedId}</strong> has been sent to the office for approval.
               </p>
               <button
                 type="button"
@@ -180,10 +314,10 @@ export default function CustomerLoanApplicationsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (step < 6) {
+                if (step < STEP_TITLES.length) {
                   setStep(step + 1);
                 } else {
-                  setSubmitted(true);
+                  void submitApplication();
                 }
               }}
               className="space-y-5"
@@ -191,7 +325,7 @@ export default function CustomerLoanApplicationsPage() {
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase text-primary-green">
-                    Step {step} of 6
+                    Step {step} of {STEP_TITLES.length}
                   </p>
                   <h3 className="text-base font-extrabold text-slate-900">
                     {STEP_TITLES[step - 1]}
@@ -202,36 +336,53 @@ export default function CustomerLoanApplicationsPage() {
               {step === 1 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Loan Product</label>
-                    <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                      <option>Personal Loan</option>
-                      <option>Small Business Loan</option>
-                      <option>Emergency Loan</option>
+                    <label htmlFor="apply-product" className="block font-semibold text-slate-600 mb-1">Loan Product</label>
+                    <select
+                      id="apply-product"
+                      value={form.loanProductId}
+                      onChange={(e) => {
+                        const chosen = products.find((p) => p._id === e.target.value);
+                        setForm((prev) => ({
+                          ...prev,
+                          loanProductId: e.target.value,
+                          durationDays: chosen ? String(chosen.durationDays) : prev.durationDays,
+                        }));
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    >
+                      <option value="">General Loan</option>
+                      {products.map((p) => (
+                        <option key={p._id} value={p._id}>
+                          {p.name} ({p.durationDays} Days)
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Requested Loan Amount (LKR) *</label>
-                    <input type="number" required defaultValue={50000} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                    <label htmlFor="apply-amount" className="block font-semibold text-slate-600 mb-1">Requested Loan Amount (LKR) *</label>
+                    <input id="apply-amount" type="number" required min={1} placeholder="50000" value={form.amount} onChange={(e) => updateField("amount", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Preferred Loan Duration</label>
-                    <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                      <option>30 Days</option>
-                      <option>60 Days</option>
-                      <option>90 Days</option>
+                    <label htmlFor="apply-duration" className="block font-semibold text-slate-600 mb-1">Loan Duration</label>
+                    <select
+                      id="apply-duration"
+                      value={form.durationDays}
+                      disabled={!!product}
+                      onChange={(e) => updateField("durationDays", e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white disabled:bg-slate-50"
+                    >
+                      {[...new Set(["30", "60", "90", form.durationDays])].map((d) => (
+                        <option key={d} value={d}>{d} Days</option>
+                      ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Repayment Frequency</label>
-                    <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                      <option>Daily</option>
-                      <option>Weekly</option>
-                      <option>Monthly</option>
-                    </select>
+                    <span className="block font-semibold text-slate-600 mb-1">Repayment Frequency</span>
+                    <p className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50">Daily</p>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-600 mb-1">Loan Purpose</label>
-                    <input type="text" placeholder="Business inventory / personal need" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                    <label htmlFor="apply-purpose" className="block font-semibold text-slate-600 mb-1">Loan Purpose</label>
+                    <input id="apply-purpose" type="text" placeholder="Business inventory / personal need" value={form.purpose} onChange={(e) => updateField("purpose", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
                   </div>
                 </div>
               )}
@@ -239,94 +390,22 @@ export default function CustomerLoanApplicationsPage() {
               {step === 2 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Full Name *</label>
-                    <input type="text" required placeholder="As per NIC" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                    <label htmlFor="apply-g-name" className="block font-semibold text-slate-600 mb-1">Guarantor Name *</label>
+                    <input id="apply-g-name" type="text" required placeholder="Full name" value={form.guarantorName} onChange={(e) => updateField("guarantorName", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">NIC Number *</label>
-                    <input type="text" required placeholder="12-digit NIC" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                    <label htmlFor="apply-g-nic" className="block font-semibold text-slate-600 mb-1">Guarantor NIC *</label>
+                    <input id="apply-g-nic" type="text" required placeholder="NIC number" value={form.guarantorNic} onChange={(e) => updateField("guarantorNic", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Date of Birth *</label>
-                    <input type="date" required className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Gender *</label>
-                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                      <option value="">Select</option>
-                      <option>Male</option>
-                      <option>Female</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Mobile Number *</label>
-                    <input type="tel" required placeholder="07xxxxxxxx" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Email Address</label>
-                    <input type="email" placeholder="email@example.com" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-600 mb-1">Permanent Address *</label>
-                    <textarea required rows={2} placeholder="No, Street, City" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                </div>
-              )}
-
-              {step === 3 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Employment Type *</label>
-                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                      <option value="">Select</option>
-                      <option>Self-Employed</option>
-                      <option>Business Owner</option>
-                      <option>Salaried</option>
-                      <option>Other</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Business Name *</label>
-                    <input type="text" required placeholder="Your business name" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Business Address *</label>
-                    <input type="text" required placeholder="Shop location" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Business Duration *</label>
-                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-                      <option value="">Select</option>
-                      <option>Less than 1 year</option>
-                      <option>1-2 years</option>
-                      <option>2-5 years</option>
-                      <option>5+ years</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Monthly Income (LKR) *</label>
-                    <input type="number" required placeholder="Estimated monthly income" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Other Income Sources</label>
-                    <input type="text" placeholder="Optional" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                </div>
-              )}
-
-              {step === 4 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Guarantor Name *</label>
-                    <input type="text" required placeholder="Full name" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Guarantor NIC *</label>
-                    <input type="text" required placeholder="12-digit NIC" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Relationship *</label>
-                    <select required className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
+                    <label htmlFor="apply-g-rel" className="block font-semibold text-slate-600 mb-1">Relationship *</label>
+                    <select
+                      id="apply-g-rel"
+                      required
+                      value={form.guarantorRelationship}
+                      onChange={(e) => updateField("guarantorRelationship", e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                    >
                       <option value="">Select</option>
                       <option>Spouse</option>
                       <option>Parent</option>
@@ -336,54 +415,43 @@ export default function CustomerLoanApplicationsPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Mobile Number *</label>
-                    <input type="tel" required placeholder="07xxxxxxxx" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                    <label htmlFor="apply-g-phone" className="block font-semibold text-slate-600 mb-1">Mobile Number *</label>
+                    <input id="apply-g-phone" type="tel" required placeholder="07xxxxxxxx" value={form.guarantorPhone} onChange={(e) => updateField("guarantorPhone", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-600 mb-1">Guarantor Address *</label>
-                    <textarea required rows={2} placeholder="Residential address" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+                    <label htmlFor="apply-g-address" className="block font-semibold text-slate-600 mb-1">Guarantor Address *</label>
+                    <input id="apply-g-address" type="text" required placeholder="Residential address" value={form.guarantorAddress} onChange={(e) => updateField("guarantorAddress", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
                   </div>
                 </div>
               )}
 
-              {step === 5 && (
+              {step === 3 && (
                 <div className="space-y-4">
-                  <p className="text-slate-600">Upload the following documents to complete your application:</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <dl className="divide-y divide-slate-100">
                     {[
-                      { id: "nicFront", label: "NIC Front Copy", required: true },
-                      { id: "nicBack", label: "NIC Back Copy", required: true },
-                      { id: "shopPhoto", label: "Shop Photograph", required: true },
-                      { id: "incomeProof", label: "Income Proof", required: false },
-                    ].map((doc) => (
-                      <div key={doc.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="font-semibold text-slate-700 text-xs">📄 {doc.label}</span>
-                          {doc.required && <span className="text-[10px] font-bold text-rose-600">Required</span>}
-                        </div>
-                        <label className="block">
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            className="w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-green file:text-white hover:file:bg-deep-green cursor-pointer"
-                          />
-                        </label>
+                      ["Loan Product", product?.name || "General Loan"],
+                      ["Amount", `Rs. ${Number(form.amount || 0).toLocaleString()}`],
+                      ["Duration", `${form.durationDays} Days (daily payments)`],
+                      ["Purpose", form.purpose || "-"],
+                      ["Guarantor", `${form.guarantorName} (${form.guarantorNic})`],
+                    ].map(([label, value]) => (
+                      <div key={label} className="flex justify-between gap-4 py-2">
+                        <dt className="text-slate-500">{label}</dt>
+                        <dd className="font-semibold text-slate-900 text-right">{value}</dd>
                       </div>
                     ))}
-                  </div>
-                </div>
-              )}
-
-              {step === 6 && (
-                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-deep-green">
-                  Ready to submit your loan application for verification and Admin approval.
+                  </dl>
+                  <p className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-deep-green">
+                    The office uses the personal and business details already on your profile.
+                    Please bring your documents to the office or give them to your collection officer.
+                  </p>
                 </div>
               )}
 
               <div className="flex justify-between pt-2">
                 <button
                   type="button"
-                  disabled={step === 1}
+                  disabled={step === 1 || submitting}
                   onClick={() => setStep(step - 1)}
                   className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-semibold disabled:opacity-40"
                 >
@@ -391,9 +459,14 @@ export default function CustomerLoanApplicationsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold"
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold disabled:opacity-50"
                 >
-                  {step === 6 ? "Submit Application" : "Continue →"}
+                  {submitting
+                    ? "Submitting..."
+                    : step === STEP_TITLES.length
+                      ? "Submit Application"
+                      : "Continue →"}
                 </button>
               </div>
             </form>
@@ -432,7 +505,10 @@ export default function CustomerLoanApplicationsPage() {
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => setView("Overview")}
+                        onClick={() => {
+                          setTrackedId(a.id);
+                          setView("Overview");
+                        }}
                         className="text-primary-green font-semibold hover:underline"
                       >
                         Track Status
@@ -454,39 +530,26 @@ export default function CustomerLoanApplicationsPage() {
       {view === "Application Documents" && (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs text-xs space-y-4">
           <h3 className="text-base font-bold text-deep-green">Application Documents</h3>
-          <p className="text-slate-600">Upload required documents for your loan application. Files should be in PDF, JPG, or PNG format.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <p className="text-slate-600">
+            Please bring these documents to the office or give them to your collection officer.
+          </p>
+          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
-              { id: "nicFront", label: "NIC Front Copy", required: true },
-              { id: "nicBack", label: "NIC Back Copy", required: true },
-              { id: "shopPhoto", label: "Shop Photograph", required: true },
-              { id: "incomeProof", label: "Income Proof", required: false },
-              { id: "guarantorNic", label: "Guarantor NIC", required: false },
-              { id: "other", label: "Other Documents", required: false },
-            ].map((doc) => (
-              <div key={doc.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-semibold text-slate-700">📄 {doc.label}</span>
-                  {doc.required && <span className="text-[10px] font-bold text-rose-600">Required</span>}
-                </div>
-                <label className="block mt-2">
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    className="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-green file:text-white hover:file:bg-deep-green cursor-pointer"
-                  />
-                </label>
-              </div>
+              ["NIC Front Copy", true],
+              ["NIC Back Copy", true],
+              ["Shop Photograph", true],
+              ["Income Proof", false],
+              ["Guarantor NIC", false],
+            ].map(([label, isRequired]) => (
+              <li
+                key={String(label)}
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between"
+              >
+                <span className="font-semibold text-slate-700">📄 {label}</span>
+                {isRequired && <span className="text-[10px] font-bold text-rose-600">Required</span>}
+              </li>
             ))}
-          </div>
-          <div className="pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              className="px-5 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"
-            >
-              Save Documents
-            </button>
-          </div>
+          </ul>
         </div>
       )}
     </DashboardShell>

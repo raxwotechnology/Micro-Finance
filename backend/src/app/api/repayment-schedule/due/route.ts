@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { addDays, slDateKey, slDay, slDayRange } from "@/utils/dates";
 
 export async function GET(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
@@ -10,10 +11,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const scope = searchParams.get("scope") || "today"; // today | overdue | all_open
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const today = slDay();
+    const { start, end } = slDayRange();
 
     const baseQuery: Record<string, unknown> = {
       status: { $in: ["pending", "partial", "missed"] },
@@ -21,15 +20,12 @@ export async function GET(req: NextRequest) {
     };
 
     if (scope === "today") {
-      baseQuery.dueDate = { $gte: today, $lt: tomorrow };
+      baseQuery.dueDate = { $gte: start, $lt: end };
     } else if (scope === "overdue") {
-      baseQuery.dueDate = { $lt: today };
-      baseQuery.status = { $in: ["pending", "partial", "missed"] };
+      baseQuery.dueDate = { $lt: start };
     } else {
       // all open upcoming + overdue (next 30 days + overdue)
-      const windowEnd = new Date(today);
-      windowEnd.setDate(windowEnd.getDate() + 30);
-      baseQuery.dueDate = { $lt: windowEnd };
+      baseQuery.dueDate = { $lt: addDays(start, 30) };
     }
 
     const schedules = await RepaymentSchedule.find(baseQuery)
@@ -45,15 +41,15 @@ export async function GET(req: NextRequest) {
       .lean();
 
     const results = schedules
-      .filter((schedule: any) => schedule.loanId && schedule.loanId.status === "active")
+      .filter((schedule: any) => ["active", "overdue"].includes(schedule.loanId?.status))
       .map((schedule: any) => {
         const loan = schedule.loanId;
         const customer = loan?.customerId;
         const unpaidAmount = Math.max(0, (schedule.amount || 0) - (schedule.paidAmount || 0));
         const dueDate = schedule.dueDate
-          ? new Date(schedule.dueDate).toISOString().split("T")[0]
+          ? slDateKey(schedule.dueDate)
           : "-";
-        const isOverdue = schedule.dueDate && new Date(schedule.dueDate) < today;
+        const isOverdue = schedule.dueDate && slDay(schedule.dueDate) < today;
 
         let status: "Paid" | "Partial" | "Pending" | "Overdue" = "Pending";
         if (schedule.status === "paid") status = "Paid";
@@ -65,7 +61,7 @@ export async function GET(req: NextRequest) {
           customer: customer?.fullName || "Unknown",
           customerId: customer?.customerId || "-",
           loanId: loan?.loanId || "-",
-          amount: unpaidAmount || loan?.dailyInstallment || schedule.amount || 0,
+          amount: unpaidAmount,
           dueDate,
           employee: loan?.assignedEmployeeId?.name || "Unassigned",
           status,

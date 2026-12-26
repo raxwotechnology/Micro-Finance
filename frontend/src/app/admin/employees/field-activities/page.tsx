@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { toSLDate } from "@/lib/dates";
 
 const empBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -29,7 +30,7 @@ export default function FieldActivitiesPage() {
     async function load() {
       setLoading(true);
       try {
-        const today = new Date().toISOString().split("T")[0];
+        const today = toSLDate();
         const [dueRes, colRes] = await Promise.all([
           fetch(`${apiUrl}/repayment-schedule/due?scope=today`),
           fetch(`${apiUrl}/collections`),
@@ -39,7 +40,7 @@ export default function FieldActivitiesPage() {
 
         const todayCollections = (colData.collections || []).filter((c: any) => {
           const d = c.collectedAt
-            ? new Date(c.collectedAt).toISOString().split("T")[0]
+            ? toSLDate(c.collectedAt)
             : "";
           return d === today;
         });

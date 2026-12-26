@@ -55,7 +55,7 @@ export async function PATCH(
 
     const updates: Record<string, unknown> = {};
     if (name !== undefined) updates.name = name;
-    if (email !== undefined) updates.email = email;
+    if (email !== undefined) updates.email = String(email).trim().toLowerCase();
     if (phone !== undefined) updates.phone = phone;
     if (isActive !== undefined) updates.isActive = isActive;
     if (nic !== undefined) updates.nic = nic;

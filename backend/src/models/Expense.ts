@@ -20,6 +20,13 @@ export interface IExpense extends Document {
   bankAccountId?: mongoose.Types.ObjectId;
   reference?: string;
   payrollMonth?: string;
+  payrollBreakdown?: {
+    basic: number;
+    commission: number;
+    allowances: number;
+    bonus: number;
+    deductions: number;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,6 +65,19 @@ const ExpenseSchema = new Schema<IExpense>(
     bankAccountId: { type: Schema.Types.ObjectId, ref: "BankAccount" },
     reference: { type: String, trim: true },
     payrollMonth: { type: String, trim: true },
+    payrollBreakdown: {
+      type: new Schema(
+        {
+          basic: { type: Number, default: 0 },
+          commission: { type: Number, default: 0 },
+          allowances: { type: Number, default: 0 },
+          bonus: { type: Number, default: 0 },
+          deductions: { type: Number, default: 0 },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true }
 );

@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     await connectDB();
     const employees = await User.find({ role: "employee" })
       .select(
-        "_id name email phone isActive basicSalary bankAccount bankName commissionRate salaryEffectiveDate"
+        "_id name email phone isActive basicSalary bankAccount bankName bankBranch commissionRate salaryEffectiveDate"
       )
       .sort({ name: 1 });
     return NextResponse.json({ employees });
@@ -66,7 +66,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if employee with email already exists
-    const existingEmployee = await User.findOne({ email });
+    const existingEmployee = await User.findOne({
+      email: String(email).trim().toLowerCase(),
+    });
     if (existingEmployee) {
       return NextResponse.json(
         { error: "Employee with this email already exists" },
@@ -80,7 +82,7 @@ export async function POST(req: NextRequest) {
     // Create new employee
     const employee = await User.create({
       name,
-      email,
+      email: String(email).trim().toLowerCase(),
       phone,
       password: hashedPassword,
       role: "employee",
@@ -95,8 +97,12 @@ export async function POST(req: NextRequest) {
       bankAccount: bankAccount || "",
     });
 
+    // Never send the password hash to the browser
+    const created: Record<string, unknown> = { ...employee.toObject() };
+    delete created.password;
+
     return NextResponse.json(
-      { employee },
+      { employee: created },
       { status: 201 }
     );
   } catch (error) {

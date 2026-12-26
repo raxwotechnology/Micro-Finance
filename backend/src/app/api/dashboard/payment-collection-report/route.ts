@@ -5,6 +5,11 @@ import { Collection } from "@/models/Collection";
 import { LoanProduct } from "@/models/LoanProduct";
 import { User } from "@/models/User";
 import { requireAdmin } from "@/utils/auth";
+import {
+  installmentPartOf,
+  round2,
+  splitCapitalAndInterest,
+} from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
   const auth = requireAdmin(req);
@@ -53,7 +58,7 @@ export async function GET(req: NextRequest) {
         .populate({
           path: "loanId",
           select:
-            "loanId principalAmount approvedAmount dailyInterestRate dailyInstallment loanProductId",
+            "loanId principalAmount approvedAmount totalInterestAmount dailyInterestRate dailyInstallment loanProductId",
           populate: {
             path: "loanProductId",
             model: LoanProduct,
@@ -146,27 +151,11 @@ export async function GET(req: NextRequest) {
       const amountPaid = Number(coll.amountPaid || 0);
       const totalPaid = Number(coll.totalReceived ?? amountPaid);
 
-      // Split amountPaid into Capital & Interest using the loan's daily rate ratio
-      const principal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
-      const dailyRate = Number(loan?.dailyInterestRate || 0);
-      const dailyInstallment = Number(loan?.dailyInstallment || 0);
-      const interestPerDay = Math.round(principal * (dailyRate / 100) * 100) / 100;
-      const capitalPerDay = Math.max(
-        0,
-        Math.round((dailyInstallment - interestPerDay) * 100) / 100
-      );
-
-      let paidCapital = amountPaid;
-      let paidInterest = 0;
-
-      if (dailyInstallment > 0 && interestPerDay > 0) {
-        const capitalRatio = capitalPerDay / dailyInstallment;
-        paidCapital = Math.round(amountPaid * capitalRatio * 100) / 100;
-        paidInterest = Math.max(
-          0,
-          Math.round((amountPaid - paidCapital) * 100) / 100
-        );
-      }
+      // Installment part by the loan's own capital/interest ratio; late interest
+      // is always interest, and document charges are neither.
+      const split = splitCapitalAndInterest(loan, installmentPartOf(coll));
+      const paidCapital = split.capital;
+      const paidInterest = round2(split.interest + (coll.lateInterestPaid || 0));
 
       const dateStr = coll.collectedAt
         ? new Intl.DateTimeFormat("en-CA", {

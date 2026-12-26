@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Button } from "@/components/ui/Button";
 import api from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
 
 const sysBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -363,7 +364,7 @@ export default function SystemManagementHubPage() {
       const blob = new Blob([jsonStr], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      const stamp = new Date().toISOString().split("T")[0];
+      const stamp = toSLDate();
       a.href = url;
       a.download = `lael-backup-${stamp}.json`;
       document.body.appendChild(a);

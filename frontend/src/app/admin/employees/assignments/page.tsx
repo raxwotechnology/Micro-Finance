@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { toSLDate } from "@/lib/dates";
 
 const empBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -24,7 +25,7 @@ export default function CustomerAssignmentsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setAssignmentDate(new Date().toISOString().split("T")[0]);
+    setAssignmentDate(toSLDate());
     async function load() {
       setLoading(true);
       try {

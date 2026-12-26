@@ -74,31 +74,7 @@ export default function EmployeeMyCustomersPage() {
                 const loansData = await loansRes.json();
                 const loans = loansData.loans || [];
 
-                // Check if customer has any overdue loans
-                const hasOverdueLoan = await Promise.all(
-                  loans.map(async (l: any) => {
-                    if (l.status !== "active") return false;
-                    try {
-                      const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`, {
-                        headers: getAuthHeaders(),
-                      });
-                      if (scheduleRes.ok) {
-                        const scheduleData = await scheduleRes.json();
-                        const schedule = scheduleData.schedule || [];
-                        const todayDate = new Date();
-                        return schedule.some((s: any) => {
-                          const dueDate = new Date(s.dueDate);
-                          return dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
-                        });
-                      }
-                      return false;
-                    } catch {
-                      return false;
-                    }
-                  })
-                );
-
-                if (hasOverdueLoan.some((v) => v)) {
+                if (loans.some((l: any) => l.isOverdue)) {
                   loanStatusMap[c._id] = "Overdue";
                 } else if (loans.some((l: any) => l.status === "active")) {
                   loanStatusMap[c._id] = "Active";

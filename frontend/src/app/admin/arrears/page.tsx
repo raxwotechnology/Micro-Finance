@@ -20,19 +20,42 @@ export default function AdminArrearsPage() {
   const [reason, setReason] = useState("");
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
-  useEffect(() => {
-    fetch(`${apiUrl}/loans?status=overdue`)
+  function loadOverdue() {
+    return fetch(`${apiUrl}/loans?status=overdue`)
       .then((r) => r.json())
       .then((d) => setOverdueLoans(d.loans || []))
-      .catch(() => {});
+      .catch(() => setReminderMsg("Failed to load overdue loans."));
+  }
+
+  useEffect(() => {
+    loadOverdue();
   }, []);
 
+  function sendReminder(loan: any) {
+    const digits = String(loan.customerId?.phone || "").replace(/\D/g, "");
+    if (!digits) {
+      setReminderMsg("This customer has no phone number.");
+      return;
+    }
+    const phone = digits.startsWith("94") ? digits : `94${digits.replace(/^0/, "")}`;
+    const text = `Dear ${loan.customerId?.fullName || "Customer"}, your loan ${loan.loanId} has arrears of Rs. ${(loan.totalArrears ?? 0).toLocaleString()} (${loan.overdueCount ?? 0} installment(s)). Please pay as soon as possible. Thank you. - LAEL Investment`;
+    window.open(
+      `https://wa.me/${phone}?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
   function exportArrearsCSV() {
-    const headers = ["Loan ID", "Customer", "Phone", "Remaining Balance", "Daily Installment"];
+    const headers = ["Loan ID", "Customer", "Phone", "Late Installments", "Overdue Amount", "Late Interest", "Total Arrears", "Remaining Balance", "Daily Installment"];
     const rows = overdueLoans.map((l) => [
       l.loanId,
       `"${l.customerId?.fullName || "-"}"`,
       l.customerId?.phone || "-",
+      l.overdueCount ?? 0,
+      l.overdueAmount ?? 0,
+      l.lateInterestDue ?? 0,
+      l.totalArrears ?? 0,
       l.remainingBalance,
       l.dailyInstallment,
     ]);
@@ -107,9 +130,12 @@ export default function AdminArrearsPage() {
                 </td>
                 <td className="p-3.5">{l.customerId?.phone || "-"}</td>
                 <td className="p-3.5">Rs. {l.dailyInstallment}</td>
-                <td className="p-3.5">{l.arrearsInterestRate}%</td>
+                <td className="p-3.5">{l.lateInterestRate ?? l.arrearsInterestRate}%</td>
                 <td className="p-3.5 font-bold text-red-600">
-                  Rs. {(l.remainingBalance ?? 0).toLocaleString()}
+                  Rs. {(l.totalArrears ?? 0).toLocaleString()}
+                  <p className="text-[11px] font-normal text-slate-500">
+                    {l.overdueCount ?? 0} late · interest Rs. {(l.lateInterestDue ?? 0).toLocaleString()}
+                  </p>
                 </td>
                 <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
                   {l.customerId?._id && (
@@ -133,11 +159,7 @@ export default function AdminArrearsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setReminderMsg(
-                        `✓ Payment reminder queued for ${l.customerId?.fullName || l.loanId}`
-                      )
-                    }
+                    onClick={() => sendReminder(l)}
                     className="px-2.5 py-1 rounded-lg bg-primary-green text-white font-semibold"
                   >
                     Send Reminder
@@ -171,6 +193,10 @@ export default function AdminArrearsPage() {
                 ✕
               </button>
             </div>
+            <p className="text-xs text-slate-600">
+              Total arrears: <strong>Rs. {(adjustingLoan.totalArrears ?? 0).toLocaleString()}</strong>
+              . Late interest is waived first, then late installments.
+            </p>
             <input
               type="number"
               min="0"
@@ -192,38 +218,28 @@ export default function AdminArrearsPage() {
               disabled={!reason.trim()}
               onClick={async () => {
                 const waive = Number(waiveAmount || 0);
-                if (waive <= 0 || waive > (adjustingLoan.remainingBalance ?? 0)) {
-                  setReminderMsg("Invalid waive amount.");
+                if (waive <= 0 || waive > (adjustingLoan.totalArrears ?? 0)) {
+                  setReminderMsg(
+                    `Waive amount must be between 1 and the arrears of Rs. ${(adjustingLoan.totalArrears ?? 0).toLocaleString()}.`
+                  );
                   return;
                 }
-                const newBal = Math.max(
-                  0,
-                  (adjustingLoan.remainingBalance ?? 0) - waive
-                );
                 try {
                   const res = await fetch(`${apiUrl}/loans`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                       loanId: adjustingLoan._id,
-                      status: newBal === 0 ? "settled" : "overdue",
-                      remainingBalance: newBal,
-                      approvalNotes: `Arrears Waive/Adjust (Rs. ${waiveAmount}): ${reason}`,
+                      waiveAmount: waive,
+                      approvalNotes: reason,
                     }),
                   });
                   if (!res.ok) {
-                    setReminderMsg("Failed to adjust arrears.");
+                    const error = await res.json().catch(() => ({}));
+                    setReminderMsg(error.error || "Failed to adjust arrears.");
                     return;
                   }
-                  setOverdueLoans((prev) =>
-                    prev
-                      .map((item) =>
-                        item._id === adjustingLoan._id
-                          ? { ...item, remainingBalance: newBal, status: newBal === 0 ? "settled" : "overdue" }
-                          : item
-                      )
-                      .filter((item) => item.remainingBalance > 0)
-                  );
+                  await loadOverdue();
                   setAdjustingLoan(null);
                   setReminderMsg(`✓ Arrears adjusted for ${adjustingLoan.loanId} (Audit logged)`);
                 } catch {

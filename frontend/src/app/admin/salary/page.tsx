@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { toSLDate } from "@/lib/dates";
 
 const salaryBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -45,7 +46,7 @@ export default function SalaryManagementPage() {
     setEditBankAccount(selected.bankAccount || "");
     setEditBankName(selected.bankName || "");
     setEditEffectiveDate(
-      selected.salaryEffectiveDate || new Date().toISOString().split("T")[0]
+      selected.salaryEffectiveDate || toSLDate()
     );
   }, [selected]);
 

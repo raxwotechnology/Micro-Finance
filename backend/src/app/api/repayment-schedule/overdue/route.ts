@@ -4,6 +4,14 @@ import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { Loan } from "@/models/Loan";
 import { Customer } from "@/models/Customer";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { slDay, slDayRange } from "@/utils/dates";
+import { getHolidayContext } from "@/utils/holidays";
+import { getInterestSettings, OPEN_LOAN_STATUSES } from "@/utils/loanLedger";
+import {
+  assessInstallment,
+  resolveLateInterestPolicy,
+  round2,
+} from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
@@ -12,33 +20,45 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status") || "overdue";
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = slDay();
+    const openLoans = await Loan.find({ status: { $in: OPEN_LOAN_STATUSES } })
+      .select("_id")
+      .lean();
 
-    let query: any = {
-      status: { $in: ["missed", "partial"] },
+    const query: Record<string, unknown> = {
+      loanId: { $in: openLoans.map((l) => l._id) },
+      status: { $in: ["pending", "missed", "partial"] },
       amount: { $gt: 0 },
     };
-
     if (status === "overdue") {
-      query.dueDate = { $lt: today };
+      query.dueDate = { $lt: slDayRange().start };
     }
 
-    const overdueSchedules = await RepaymentSchedule.find(query)
-      .populate("loanId", "loanId customerId")
-      .populate({
-        path: "loanId",
-        populate: {
-          path: "customerId",
-          select: "fullName customerId phone",
-        },
-      })
-      .sort({ dueDate: 1 });
+    const [overdueSchedules, settings, holidayCtx] = await Promise.all([
+      RepaymentSchedule.find(query)
+        .populate({
+          path: "loanId",
+          populate: {
+            path: "customerId",
+            model: Customer,
+            select: "fullName customerId phone",
+          },
+        })
+        .sort({ dueDate: 1 }),
+      getInterestSettings(),
+      getHolidayContext(),
+    ]);
 
     const results = overdueSchedules.map((schedule: any) => {
       const loan = schedule.loanId;
       const customer = loan?.customerId;
-      const unpaidAmount = Math.max(0, schedule.amount - schedule.paidAmount);
+      const due = assessInstallment(
+        schedule,
+        loan,
+        resolveLateInterestPolicy(loan, settings),
+        holidayCtx,
+        today
+      );
 
       return {
         _id: schedule._id,
@@ -51,11 +71,11 @@ export async function GET(req: NextRequest) {
         dueDate: schedule.dueDate,
         originalAmount: schedule.amount,
         paidAmount: schedule.paidAmount,
-        remainingAmount: unpaidAmount,
-        overdueDays: schedule.overdueDays || 0,
-        lateInterestAmount: schedule.lateInterestAmount || 0,
+        remainingAmount: due.unpaid,
+        overdueDays: due.overdueDays,
+        lateInterestAmount: due.lateInterestDue,
         lateInterestPaid: schedule.lateInterestPaid || 0,
-        totalOutstanding: schedule.totalOutstanding || unpaidAmount,
+        totalOutstanding: round2(due.unpaid + due.lateInterestDue),
         status: schedule.status,
         gracePeriodApplied: schedule.gracePeriodApplied || false,
       };

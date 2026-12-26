@@ -7,6 +7,7 @@ import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { loanPrincipal, round2 } from "@/lib/loanMath";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -20,6 +21,7 @@ function EmployeeLoanDetailsContent() {
   const loanId = params.id;
   const [loanData, setLoanData] = useState<any>(null);
   const [scheduleData, setScheduleData] = useState<any>(null);
+  const [paymentsData, setPaymentsData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,9 +33,10 @@ function EmployeeLoanDetailsContent() {
       setLoading(true);
       setError(null);
       try {
-        const [loanRes, scheduleRes] = await Promise.all([
+        const [loanRes, scheduleRes, paymentsRes] = await Promise.all([
           fetch(`${apiUrl}/loans/${loanId}`),
           fetch(`${apiUrl}/loans/${loanId}/schedule`),
+          fetch(`${apiUrl}/loans/${loanId}/payments`),
         ]);
 
         const loanResult = await loanRes.json();
@@ -47,6 +50,9 @@ function EmployeeLoanDetailsContent() {
 
         if (scheduleRes.ok) {
           setScheduleData(scheduleResult);
+        }
+        if (paymentsRes.ok) {
+          setPaymentsData(await paymentsRes.json());
         }
       } catch (err) {
         console.error("Error fetching loan data:", err);
@@ -103,23 +109,31 @@ function EmployeeLoanDetailsContent() {
   const customer = loan.customerId || {};
 
   const paidSchedules = schedule.filter((s: any) => s.status === "paid" || s.status === "partial");
-  const totalPaid = paidSchedules.reduce((sum: number, s: any) => sum + (s.paidAmount || 0), 0);
-  const originalAmount = loan.principalAmount || loan.approvedAmount || 0;
+  const totalPaid = round2(paidSchedules.reduce((sum: number, s: any) => sum + (s.paidAmount || 0), 0));
+  const originalAmount = loanPrincipal(loan);
+  const totalPayable = loan.totalPayable || originalAmount;
   const outstandingBalance = loan.remainingBalance || 0;
-  const progressPercent = originalAmount > 0 ? ((originalAmount - outstandingBalance) / originalAmount) * 100 : 0;
+  const progressPercent = totalPayable > 0 ? ((totalPayable - outstandingBalance) / totalPayable) * 100 : 0;
+  const arrears = schedule.filter((s: any) => s.isPastDue && s.unpaidAmount > 0);
+  const overdueAmount = round2(arrears.reduce((sum: number, s: any) => sum + s.unpaidAmount, 0));
+  const lateInterestDue = round2(
+    schedule.reduce((sum: number, s: any) => sum + (s.lateInterestDue || 0), 0)
+  );
+  const hasArrears = overdueAmount > 0 || lateInterestDue > 0;
 
-  const scheduleRows = schedule.slice(0, 10).map((s: any) => ({
+  const scheduleRows = schedule.map((s: any) => ({
     no: String(s.installmentNumber).padStart(2, "0"),
     dueDate: new Date(s.dueDate).toLocaleDateString("en-US", { day: "numeric", month: "short" }),
     amount: `Rs. ${(s.amount || 0).toLocaleString()}`,
-    status: s.status === "paid" ? "Paid" : s.status === "partial" ? "Partial" : s.status === "missed" ? "Missed" : "Pending",
+    status: s.status === "paid" ? "Paid" : s.status === "partial" ? "Partial" : s.isPastDue ? "Missed" : "Pending",
   }));
 
-  const paymentHistory = paidSchedules.slice(0, 5).map((s: any) => ({
-    date: new Date(s.paidDate || s.dueDate).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }),
-    amount: `Rs. ${(s.paidAmount || 0).toLocaleString()}`,
-    method: "Cash",
-    receipt: s.receiptNumber || "-",
+  const isOpen = loan.status === "active" || loan.status === "overdue";
+  const paymentHistory = (paymentsData?.payments || []).map((p: any) => ({
+    date: p.date,
+    amount: `Rs. ${(p.amount || 0).toLocaleString()}`,
+    method: p.method,
+    receipt: p.receiptNumber || "-",
   }));
 
   return (
@@ -160,7 +174,7 @@ function EmployeeLoanDetailsContent() {
       <div className="bg-white border border-slate-200/80 rounded-2xl p-4 mb-6 shadow-2xs text-xs">
         <div className="flex justify-between mb-1.5">
           <span className="font-bold text-slate-800">Repayment Progress · {progressPercent.toFixed(0)}% completed</span>
-          <span className="font-bold text-emerald-700 tabular-nums">Rs. {totalPaid.toLocaleString()} / Rs. {originalAmount.toLocaleString()}</span>
+          <span className="font-bold text-emerald-700 tabular-nums">Rs. {round2(totalPayable - outstandingBalance).toLocaleString()} / Rs. {totalPayable.toLocaleString()}</span>
         </div>
         <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
           <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full" style={{ width: `${Math.min(100, progressPercent)}%` }} />
@@ -180,7 +194,7 @@ function EmployeeLoanDetailsContent() {
               </h3>
               <Badge tone="emerald">{schedule.length} Installments</Badge>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
@@ -203,8 +217,8 @@ function EmployeeLoanDetailsContent() {
                         </Badge>
                       </td>
                       <td className="py-2.5 px-3 text-right">
-                        {r.status === "Paid" || r.status === "Partial" ? (
-                          <span className="text-slate-400">Recorded</span>
+                        {r.status === "Paid" || !isOpen ? (
+                          <span className="text-slate-400">{r.status === "Paid" ? "Recorded" : "-"}</span>
                         ) : (
                           <Link href={`/employee/collections?loanId=${loan._id}`} className="text-emerald-700 font-semibold hover:underline">
                             Collect Payment
@@ -256,10 +270,18 @@ function EmployeeLoanDetailsContent() {
                 <AppIcon name="alert" className="w-4 h-4 text-rose-600" />
                 Arrears & Penalties
               </h3>
-              <Badge tone="emerald">No Issues</Badge>
+              <Badge tone={hasArrears ? "rose" : "emerald"}>{hasArrears ? `${arrears.length} Late` : "No Issues"}</Badge>
             </div>
             <div className="text-xs text-slate-600">
-              <p>No arrears or penalties currently applied to this loan.</p>
+              {hasArrears ? (
+                <p>
+                  Overdue installments: <strong>Rs. {overdueAmount.toLocaleString()}</strong> · Late
+                  interest: <strong>Rs. {lateInterestDue.toLocaleString()}</strong> · Total arrears:{" "}
+                  <strong className="text-rose-700">Rs. {round2(overdueAmount + lateInterestDue).toLocaleString()}</strong>
+                </p>
+              ) : (
+                <p>No arrears or penalties currently applied to this loan.</p>
+              )}
             </div>
           </div>
         </div>
@@ -325,7 +347,7 @@ function EmployeeLoanDetailsContent() {
               </div>
               <div>
                 <p className="text-slate-500 mb-0.5">Interest Rate</p>
-                <p className="font-semibold text-slate-900">{loan.dailyInterestRate || loan.loanProductId?.dailyInterestRate || 0}% per day</p>
+                <p className="font-semibold text-slate-900">{Number((loan.dailyInterestRate || 0).toFixed(4))}% per day</p>
               </div>
             </div>
           </div>

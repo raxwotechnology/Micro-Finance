@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Button } from "@/components/ui/Button";
 import { employeeService } from "@/lib/services/employeeService";
+import { toSLDate } from "@/lib/dates";
 
 const empBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -72,7 +73,7 @@ function EmployeeProfilePageContent() {
         setFormData({
           name: emp.name || "",
           nic: emp.nic || "",
-          joiningDate: emp.joiningDate || (emp.createdAt ? new Date(emp.createdAt).toISOString().split("T")[0] : ""),
+          joiningDate: emp.joiningDate || (emp.createdAt ? toSLDate(emp.createdAt) : ""),
           phone: emp.phone || "",
           whatsapp: emp.whatsapp || "",
           email: emp.email || "",

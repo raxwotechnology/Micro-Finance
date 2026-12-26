@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { getAuthHeaders } from "@/lib/api";
+import { round2 } from "@/lib/loanMath";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -147,7 +148,7 @@ function LoanDetailsPageContent() {
               />
             </div>
             <div className="flex justify-between mt-2 text-slate-500">
-              <span>Rs. {(loan.totalPayable - loan.remainingBalance).toLocaleString()} paid</span>
+              <span>Rs. {round2(loan.totalPayable - loan.remainingBalance).toLocaleString()} paid</span>
               <span>Rs. {loan.remainingBalance.toLocaleString()} remaining</span>
             </div>
           </div>
@@ -242,11 +243,11 @@ function LoanDetailsPageContent() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <p className="text-slate-500">Employee Name</p>
-                <p className="font-bold text-slate-900 mt-1">{loan.assignedEmployeeId?.fullName || "Not Assigned"}</p>
+                <p className="font-bold text-slate-900 mt-1">{loan.assignedEmployeeId?.name || "Not Assigned"}</p>
               </div>
               <div>
-                <p className="text-slate-500">Employee ID</p>
-                <p className="font-bold text-slate-900 mt-1">{loan.assignedEmployeeId?.employeeId || "-"}</p>
+                <p className="text-slate-500">Employee Email</p>
+                <p className="font-bold text-slate-900 mt-1">{loan.assignedEmployeeId?.email || "-"}</p>
               </div>
             </div>
           </div>
@@ -268,7 +269,7 @@ function LoanDetailsPageContent() {
               </div>
               <div>
                 <p className="text-slate-500">Total Amount Paid</p>
-                <p className="font-bold text-emerald-700 mt-1">Rs. {(loan.totalPayable - loan.remainingBalance).toLocaleString()}</p>
+                <p className="font-bold text-emerald-700 mt-1">Rs. {round2(loan.totalPayable - loan.remainingBalance).toLocaleString()}</p>
               </div>
               <div>
                 <p className="text-slate-500">Total Payable</p>
@@ -286,7 +287,7 @@ function LoanDetailsPageContent() {
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <p className="text-slate-500">Daily Interest Rate</p>
-                <p className="font-bold text-slate-900 mt-1">{loan.dailyInterestRate}%</p>
+                <p className="font-bold text-slate-900 mt-1">{Number((loan.dailyInterestRate || 0).toFixed(4))}%</p>
               </div>
               <div>
                 <p className="text-slate-500">Loan Tenure</p>
@@ -373,7 +374,7 @@ function LoanDetailsPageContent() {
 
           {/* Action Buttons */}
           <div className="flex flex-wrap gap-3">
-            {loan.status === "active" && (
+            {(loan.status === "active" || loan.status === "overdue") && (
               <button
                 type="button"
                 onClick={() => window.print()}

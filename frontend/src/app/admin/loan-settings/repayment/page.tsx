@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const settingsBottomNav: BottomNavItem[] = [
@@ -12,10 +13,19 @@ const settingsBottomNav: BottomNavItem[] = [
 ];
 
 export default function RepaymentSettingsPage() {
+  const [graceDays, setGraceDays] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || "/api"}/interest-settings`)
+      .then((r) => r.json())
+      .then((d) => setGraceDays(d.settings?.gracePeriodDays ?? 0))
+      .catch(() => {});
+  }, []);
+
   return (
     <DashboardShell
       title="Repayment Settings"
-      subtitle="Configure repayment frequencies, first payment date & grace period"
+      subtitle="Repayment frequency, first payment date & grace period"
       roleLabel="Admin"
       homeHref="/admin"
       bottomNavItems={settingsBottomNav}
@@ -29,37 +39,28 @@ export default function RepaymentSettingsPage() {
     >
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs max-w-2xl space-y-4 text-xs">
         <h2 className="text-base font-bold text-deep-green">Repayment Schedule Rules</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Repayment Frequency</label>
-            <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-              <option>Daily</option>
-              <option>Weekly</option>
-              <option>Bi-weekly</option>
-              <option>Monthly</option>
-              <option>Custom Schedule</option>
-            </select>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">First Payment Date Rule</label>
-            <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-              <option>Next Day after Disbursement</option>
-              <option>After Grace Period</option>
-              <option>Fixed Day of Month</option>
-            </select>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Default Grace Period (Days)</label>
-            <input type="number" defaultValue={3} className="w-full px-3 py-2 rounded-xl border border-slate-200" />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-600 mb-1">Final Installment Adjustment</label>
-            <select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
-              <option>Absorb rounding difference in final installment</option>
-              <option>Round up all installments</option>
-            </select>
-          </div>
-        </div>
+        <p className="text-slate-600">
+          These rules are fixed in the system. The grace period can be changed.
+        </p>
+        <dl className="divide-y divide-slate-100">
+          {[
+            ["Repayment Frequency", "Daily"],
+            ["First Payment Date", "Next day after disbursement (holidays are skipped)"],
+            ["Final Installment", "Absorbs the rounding difference"],
+            ["Default Grace Period", graceDays === null ? "..." : `${graceDays} day(s)`],
+          ].map(([label, value]) => (
+            <div key={label} className="flex justify-between gap-4 py-2">
+              <dt className="text-slate-600">{label}</dt>
+              <dd className="font-semibold text-right">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <Link
+          href="/admin/interest-settings"
+          className="inline-block px-4 py-2 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold"
+        >
+          Change Grace Period
+        </Link>
       </div>
     </DashboardShell>
   );

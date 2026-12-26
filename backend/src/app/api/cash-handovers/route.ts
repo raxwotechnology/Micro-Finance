@@ -1,22 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { CashHandover } from "@/models/CashHandover";
-import { User } from "@/models/User";
-import { requireAdmin } from "@/utils/auth";
+import { Collection } from "@/models/Collection";
+import { Expense } from "@/models/Expense";
+import "@/models/User";
+import { requireAdmin, requireAuth, authErrorResponse } from "@/utils/auth";
+import { createWithCode } from "@/utils/codes";
+import { slDayRange } from "@/utils/dates";
+import { round2 } from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
-  const auth = requireAdmin(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized. Admin access required." },
-      { status: 401 }
-    );
-  }
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) return authErrorResponse();
 
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);
-    const employeeId = searchParams.get("employeeId");
+    // Employees only ever see their own handovers
+    const employeeId =
+      auth.role === "employee" ? auth.userId : searchParams.get("employeeId");
     const filter = employeeId ? { employeeId } : {};
 
     const handovers = await CashHandover.find(filter)
@@ -35,38 +37,64 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireAdmin(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized. Admin access required." },
-      { status: 401 }
-    );
-  }
+  const auth = requireAuth(req, ["admin", "employee"]);
+  if (!auth) return authErrorResponse();
 
   try {
     const body = await req.json();
-    const { employeeId, totalCollected, totalExpenses, cashHandedOver, remarks, handoverDate } =
-      body;
+    const { cashHandedOver, remarks, handoverDate } = body;
+    const employeeId = auth.role === "employee" ? auth.userId : body.employeeId;
 
-    if (cashHandedOver === undefined) {
+    const handedOver = Number(cashHandedOver);
+    if (
+      cashHandedOver === undefined ||
+      cashHandedOver === "" ||
+      !Number.isFinite(handedOver) ||
+      handedOver < 0
+    ) {
       return NextResponse.json(
-        { error: "cashHandedOver is required" },
+        { error: "Enter a valid cash amount to hand over" },
         { status: 400 }
       );
     }
 
     await connectDB();
-    const count = await CashHandover.countDocuments();
-    const handoverId = `HND-${String(count + 1).padStart(5, "0")}`;
+    const date = handoverDate ? new Date(handoverDate) : new Date();
+    let totalCollected = Number(body.totalCollected || 0);
+    let totalExpenses = Number(body.totalExpenses || 0);
+    if (employeeId) {
+      // Take the day's figures from the records, not from what was typed in
+      const { start, end } = slDayRange(date);
+      const [cashCollections, cashExpenses] = await Promise.all([
+        Collection.find({
+          employeeId,
+          paymentMethod: "cash",
+          collectedAt: { $gte: start, $lt: end },
+          status: { $in: ["paid", "partial"] },
+        }).lean(),
+        Expense.find({
+          employeeId,
+          paymentMethod: { $ne: "bank" },
+          category: { $nin: ["salary", "commission", "loan_disbursement"] },
+          date: { $gte: start, $lt: end },
+          status: "approved",
+        }).lean(),
+      ]);
+      totalCollected = round2(
+        cashCollections.reduce((sum, c) => sum + (c.totalReceived || 0), 0)
+      );
+      totalExpenses = round2(
+        cashExpenses.reduce((sum, e) => sum + e.amount, 0)
+      );
+    }
 
-    const handover = await CashHandover.create({
-      handoverId,
+    const handover = await createWithCode(CashHandover, "handoverId", "HND", 5, {
       employeeId: employeeId || undefined,
-      totalCollected: Number(totalCollected || 0),
-      totalExpenses: Number(totalExpenses || 0),
-      cashHandedOver: Number(cashHandedOver),
+      totalCollected,
+      totalExpenses,
+      cashHandedOver: round2(handedOver),
       remarks,
-      handoverDate: handoverDate ? new Date(handoverDate) : new Date(),
+      handoverDate: date,
     });
 
     return NextResponse.json({ handover }, { status: 201 });
@@ -103,11 +131,21 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Handover not found" }, { status: 404 });
     }
 
+    if (!["pending", "verified", "difference_found", "rejected"].includes(status)) {
+      return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+    }
+
     const received =
       cashActuallyReceived !== undefined
         ? Number(cashActuallyReceived)
         : existing.cashHandedOver;
-    const difference = received - existing.cashHandedOver;
+    if (!Number.isFinite(received) || received < 0) {
+      return NextResponse.json(
+        { error: "Enter a valid received amount" },
+        { status: 400 }
+      );
+    }
+    const difference = round2(received - existing.cashHandedOver);
     const finalStatus =
       status === "verified" && difference !== 0 ? "difference_found" : status;
 
@@ -117,7 +155,7 @@ export async function PATCH(req: NextRequest) {
         status: finalStatus,
         cashActuallyReceived: received,
         differenceAmount: difference,
-        remarks,
+        ...(remarks !== undefined ? { remarks } : {}),
       },
       { new: true }
     );
@@ -132,6 +170,9 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!requireAdmin(req)) {
+    return authErrorResponse("Unauthorized. Admin access required.");
+  }
   try {
     await connectDB();
     const { searchParams } = new URL(req.url);

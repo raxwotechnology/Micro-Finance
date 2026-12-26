@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import api from "@/lib/api";
+import { toSLMonth } from "@/lib/dates";
 
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -14,6 +15,10 @@ const financeBottomNav: BottomNavItem[] = [
 interface FinanceStats {
   totalBankBalance: number;
   totalIncome: number;
+  interestIncome: number;
+  lateInterestIncome: number;
+  documentChargeIncome: number;
+  capitalRecovered: number;
   totalExpenses: number;
   operatingSurplus: number;
 }
@@ -24,7 +29,7 @@ export default function ProfitLossPage() {
   const [selectedMonth, setSelectedMonth] = useState("");
 
   useEffect(() => {
-    setSelectedMonth(new Date().toISOString().slice(0, 7));
+    setSelectedMonth(toSLMonth());
   }, []);
 
   useEffect(() => {
@@ -89,7 +94,13 @@ export default function ProfitLossPage() {
                 Rs. {stats.totalIncome.toLocaleString()}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                From collections (interest, penalties, document charges)
+                Interest Rs. {stats.interestIncome.toLocaleString()} · Late interest Rs.{" "}
+                {stats.lateInterestIncome.toLocaleString()} · Document charges Rs.{" "}
+                {stats.documentChargeIncome.toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Loan capital collected back (Rs. {stats.capitalRecovered.toLocaleString()}) is not
+                income.
               </p>
             </div>
 
@@ -102,7 +113,7 @@ export default function ProfitLossPage() {
                 Rs. {stats.totalExpenses.toLocaleString()}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Approved business expenses
+                Approved business expenses (loan payouts not included)
               </p>
             </div>
 

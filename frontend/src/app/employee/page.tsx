@@ -10,6 +10,8 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { useAuth } from "@/lib/useAuth";
 import { getAuthHeaders } from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
+import { round2 } from "@/lib/loanMath";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -160,90 +162,63 @@ export default function EmployeeDashboardPage() {
       const collectionsData = await collectionsRes.json();
       const collections = collectionsRes.ok ? (collectionsData.collections || []) : [];
 
-      const today = new Date().toISOString().split('T')[0];
+      const today = toSLDate();
       const todaysCollections = collections.filter((c: any) =>
-        c.collectedAt && new Date(c.collectedAt).toISOString().split('T')[0] === today
+        c.collectedAt && toSLDate(c.collectedAt) === today
       );
 
       // Calculate overview data
-      const activeLoans = loans.filter((l: any) => l.status === "active").length;
-      
-      // Count overdue loans based on schedule (loans with missed/overdue schedule items)
-      const overdueCustomers = loansWithSchedule.filter((l: any) => {
-        if (l.status !== "active") return false;
-        const todayDate = new Date();
-        const hasOverdueSchedule = (l.schedule || []).some((s: any) => {
-          const dueDate = new Date(s.dueDate);
-          const isOverdue = dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
-          return isOverdue;
-        });
-        return hasOverdueSchedule;
-      }).length;
+      const openLoans = loansWithSchedule.filter(
+        (l: any) => l.status === "active" || l.status === "overdue"
+      );
+      const activeLoans = openLoans.length;
+      const overdueLoans = openLoans.filter((l: any) => l.isOverdue);
+      const overdueCustomers = new Set(
+        overdueLoans.map((l: any) => l.customerId?._id)
+      ).size;
 
-      // Count today's visits based on scheduled payments for today
-      const todaysVisits = loansWithSchedule.filter((l: any) => {
-        if (l.status !== "active") return false;
-        const hasTodaySchedule = (l.schedule || []).some((s: any) => {
-          const dueDate = new Date(s.dueDate).toISOString().split('T')[0];
-          return dueDate === today && s.status !== "paid" && s.status !== "partial";
-        });
-        return hasTodaySchedule;
-      }).length;
-
-      // Calculate collection summary based on active loans
-      const activeLoansList = loans.filter((l: any) => l.status === "active" || l.status === "overdue");
-      const expected = activeLoansList.reduce((sum: number, l: any) => sum + (l.dailyInstallment || 0), 0);
-      const collected = todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0);
-      const remaining = Math.max(0, expected - collected);
-      const paidCount = todaysCollections.length;
-      const pendingCount = Math.max(0, todaysVisits - paidCount);
-
-      // Create today's tasks from loans with today's schedule
-      const tasks = loansWithSchedule
-        .filter((l: any) => l.status === "active" || l.status === "overdue")
-        .filter((l: any) => (l.schedule || []).some((s: any) => {
-          const dueDate = new Date(s.dueDate).toISOString().split('T')[0];
-          return dueDate === today;
+      // Installments due today, whether already paid or not. A loan finished by
+      // today's payment still counts, so that the figures do not drop.
+      const dueToday = loansWithSchedule
+        .map((l: any) => ({
+          loan: l,
+          row: (l.schedule || []).find(
+            (s: any) => toSLDate(s.dueDate) === today
+          ),
         }))
-        .slice(0, 5)
-        .map((l: any) => {
-          const paidToday = todaysCollections.find((c: any) => c.loanId?._id === l._id);
-          return {
-            customer: l.customerId?.fullName || "Unknown",
-            loanId: l.loanId || "Unknown",
-            amount: `Rs. ${l.dailyInstallment?.toFixed(2) || "0.00"}`,
-            status: paidToday ? "Paid" : "Pending",
-            tone: (paidToday ? "emerald" : "amber") as BadgeTone,
-          };
-        });
+        .filter(({ row }) => row);
+      const pendingToday = dueToday.filter(({ row }) => (row.unpaidAmount ?? 0) > 0);
+      const todaysVisits = pendingToday.length;
 
-      // Fetch pending follow-ups based on overdue schedules
-      const overdueLoans = loansWithSchedule.filter((l: any) => {
-        if (l.status !== "active") return false;
-        const todayDate = new Date();
-        return (l.schedule || []).some((s: any) => {
-          const dueDate = new Date(s.dueDate);
-          const isOverdue = dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
-          return isOverdue;
-        });
-      });
+      const expected = round2(
+        dueToday.reduce((sum: number, { row }) => sum + (row.amount || 0), 0)
+      );
+      const collected = round2(
+        todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0)
+      );
+      const remaining = round2(
+        pendingToday.reduce((sum: number, { row }) => sum + row.unpaidAmount, 0)
+      );
+      const paidCount = todaysCollections.filter((c: any) => c.status !== "missed").length;
+      const pendingCount = pendingToday.length;
 
-      const followups = overdueLoans.slice(0, 5).map((l: any) => {
-        const overdueSchedule = (l.schedule || []).find((s: any) => {
-          const dueDate = new Date(s.dueDate);
-          const todayDate = new Date();
-          return dueDate < todayDate && s.status !== "paid" && s.status !== "partial";
-        });
-        const daysOverdue = overdueSchedule
-          ? Math.floor((new Date().getTime() - new Date(overdueSchedule.dueDate).getTime()) / (1000 * 60 * 60 * 24))
-          : 0;
+      const tasks = dueToday.slice(0, 5).map(({ loan: l, row }) => {
+        const isPaid = (row.unpaidAmount ?? 0) === 0;
         return {
           customer: l.customerId?.fullName || "Unknown",
           loanId: l.loanId || "Unknown",
-          type: "Overdue Payment",
-          daysOverdue: Math.max(0, daysOverdue),
+          amount: `Rs. ${Number(isPaid ? row.amount : row.unpaidAmount).toFixed(2)}`,
+          status: isPaid ? "Paid" : "Pending",
+          tone: (isPaid ? "emerald" : "amber") as BadgeTone,
         };
       });
+
+      const followups = overdueLoans.slice(0, 5).map((l: any) => ({
+        customer: l.customerId?.fullName || "Unknown",
+        loanId: l.loanId || "Unknown",
+        type: "Overdue Payment",
+        daysOverdue: l.daysOverdue || 0,
+      }));
 
       // Fetch recent activities (recent collections)
       const recent = collections.slice(0, 5).map((c: any) => {
@@ -491,11 +466,11 @@ export default function EmployeeDashboardPage() {
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full"
-                style={{ width: loading ? "0%" : `${collectionSummary.expected > 0 ? (collectionSummary.collected / collectionSummary.expected) * 100 : 0}%` }}
+                style={{ width: loading ? "0%" : `${collectionSummary.expected > 0 ? ((collectionSummary.expected - collectionSummary.remaining) / collectionSummary.expected) * 100 : 0}%` }}
               />
             </div>
             <p className="text-[11px] font-semibold text-emerald-700 mt-1.5 text-right tabular-nums">
-              {loading ? "-" : `${collectionSummary.expected > 0 ? Math.round((collectionSummary.collected / collectionSummary.expected) * 100) : 0}% Achieved`}
+              {loading ? "-" : `${collectionSummary.expected > 0 ? Math.round(((collectionSummary.expected - collectionSummary.remaining) / collectionSummary.expected) * 100) : 0}% Achieved`}
             </p>
           </div>
         </div>

@@ -26,6 +26,8 @@ import {
 } from "@/components/PaymentReceiptView";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { toSLDate } from "@/lib/dates";
+import { loanPrincipal, round2, splitCapitalAndInterest } from "@/lib/loanMath";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -56,6 +58,7 @@ interface LoanOption {
   customerPhone: string;
   loanAmount: number;
   principalAmount: number;
+  totalInterestAmount: number;
   totalPayable: number;
   dailyInstallment: number;
   paidInstallments: number;
@@ -66,11 +69,6 @@ interface LoanOption {
   diPerDay: number;
   isFirstPayment: boolean;
   documentChargePercent: number;
-  gracePeriodDays?: number;
-  lateInterestEnabled?: boolean;
-  lateInterestRate?: number;
-  lateInterestCalculationType?: string;
-  lateInterestCalculationBase?: string;
   schedule?: any[];
 }
 
@@ -81,7 +79,7 @@ const generateUpcomingDates = () => {
   for (let i = 0; i < 10; i++) {
     const date = new Date(today);
     date.setDate(today.getDate() + i);
-    dates.push(date.toISOString().split('T')[0]);
+    dates.push(toSLDate(date));
   }
   return dates;
 };
@@ -113,9 +111,7 @@ function EmployeeCollectPaymentContent() {
   const [showMoreDates, setShowMoreDates] = useState(false);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    setPayDate(today);
-    setSelectedDates([today]);
+    setPayDate(toSLDate());
   }, []);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -127,7 +123,7 @@ function EmployeeCollectPaymentContent() {
   const [savedReceipt, setSavedReceipt] = useState<ReceiptData | null>(null);
   const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
   const [customPayAmount, setCustomPayAmount] = useState<string>("");
-  const [allowedTimeWindow, setAllowedTimeWindow] = useState(isWithinCollectionWindow());
+  const [allowedTimeWindow, setAllowedTimeWindow] = useState(true);
 
   const selectedLoan = useMemo(
     () => loans.find((l) => l._id === selectedLoanId) || loans[0],
@@ -181,7 +177,7 @@ function EmployeeCollectPaymentContent() {
           return;
         }
 
-        const response = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}&status=active`);
+        const response = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}&status=active,overdue`);
         const data = await response.json();
 
         if (response.ok) {
@@ -208,7 +204,7 @@ function EmployeeCollectPaymentContent() {
           const transformedLoans: LoanOption[] = loansWithSchedule.map((l: any) => {
             const dailyInstallment = l.dailyInstallment || 0;
             const paidSchedules = (l.schedule || []).filter((s: any) => s.status === "paid");
-            const principalAmount = l.principalAmount || l.approvedAmount || 0;
+            const principalAmount = loanPrincipal(l);
             const totalPayable = l.totalPayable || principalAmount;
             const remainingBalance = l.remainingBalance ?? totalPayable;
             const totalInstallments = l.durationDays || 60;
@@ -221,9 +217,8 @@ function EmployeeCollectPaymentContent() {
               totalInstallments,
               Math.max(paidSchedules.length, paidFromAmount)
             );
-            const dailyInterestRate = l.dailyInterestRate || 0;
-            const interestPerDay = Math.round((principalAmount * (dailyInterestRate / 100)) * 100) / 100;
-            const capitalPerDay = Math.max(0, Math.round((dailyInstallment - interestPerDay) * 100) / 100);
+            const { capital: capitalPerDay, interest: interestPerDay } =
+              splitCapitalAndInterest(l, dailyInstallment);
 
             return {
               _id: l._id,
@@ -234,6 +229,7 @@ function EmployeeCollectPaymentContent() {
               customerPhone: l.customerId?.phone || "Unknown",
               loanAmount: principalAmount,
               principalAmount,
+              totalInterestAmount: l.totalInterestAmount || 0,
               totalPayable,
               dailyInstallment,
               paidInstallments: paidCount,
@@ -244,11 +240,6 @@ function EmployeeCollectPaymentContent() {
               diPerDay: 0,
               isFirstPayment: !l.documentChargePaid,
               documentChargePercent: l.documentChargePercent || 0,
-              gracePeriodDays: l.gracePeriodDays,
-              lateInterestEnabled: l.lateInterestEnabled,
-              lateInterestRate: l.lateInterestRate,
-              lateInterestCalculationType: l.lateInterestCalculationType,
-              lateInterestCalculationBase: l.lateInterestCalculationBase,
               schedule: l.schedule || [],
             };
           });
@@ -354,18 +345,18 @@ function EmployeeCollectPaymentContent() {
   }, [activeTab, savedReceipt]);
 
   const todayCollectionsList = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = toSLDate();
     return loans.map((loan) => {
       const paidToday = todaysCollections.find(
-        (c: any) => c.loanId?._id === loan._id &&
-        c.collectedAt && new Date(c.collectedAt).toISOString().split('T')[0] === today
+        (c: any) => c.loanId?._id === loan._id && c.status !== "missed" &&
+        c.collectedAt && toSLDate(c.collectedAt) === today
       );
 
       return {
         ...loan,
         isPaid: !!paidToday,
         payment: paidToday || null,
-        dailyPayment: loan.capitalPerDay + loan.interestPerDay + loan.diPerDay,
+        dailyPayment: loan.dailyInstallment,
       };
     });
   }, [todaysCollections, loans]);
@@ -376,7 +367,7 @@ function EmployeeCollectPaymentContent() {
     if (Array.isArray(selectedLoan.schedule) && selectedLoan.schedule.length > 0) {
       const unpaidDates = selectedLoan.schedule
         .filter((s: any) => s.status !== "paid" && s.dueDate)
-        .map((s: any) => new Date(s.dueDate).toISOString().split("T")[0]);
+        .map((s: any) => toSLDate(s.dueDate));
       if (unpaidDates.length > 0) return unpaidDates;
     }
 
@@ -389,10 +380,15 @@ function EmployeeCollectPaymentContent() {
     for (let i = 0; i < remainingDays; i++) {
       const d = new Date(startDate);
       d.setDate(startDate.getDate() + i);
-      dates.push(d.toISOString().split("T")[0]);
+      dates.push(toSLDate(d));
     }
     return dates;
   }, [selectedLoan, payDate]);
+
+  // Start with the oldest unpaid installment, because that is what a payment goes to
+  useEffect(() => {
+    setSelectedDates(loanDates.slice(0, 1));
+  }, [loanDates]);
 
   const visibleDates = showMoreDates ? loanDates : loanDates.slice(0, 1);
 
@@ -424,46 +420,26 @@ function EmployeeCollectPaymentContent() {
       };
     }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const graceDays = selectedLoan.gracePeriodDays ?? 0;
-    const lateRate = selectedLoan.lateInterestRate ?? 2;
-    const calcType = selectedLoan.lateInterestCalculationType || "daily";
-    const calcBase = selectedLoan.lateInterestCalculationBase || "overdue_installment";
-    const lateEnabled = selectedLoan.lateInterestEnabled ?? true;
-
     let overdueCount = 0;
     let overdueInstallmentTotal = 0;
     let accruedLateInterest = 0;
     const scheduleMap = new Map<string, { unpaid: number; di: number; status: string }>();
 
+    // The server works out what is unpaid and late, with holidays and grace days
     for (const s of selectedLoan.schedule) {
       if (s.status === "paid" || !s.dueDate) continue;
-      const dueDate = new Date(s.dueDate);
-      dueDate.setHours(0, 0, 0, 0);
-      const dateStr = dueDate.toISOString().split("T")[0];
-      const unpaid = Math.max(0, (s.amount || 0) - (s.paidAmount || 0));
-
-      let unpaidDI = Math.max(0, (s.lateInterestAmount || 0) - (s.lateInterestPaid || 0));
-      if (lateEnabled && unpaid > 0 && today > dueDate) {
-        const graceEnd = new Date(dueDate);
-        graceEnd.setDate(graceEnd.getDate() + graceDays);
-        if (today > graceEnd) {
-          const overdueDays = Math.floor((today.getTime() - graceEnd.getTime()) / (1000 * 60 * 60 * 24));
-          const divider = calcType === "daily" ? 1 : calcType === "weekly" ? 7 : 30;
-          const base = calcBase === "outstanding_balance" ? selectedLoan.forwardBalance : unpaid;
-          const calcDI = Math.round((base * (lateRate / 100) * (overdueDays / divider)) * 100) / 100;
-          unpaidDI = Math.max(unpaidDI, calcDI);
-        }
-      }
-
-      scheduleMap.set(dateStr, { unpaid, di: unpaidDI, status: s.status || "pending" });
-
-      if (today > dueDate && unpaid > 0) {
+      const unpaid = s.unpaidAmount ?? Math.max(0, (s.amount || 0) - (s.paidAmount || 0));
+      const di = s.lateInterestDue ?? 0;
+      scheduleMap.set(toSLDate(s.dueDate), {
+        unpaid,
+        di,
+        status: s.status || "pending",
+      });
+      if (s.isPastDue && unpaid > 0) {
         overdueCount++;
         overdueInstallmentTotal += unpaid;
-        accruedLateInterest += unpaidDI;
       }
+      accruedLateInterest += di;
     }
 
     overdueInstallmentTotal = Math.round(overdueInstallmentTotal * 100) / 100;
@@ -497,15 +473,16 @@ function EmployeeCollectPaymentContent() {
     }
 
     const count = selectedDates.length;
-    const scheduledCapital =
-      Math.round(selectedLoan.capitalPerDay * count * 100) / 100;
-    const scheduledInterest =
-      Math.round(selectedLoan.interestPerDay * count * 100) / 100;
-    const selectedDI = selectedDates.reduce((sum, d) => {
-      const row = arrearsSummary.scheduleMap.get(d);
-      return sum + (row ? row.di : selectedLoan.diPerDay);
-    }, 0);
-    const totalDI = Math.round((selectedDI > 0 ? selectedDI : arrearsSummary.accruedLateInterest) * 100) / 100;
+    const scheduledAmount = round2(
+      selectedDates.reduce((sum, d) => {
+        const row = arrearsSummary.scheduleMap.get(d);
+        return sum + (row ? row.unpaid : selectedLoan.dailyInstallment);
+      }, 0)
+    );
+    const { capital: scheduledCapital, interest: scheduledInterest } =
+      splitCapitalAndInterest(selectedLoan, scheduledAmount);
+    // A payment always clears all late interest first, whichever dates are ticked
+    const totalDI = count > 0 ? arrearsSummary.accruedLateInterest : 0;
     const calculatedBasePayment =
       Math.round((scheduledCapital + scheduledInterest + totalDI) * 100) / 100;
 
@@ -526,17 +503,12 @@ function EmployeeCollectPaymentContent() {
       : calculatedBasePayment;
 
     // Waterfall preview: Doc Charge (1st day) -> Late Interest (DI) -> Oldest installments
-    const appliedDI = Math.min(basePayment, totalDI);
+    const appliedDI = Math.min(basePayment, arrearsSummary.accruedLateInterest);
     const appliedInstallment = Math.max(0, Math.round((basePayment - appliedDI) * 100) / 100);
 
-    const dailyTotal = selectedLoan.capitalPerDay + selectedLoan.interestPerDay;
-    const capitalRatio = dailyTotal > 0 ? selectedLoan.capitalPerDay / dailyTotal : 1;
-    const totalCapital = isCustom
-      ? Math.round(appliedInstallment * capitalRatio * 100) / 100
-      : scheduledCapital;
-    const totalInterest = isCustom
-      ? Math.max(0, Math.round((appliedInstallment - totalCapital) * 100) / 100)
-      : scheduledInterest;
+    const customSplit = splitCapitalAndInterest(selectedLoan, appliedInstallment);
+    const totalCapital = isCustom ? customSplit.capital : scheduledCapital;
+    const totalInterest = isCustom ? customSplit.interest : scheduledInterest;
 
     return {
       count,
@@ -558,6 +530,12 @@ function EmployeeCollectPaymentContent() {
     e.preventDefault();
     if (totals.totalPayment <= 0) {
       toast.error("Please select an installment date or enter a payment amount.");
+      return;
+    }
+    if (totals.basePayment <= 0) {
+      toast.error(
+        `The amount must be more than the document charge of Rs. ${totals.docCharge.toFixed(2)}.`
+      );
       return;
     }
     setSaving(true);
@@ -610,8 +588,14 @@ function EmployeeCollectPaymentContent() {
           : 0;
       const newPaidCount = Math.min(
         selectedLoan.totalInstallments,
-        Math.max(selectedLoan.paidInstallments + selectedDates.length, paidFromBalance)
+        Math.max(selectedLoan.paidInstallments, paidFromBalance)
       );
+
+      const { capital: capitalPaid, interest: interestPaid } =
+        splitCapitalAndInterest(
+          selectedLoan,
+          data.collection?.principalPaid ?? totals.appliedInstallment
+        );
 
       const totalArrearsBefore = arrearsSummary.totalArrearsDue;
       const totalDueToday = Math.round((totalArrearsBefore + totals.docCharge) * 100) / 100;
@@ -636,13 +620,14 @@ function EmployeeCollectPaymentContent() {
         customerPhone: selectedLoan.customerPhone,
         docNo: selectedLoan.docNo,
         payDate,
-        capitalPaid: totals.totalCapital,
-        interestPaid: totals.totalInterest,
+        capitalPaid,
+        interestPaid,
         diPaid: actualDiPaid,
         todayPaid: actualTotalReceived,
         docCharge: actualDocCharge,
         loanAmount: selectedLoan.loanAmount,
         totalPayable: selectedLoan.totalPayable,
+        nextInstallment: Math.min(selectedLoan.dailyInstallment, newBalance),
         installmentsLabel: `${newPaidCount}/${selectedLoan.totalInstallments}`,
         forwardBalance: newBalance,
         collectedBy: user?.name || user?.fullName || "Field Officer",
@@ -713,9 +698,9 @@ function EmployeeCollectPaymentContent() {
 ණය සාරාංශය / LOAN SUMMARY
 ─────────────────────────────────────────────────────────────
 මුල් ණය / Original:      Rs. ${savedReceipt.loanAmount.toLocaleString()}
-ගෙවා ඇති / Paid:         Rs. ${(savedReceipt.loanAmount - savedReceipt.forwardBalance).toLocaleString()}
+ගෙවා ඇති / Paid:         Rs. ${round2((savedReceipt.totalPayable || savedReceipt.loanAmount) - savedReceipt.forwardBalance).toLocaleString()}
 ඉතිරි / Outstanding:     Rs. ${savedReceipt.forwardBalance.toLocaleString()}
-ඊළඟ ගෙවීම / Next:        Rs. ${savedReceipt.todayPaid.toFixed(2)}
+ඊළඟ ගෙවීම / Next:        Rs. ${(savedReceipt.nextInstallment ?? 0).toFixed(2)}
 ─────────────────────────────────────────────────────────────
 ගැටළු ඇත්නම් අප අමතන්න / Need help? Contact us:
 📞 0719040639 | WhatsApp: 0713031236
@@ -774,20 +759,14 @@ function EmployeeCollectPaymentContent() {
 
   const collectionToReceiptData = (c: any): ReceiptData => {
     const loan = c.loanId;
-    const loanPrincipal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
-    const dailyRate = Number(loan?.dailyInterestRate || 0);
-    const dailyInst = Number(loan?.dailyInstallment || 0);
-    const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
-    const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
-    const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
-    const instPaid = Number(
-      c.principalPaid || Math.max(0, (c.amountPaid || 0) - (c.lateInterestPaid || 0))
-    );
-    const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
-    const normalInterestPaid = Math.max(
-      0,
-      Math.round((instPaid - capitalPaid) * 100) / 100
-    );
+    const { capital: capitalPaid, interest: normalInterestPaid } =
+      splitCapitalAndInterest(
+        loan,
+        Number(
+          c.principalPaid ||
+            Math.max(0, (c.amountPaid || 0) - (c.lateInterestPaid || 0))
+        )
+      );
 
     return {
       receiptNo: c.receiptNumber || "-",
@@ -795,16 +774,16 @@ function EmployeeCollectPaymentContent() {
       customerId: c.customerId?.customerId || "-",
       customerPhone: c.customerId?.phone || "-",
       docNo: String(loan?.loanId || "-").replace("LN-", ""),
-      payDate: c.collectedAt ? new Date(c.collectedAt).toISOString().split("T")[0] : "-",
+      payDate: c.collectedAt ? toSLDate(c.collectedAt) : "-",
       collectedBy: c.employeeId?.name || currentUser?.name || "Field Officer",
       capitalPaid,
       interestPaid: normalInterestPaid,
       diPaid: Number(c.lateInterestPaid || 0),
       docCharge: Number(c.documentChargeAmount || 0),
       todayPaid: Number(c.totalReceived ?? c.amountPaid ?? 0),
-      loanAmount: loanPrincipal,
-      totalPayable: Number(loan?.totalPayable || loanPrincipal),
-      forwardBalance: Number(loan?.remainingBalance || 0),
+      loanAmount: loanPrincipal(loan),
+      totalPayable: Number(loan?.totalPayable || loanPrincipal(loan)),
+      forwardBalance: Number(c.balanceAfter ?? loan?.remainingBalance ?? 0),
       paymentMethod: c.paymentMethod || "Cash",
     };
   };
@@ -880,7 +859,7 @@ function EmployeeCollectPaymentContent() {
       doc.text("Thank You!", pageWidth / 2, y, { align: "center" });
     });
 
-    const fileName = `All_Receipts_${new Date().toISOString().split("T")[0]}.pdf`;
+    const fileName = `All_Receipts_${toSLDate()}.pdf`;
     doc.save(fileName);
     toast.success(`Downloaded ${collectionHistory.length} receipts as PDF`);
   };
@@ -1007,7 +986,6 @@ function EmployeeCollectPaymentContent() {
                   onClick={() => {
                     setSavedReceipt(null);
                     setCustomPayAmount("");
-                    setSelectedDates([new Date().toISOString().split('T')[0]]);
                     setNotes("");
                   }}
                 >
@@ -1095,7 +1073,6 @@ function EmployeeCollectPaymentContent() {
                             setSelectedLoanId(l._id);
                             setSearchQuery("");
                             setCustomPayAmount("");
-                            setSelectedDates([new Date().toISOString().split('T')[0]]);
                           }}
                           className="w-full px-3 py-2 text-left hover:bg-slate-50 border-b border-slate-100 last:border-b-0 text-xs"
                         >
@@ -1185,10 +1162,12 @@ function EmployeeCollectPaymentContent() {
                         const checked = selectedDates.includes(date);
                         const schedRow = arrearsSummary.scheduleMap.get(date);
                         const rowDI = schedRow ? schedRow.di : selectedLoan.diPerDay;
+                        const rowSplit = splitCapitalAndInterest(
+                          selectedLoan,
+                          schedRow ? schedRow.unpaid : selectedLoan.dailyInstallment
+                        );
                         const rowTotal =
-                          selectedLoan.capitalPerDay +
-                          selectedLoan.interestPerDay +
-                          rowDI;
+                          rowSplit.capital + rowSplit.interest + rowDI;
                         return (
                           <tr
                             key={date}
@@ -1215,10 +1194,10 @@ function EmployeeCollectPaymentContent() {
                               {date}
                             </td>
                             <td className="py-2.5 px-2 text-right text-slate-700 tabular-nums">
-                              {selectedLoan.capitalPerDay.toFixed(2)}
+                              {rowSplit.capital.toFixed(2)}
                             </td>
                             <td className="py-2.5 px-2 text-right text-slate-700 tabular-nums">
-                              {selectedLoan.interestPerDay.toFixed(2)}
+                              {rowSplit.interest.toFixed(2)}
                             </td>
                             <td className="py-2.5 px-2 text-right font-bold text-slate-900 tabular-nums">
                               {rowTotal.toFixed(2)}
@@ -1307,7 +1286,7 @@ function EmployeeCollectPaymentContent() {
                         onClick={() => setCustomPayAmount("")}
                         className="text-[11px] font-semibold text-emerald-700 hover:underline"
                       >
-                        Reset to Full (Rs. {totals.fullDueToday.toFixed(2)})
+                        Reset (Rs. {totals.fullDueToday.toFixed(2)})
                       </button>
                     )}
                   </div>
@@ -1317,7 +1296,7 @@ function EmployeeCollectPaymentContent() {
                     step="0.01"
                     value={customPayAmount}
                     onChange={(e) => setCustomPayAmount(e.target.value)}
-                    placeholder={`Full total due: ${totals.fullDueToday.toFixed(2)} (or enter partial cash amount)`}
+                    placeholder={`Total for selected dates: ${totals.fullDueToday.toFixed(2)} (or enter partial cash amount)`}
                     disabled={!allowedTimeWindow}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:bg-slate-100"
                   />

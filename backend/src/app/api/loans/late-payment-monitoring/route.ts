@@ -2,102 +2,91 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Loan } from "@/models/Loan";
 import { RepaymentSchedule } from "@/models/RepaymentSchedule";
-import { InterestSettings } from "@/models/InterestSettings";
+import "@/models/Customer";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
-import { getHolidayContext, countWorkingDaysBetween } from "@/utils/holidays";
+import { addDays, slDay } from "@/utils/dates";
+import { getHolidayContext } from "@/utils/holidays";
+import { getInterestSettings, OPEN_LOAN_STATUSES } from "@/utils/loanLedger";
+import {
+  assessInstallment,
+  resolveLateInterestPolicy,
+  round2,
+} from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     await connectDB();
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    // Fetch interest settings & holiday context
-    const [existingSettings, holidayCtx] = await Promise.all([
-      InterestSettings.findOne(),
+    const today = slDay();
+    const [settings, holidayCtx, loans] = await Promise.all([
+      getInterestSettings(),
       getHolidayContext(),
+      Loan.find({ status: { $in: OPEN_LOAN_STATUSES } })
+        .populate("customerId", "customerId fullName phone")
+        .lean(),
     ]);
-    let settings = existingSettings;
-    if (!settings) {
-      settings = await InterestSettings.create({});
-    }
-
-    const gracePeriodDays = settings.gracePeriodDays || 0;
-
-    // Get all overdue/partial repayment schedules
-    const overdueSchedules = await RepaymentSchedule.find({
+    const lateSchedules = await RepaymentSchedule.find({
+      loanId: { $in: loans.map((l) => l._id) },
       status: { $in: ["pending", "partial", "missed"] },
-    }).populate("loanId");
+      dueDate: { $lt: today },
+    })
+      .sort({ dueDate: 1 })
+      .lean();
 
-    // Get unique overdue loan IDs
-    const overdueLoanIds = [
-      ...new Set(
-        overdueSchedules
-          .filter((s) => s.loanId)
-          .map((s) => s.loanId._id.toString())
-      ),
-    ];
-
-    // Fetch overdue loans
-    const overdueLoans = await Loan.find({
-      _id: { $in: overdueLoanIds },
-      status: { $in: ["active", "overdue"] },
-    }).populate("customerId", "customerId fullName phone");
-
-    // Calculate statistics
-    let totalOverdueAmount = 0;
-    let totalLateInterestAmount = 0;
-    let totalOutstanding = 0;
-    let missedInstallmentsCount = 0;
-    let customersWithinGracePeriod = 0;
-    let customersExceedingGracePeriod = 0;
-
-    const loanDetails: any[] = [];
     const installmentDetails: any[] = [];
+    const loanDetails: any[] = [];
 
-    for (const schedule of overdueSchedules) {
-      const dueDate = new Date(schedule.dueDate);
-      dueDate.setHours(0, 0, 0, 0);
+    for (const loan of loans) {
+      const policy = resolveLateInterestPolicy(loan, settings);
+      const rows = lateSchedules
+        .filter((s) => String(s.loanId) === String(loan._id))
+        .map((schedule) => ({
+          schedule,
+          due: assessInstallment(schedule, loan, policy, holidayCtx, today),
+        }))
+        // Holidays do not count, so nothing is late until a working day passes
+        .filter(({ due }) => due.isPastDue && due.overdueDays > 0);
+      if (rows.length === 0) continue;
 
-      const loanGracePeriodDays =
-        (schedule.loanId as any)?.gracePeriodDays ?? gracePeriodDays;
-      const gracePeriodEndDate = new Date(dueDate);
-      gracePeriodEndDate.setDate(gracePeriodEndDate.getDate() + loanGracePeriodDays);
+      const isPastGrace = rows.some(({ due }) => due.overdueDays > policy.graceDays);
+      const overdueAmount = round2(rows.reduce((sum, r) => sum + r.due.unpaid, 0));
+      const lateInterestAmount = round2(
+        rows.reduce((sum, r) => sum + r.due.lateInterestDue, 0)
+      );
+      const customer = loan.customerId as unknown as {
+        fullName?: string;
+        customerId?: string;
+        phone?: string;
+      };
+      loanDetails.push({
+        loanId: loan.loanId,
+        loanDbId: String(loan._id),
+        customerName: customer?.fullName || "Unknown",
+        customerCode: customer?.customerId || "",
+        customerPhone: customer?.phone || "",
+        missedInstallments: rows.length,
+        overdueAmount,
+        lateInterestAmount,
+        totalOutstanding: round2(overdueAmount + lateInterestAmount),
+        remainingBalance: loan.remainingBalance,
+        withinGracePeriod: !isPastGrace,
+        pastGracePeriod: isPastGrace,
+      });
 
-      const overdueAmount = Math.max(0, schedule.amount - schedule.paidAmount);
-      const lateInterestAmount = schedule.lateInterestAmount || 0;
-      const totalOutstandingAmount = schedule.totalOutstanding || (overdueAmount + lateInterestAmount);
-
-      // Only count if due date has passed and at least 1 working day has elapsed
-      const workingDaysSinceDue = countWorkingDaysBetween(dueDate, today, holidayCtx);
-      const pastGrace = workingDaysSinceDue > loanGracePeriodDays;
-
-      if (today > dueDate && workingDaysSinceDue > 0) {
-        totalOverdueAmount += overdueAmount;
-        totalLateInterestAmount += lateInterestAmount;
-        totalOutstanding += totalOutstandingAmount;
-        missedInstallmentsCount++;
-
-        if (!pastGrace) {
-          customersWithinGracePeriod++;
-        } else {
-          customersExceedingGracePeriod++;
-        }
-
+      for (const { schedule, due } of rows) {
+        const pastGrace = due.overdueDays > policy.graceDays;
         installmentDetails.push({
-          installmentId: schedule._id.toString(),
-          loanId: schedule.loanId?._id?.toString(),
+          installmentId: String(schedule._id),
+          loanId: String(loan._id),
           installmentNumber: schedule.installmentNumber,
           dueDate: schedule.dueDate,
-          gracePeriodEndDate,
+          gracePeriodEndDate: addDays(slDay(schedule.dueDate), policy.graceDays),
           amount: schedule.amount,
           paidAmount: schedule.paidAmount,
-          overdueAmount,
-          overdueDays: schedule.overdueDays,
-          lateInterestAmount,
-          totalOutstanding: totalOutstandingAmount,
+          overdueAmount: due.unpaid,
+          overdueDays: due.overdueDays,
+          lateInterestAmount: due.lateInterestDue,
+          totalOutstanding: round2(due.unpaid + due.lateInterestDue),
           status: schedule.status,
           withinGracePeriod: !pastGrace,
           pastGracePeriod: pastGrace,
@@ -105,83 +94,24 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Calculate loan-level details
-    for (const loan of overdueLoans) {
-      const loanSchedules = overdueSchedules.filter(
-        (s) => s.loanId?._id?.toString() === loan._id.toString()
-      );
-
-      let loanOverdueAmount = 0;
-      let loanLateInterest = 0;
-      let loanMissedCount = 0;
-      let loanWithinGrace = false;
-      let loanPastGrace = false;
-
-      for (const schedule of loanSchedules) {
-        const dueDate = new Date(schedule.dueDate);
-        dueDate.setHours(0, 0, 0, 0);
-
-        if (today > dueDate) {
-          loanOverdueAmount += Math.max(0, schedule.amount - schedule.paidAmount);
-          loanLateInterest += schedule.lateInterestAmount || 0;
-          loanMissedCount++;
-
-          const gracePeriodEndDate = new Date(dueDate);
-          gracePeriodEndDate.setDate(gracePeriodEndDate.getDate() + gracePeriodDays);
-
-          if (today <= gracePeriodEndDate) {
-            loanWithinGrace = true;
-          } else {
-            loanPastGrace = true;
-          }
-        }
-      }
-
-      if (loanMissedCount > 0) {
-        const customer = loan.customerId as unknown as {
-          fullName?: string;
-          customerId?: string;
-          phone?: string;
-        } | undefined;
-        loanDetails.push({
-          loanId: loan.loanId,
-          loanId_db: loan._id.toString(),
-          customerName: customer?.fullName,
-          customerId: customer?.customerId,
-          customerPhone: customer?.phone,
-          principalAmount: loan.principalAmount,
-          remainingBalance: loan.remainingBalance,
-          overdueAmount: loanOverdueAmount,
-          lateInterestAmount: loanLateInterest,
-          totalOutstanding: loanOverdueAmount + loanLateInterest,
-          missedInstallments: loanMissedCount,
-          withinGracePeriod: loanWithinGrace && !loanPastGrace,
-          pastGracePeriod: loanPastGrace,
-          status: loan.status,
-        });
-      }
-    }
-
-    // Sort loan details by total outstanding (descending)
-    loanDetails.sort((a, b) => b.totalOutstanding - a.totalOutstanding);
-
-    // Sort installment details by due date (ascending)
-    installmentDetails.sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+    const sum = (key: string) =>
+      round2(loanDetails.reduce((total, l) => total + l[key], 0));
+    const summaryPastGrace = loanDetails.filter((l) => l.pastGracePeriod).length;
 
     return NextResponse.json({
       summary: {
-        totalOverdueLoans: overdueLoans.length,
-        totalMissedInstallments: missedInstallmentsCount,
-        customersWithinGracePeriod,
-        customersExceedingGracePeriod,
-        totalOverdueAmount,
-        totalLateInterestAmount,
-        totalOutstanding,
+        overdueLoansCount: loanDetails.length,
+        missedInstallmentsCount: installmentDetails.length,
+        customersWithinGracePeriod: loanDetails.length - summaryPastGrace,
+        customersExceedingGracePeriod: summaryPastGrace,
+        totalOverdueAmount: sum("overdueAmount"),
+        totalLateInterestAmount: sum("lateInterestAmount"),
+        totalOutstanding: sum("totalOutstanding"),
       },
       loanDetails,
       installmentDetails,
       settings: {
-        gracePeriodDays,
+        gracePeriodDays: settings.gracePeriodDays,
         lateInterestEnabled: settings.lateInterestEnabled,
         lateInterestRate: settings.lateInterestRate,
         lateInterestCalculationType: settings.lateInterestCalculationType,

@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 
 const settingsBottomNav: BottomNavItem[] = [
@@ -12,10 +13,35 @@ const settingsBottomNav: BottomNavItem[] = [
 ];
 
 export default function ArrearsPenaltiesPage() {
+  const [settings, setSettings] = useState<any>(null);
+
+  useEffect(() => {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || "/api"}/interest-settings`)
+      .then((r) => r.json())
+      .then((d) => setSettings(d.settings || null))
+      .catch(() => {});
+  }, []);
+
+  const rows: Array<[string, string]> = settings
+    ? [
+        ["Late Interest", settings.lateInterestEnabled ? "Enabled" : "Disabled"],
+        ["Grace Period", `${settings.gracePeriodDays} day(s)`],
+        [
+          "Late Interest Rate",
+          `${settings.lateInterestRate}% (${String(settings.lateInterestCalculationType).replace(/_/g, " ")})`,
+        ],
+        [
+          "Calculated On",
+          String(settings.lateInterestCalculationBase).replace(/_/g, " "),
+        ],
+        ["Waiver Permission", "Admin only"],
+      ]
+    : [["Settings", "Loading..."]];
+
   return (
     <DashboardShell
       title="Arrears & Penalties"
-      subtitle="Configure grace period, arrears interest & penalty rules"
+      subtitle="Grace period, late interest & waiver rules in use"
       roleLabel="Admin"
       homeHref="/admin"
       bottomNavItems={settingsBottomNav}
@@ -29,12 +55,20 @@ export default function ArrearsPenaltiesPage() {
     >
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs max-w-2xl space-y-4 text-xs">
         <h2 className="text-base font-bold text-deep-green">Overdue & Penalty Configuration</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><label className="block font-semibold text-slate-600 mb-1">Grace Period (Days)</label><input type="number" defaultValue={3} className="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
-          <div><label className="block font-semibold text-slate-600 mb-1">Daily Arrears Rate (%)</label><input type="number" step="0.01" defaultValue={0.1} className="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
-          <div><label className="block font-semibold text-slate-600 mb-1">Penalty Type</label><select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option>Fixed Penalty (Rs. 100)</option><option>Percentage</option></select></div>
-          <div><label className="block font-semibold text-slate-600 mb-1">Waiver Permission</label><select className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option>Admin Only</option><option>Manager & Admin</option></select></div>
-        </div>
+        <dl className="divide-y divide-slate-100">
+          {rows.map(([label, value]) => (
+            <div key={label} className="flex justify-between gap-4 py-2">
+              <dt className="text-slate-600">{label}</dt>
+              <dd className="font-semibold text-right">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <Link
+          href="/admin/interest-settings"
+          className="inline-block px-4 py-2 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold"
+        >
+          Change These Settings
+        </Link>
         <p className="text-[11px] text-slate-500">
           Note: Normal loan interest and arrears interest are calculated separately with date-based idempotency to prevent duplicate charges.
         </p>

@@ -3,17 +3,18 @@ import mongoose from "mongoose";
 import { connectDB } from "@/config/db";
 import { Collection } from "@/models/Collection";
 import { Loan } from "@/models/Loan";
-import { RepaymentSchedule } from "@/models/RepaymentSchedule";
-import { InterestSettings } from "@/models/InterestSettings";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
-import { getHolidayContext, countWorkingDaysBetween } from "@/utils/holidays";
+import { createWithCode } from "@/utils/codes";
+import { slDay } from "@/utils/dates";
+import { loadAssessedSchedules } from "@/utils/loanLedger";
+import { round2, unpaidInstallment, unpaidLateInterest } from "@/utils/loanMath";
 
 function getSriLankaHour(): number {
   const now = new Date();
   const slTime = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Colombo",
     hour: "numeric",
-    hour12: false,
+    hourCycle: "h23",
   }).format(now);
   return Number(slTime);
 }
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
 
     const collections = await Collection.find(filter)
       .populate("customerId", "customerId fullName phone nic")
-      .populate("loanId", "loanId dailyInstallment remainingBalance principalAmount approvedAmount dailyInterestRate totalPayable")
+      .populate("loanId", "loanId dailyInstallment remainingBalance principalAmount approvedAmount dailyInterestRate totalInterestAmount totalPayable")
       .populate("employeeId", "name")
       .sort({ collectedAt: -1 });
 
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
 
     // Server-side 7:00 AM - 8:00 PM Sri Lanka Time restriction
     const currentHour = getSriLankaHour();
-    if (!adminOverride && (currentHour < 7 || currentHour >= 20)) {
+    if (!(adminOverride && auth.role === "admin") && (currentHour < 7 || currentHour >= 20)) {
       return NextResponse.json(
         {
           error:
@@ -77,254 +78,185 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const paid = round2(Number(amountPaid));
     if (!loanId || amountPaid === undefined) {
       return NextResponse.json(
         { error: "loanId and amountPaid are required" },
         { status: 400 }
       );
     }
+    if (!Number.isFinite(paid) || paid < 0) {
+      return NextResponse.json(
+        { error: "amountPaid must be 0 or more" },
+        { status: 400 }
+      );
+    }
 
     await connectDB();
-    const loan = await Loan.findById(loanId);
-    if (!loan || loan.status !== "active") {
+    const loan = mongoose.Types.ObjectId.isValid(loanId)
+      ? await Loan.findById(loanId)
+      : null;
+    if (!loan || !["active", "overdue"].includes(loan.status)) {
       return NextResponse.json(
         { error: "Active loan not found" },
         { status: 404 }
       );
     }
 
-    const paid = Number(amountPaid);
-    let documentChargeAmount = 0;
+    // Bring late interest up to date before the payment is allocated
+    const { schedules } = await loadAssessedSchedules(loan);
+    const lateInterestDue = round2(
+      schedules.reduce((sum, s) => sum + unpaidLateInterest(s), 0)
+    );
+    const maxPayable = round2(loan.remainingBalance + lateInterestDue);
+    if (paid > maxPayable + 0.005) {
+      return NextResponse.json(
+        {
+          error: `Payment is more than the balance. The most that can be paid is Rs. ${maxPayable.toLocaleString()}.`,
+        },
+        { status: 400 }
+      );
+    }
 
-    // Apply document charge on first payment only (calculated on loan principal)
-    if (!loan.documentChargePaid && loan.documentChargePercent > 0) {
+    // The document charge is taken once, together with the first real payment
+    let documentChargeAmount = 0;
+    if (paid > 0 && !loan.documentChargePaid && loan.documentChargePercent > 0) {
       const docBaseAmount = loan.approvedAmount || loan.principalAmount || 0;
-      documentChargeAmount =
-        Math.round(((docBaseAmount * loan.documentChargePercent) / 100) * 100) / 100;
+      documentChargeAmount = round2(
+        (docBaseAmount * loan.documentChargePercent) / 100
+      );
       loan.documentChargePaid = true;
     }
 
-    // Calculate late interest on overdue installments before recording payment
-    const [existingSettings, holidayCtx] = await Promise.all([
-      InterestSettings.findOne(),
-      getHolidayContext(),
-    ]);
-    let settings = existingSettings;
-    if (!settings) {
-      settings = await InterestSettings.create({});
-    }
-
-    const lateInterestEnabled = loan.lateInterestEnabled ?? settings.lateInterestEnabled;
-
+    const paymentAllocation: Array<{
+      installmentNumber: number;
+      type: "principal" | "late_interest";
+      amount: number;
+    }> = [];
+    let remainingPayment = paid;
     let totalLateInterestPaid = 0;
-    let totalPrincipalPaid = 0;
-    let paymentAllocation: any[] = [];
 
-    if (lateInterestEnabled) {
-      // Fetch all pending/partial/missed schedules for this loan
-      const schedules = await RepaymentSchedule.find({
-        loanId: loan._id,
-        status: { $in: ["pending", "partial", "missed"] },
-      }).sort({ installmentNumber: 1 });
-
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const gracePeriodDays = loan.gracePeriodDays ?? settings.gracePeriodDays ?? 0;
-      const lateInterestRate = loan.lateInterestRate ?? settings.lateInterestRate ?? 2;
-      const lateInterestCalculationType =
-        loan.lateInterestCalculationType || settings.lateInterestCalculationType || "monthly";
-      const lateInterestCalculationBase =
-        loan.lateInterestCalculationBase || settings.lateInterestCalculationBase || "overdue_installment";
-      const compoundingMethod = loan.compoundingMethod || settings.compoundingMethod || "simple";
-
-      let remainingPayment = paid;
-
-      // First, calculate and pay off late interest from overdue installments
-      for (const schedule of schedules) {
-        const dueDate = new Date(schedule.dueDate);
-        dueDate.setHours(0, 0, 0, 0);
-
-        const gracePeriodEndDate = new Date(dueDate);
-        gracePeriodEndDate.setDate(gracePeriodEndDate.getDate() + gracePeriodDays);
-
-        // Calculate overdue days excluding company holidays & weekly offs
-        const workingDaysSinceDue = countWorkingDaysBetween(dueDate, today, holidayCtx);
-        const overdueDays = Math.max(0, workingDaysSinceDue - gracePeriodDays);
-
-        // Calculate overdue amount
-        const overdueAmount = Math.max(0, schedule.amount - schedule.paidAmount);
-
-        // Calculate late interest
-        let lateInterestAmount = 0;
-        if (overdueDays > 0 && overdueAmount > 0) {
-          let periodDivider = 30; // Default for monthly
-          if (lateInterestCalculationType === "daily") {
-            periodDivider = 1;
-          } else if (lateInterestCalculationType === "weekly") {
-            periodDivider = 7;
-          }
-
-          const calculationBase = lateInterestCalculationBase === "outstanding_balance"
-            ? loan.remainingBalance
-            : overdueAmount;
-
-          lateInterestAmount = Math.round(
-            (calculationBase * (lateInterestRate / 100) * (overdueDays / periodDivider)) * 100
-          ) / 100;
-
-          if (settings.maxLateInterestAmount && settings.maxLateInterestAmount > 0) {
-            lateInterestAmount = Math.min(lateInterestAmount, settings.maxLateInterestAmount);
-          }
-
-          // For simple interest, only calculate new interest beyond what was already calculated
-          if (compoundingMethod === "simple") {
-            const previousLateInterest = schedule.lateInterestAmount || 0;
-            lateInterestAmount = Math.max(0, lateInterestAmount - previousLateInterest);
-          }
-        }
-
-        // Update schedule with new late interest
-        if (overdueDays > 0) {
-          schedule.overdueDays = overdueDays;
-          schedule.lateInterestAmount = (schedule.lateInterestAmount || 0) + lateInterestAmount;
-          schedule.lastLateInterestCalculatedDate = new Date();
-          schedule.gracePeriodApplied = today > gracePeriodEndDate;
-          schedule.totalOutstanding = overdueAmount + schedule.lateInterestAmount;
-
-          if (schedule.status === "pending" && today > dueDate) {
-            schedule.status = "missed";
-          }
-          await schedule.save();
-        }
-
-        // Allocate payment to late interest first
-        const unpaidLateInterest = schedule.lateInterestAmount - (schedule.lateInterestPaid || 0);
-        if (unpaidLateInterest > 0 && remainingPayment > 0) {
-          const lateInterestPayment = Math.min(remainingPayment, unpaidLateInterest);
-          schedule.lateInterestPaid = (schedule.lateInterestPaid || 0) + lateInterestPayment;
-          remainingPayment -= lateInterestPayment;
-          totalLateInterestPaid += lateInterestPayment;
-
-          paymentAllocation.push({
-            installmentNumber: schedule.installmentNumber,
-            type: "late_interest",
-            amount: lateInterestPayment,
-          });
-
-          await schedule.save();
-        }
-      }
-
-      // Then, allocate remaining payment to installment amounts (oldest first)
-      for (const schedule of schedules) {
-        if (remainingPayment <= 0) break;
-
-        const overdueAmount = Math.max(0, schedule.amount - schedule.paidAmount);
-        if (overdueAmount > 0) {
-          const installmentPayment = Math.min(remainingPayment, overdueAmount);
-          schedule.paidAmount += installmentPayment;
-          remainingPayment -= installmentPayment;
-          totalPrincipalPaid += installmentPayment;
-
-          // Update status
-          if (schedule.paidAmount >= schedule.amount) {
-            schedule.status = "paid";
-          } else if (schedule.paidAmount > 0) {
-            schedule.status = "partial";
-          }
-
-          // Recalculate total outstanding
-          schedule.totalOutstanding = Math.max(0, schedule.amount - schedule.paidAmount) + (schedule.lateInterestAmount - (schedule.lateInterestPaid || 0));
-
-          paymentAllocation.push({
-            installmentNumber: schedule.installmentNumber,
-            type: "principal",
-            amount: installmentPayment,
-          });
-
-          await schedule.save();
-        }
-      }
-    } else {
-      // When late interest is disabled, still allocate payment to schedules
-      const schedules = await RepaymentSchedule.find({
-        loanId: loan._id,
-        status: { $in: ["pending", "partial", "missed"] },
-      }).sort({ installmentNumber: 1 });
-
-      let remainingPayment = paid;
-
-      for (const schedule of schedules) {
-        if (remainingPayment <= 0) break;
-
-        const overdueAmount = Math.max(0, schedule.amount - schedule.paidAmount);
-        if (overdueAmount > 0) {
-          const installmentPayment = Math.min(remainingPayment, overdueAmount);
-          schedule.paidAmount += installmentPayment;
-          remainingPayment -= installmentPayment;
-          totalPrincipalPaid += installmentPayment;
-
-          // Update status
-          if (schedule.paidAmount >= schedule.amount) {
-            schedule.status = "paid";
-          } else if (schedule.paidAmount > 0) {
-            schedule.status = "partial";
-          }
-
-          // Recalculate total outstanding
-          schedule.totalOutstanding = Math.max(0, schedule.amount - schedule.paidAmount);
-
-          paymentAllocation.push({
-            installmentNumber: schedule.installmentNumber,
-            type: "principal",
-            amount: installmentPayment,
-          });
-
-          await schedule.save();
-        }
-      }
+    // Late interest first, oldest installment first
+    for (const schedule of schedules) {
+      const amount = Math.min(remainingPayment, unpaidLateInterest(schedule));
+      if (amount <= 0) continue;
+      schedule.lateInterestPaid = round2((schedule.lateInterestPaid || 0) + amount);
+      remainingPayment = round2(remainingPayment - amount);
+      totalLateInterestPaid = round2(totalLateInterestPaid + amount);
+      paymentAllocation.push({
+        installmentNumber: schedule.installmentNumber,
+        type: "late_interest",
+        amount,
+      });
     }
 
-    const totalReceived = Math.round((paid + documentChargeAmount) * 100) / 100;
+    // Whatever is left pays installments, oldest first
+    const totalPrincipalPaid = Math.min(remainingPayment, loan.remainingBalance);
+    for (const schedule of schedules) {
+      const amount = Math.min(remainingPayment, unpaidInstallment(schedule));
+      if (amount <= 0) continue;
+      schedule.paidAmount = round2(schedule.paidAmount + amount);
+      schedule.status = unpaidInstallment(schedule) === 0 ? "paid" : "partial";
+      remainingPayment = round2(remainingPayment - amount);
+      paymentAllocation.push({
+        installmentNumber: schedule.installmentNumber,
+        type: "principal",
+        amount,
+      });
+    }
+
+    loan.remainingBalance = Math.max(
+      0,
+      round2(loan.remainingBalance - totalPrincipalPaid)
+    );
+    // Older schedules can differ from the balance by a few cents of rounding
+    if (
+      schedules.length > 0 &&
+      loan.remainingBalance < 1 &&
+      schedules.every((s) => unpaidInstallment(s) === 0)
+    ) {
+      loan.remainingBalance = 0;
+    }
+    if (loan.remainingBalance === 0) {
+      for (const schedule of schedules) {
+        schedule.amount = Math.min(schedule.amount, schedule.paidAmount);
+        schedule.status = "paid";
+      }
+      loan.status = "completed";
+    } else {
+      const today = slDay();
+      const stillLate = schedules.some(
+        (s) =>
+          unpaidInstallment(s) > 0 &&
+          slDay(s.dueDate) < today &&
+          (s.overdueDays || 0) > 0
+      );
+      if (loan.status === "overdue" && !stillLate) loan.status = "active";
+    }
+
+    for (const schedule of schedules) {
+      schedule.totalOutstanding = round2(
+        unpaidInstallment(schedule) + unpaidLateInterest(schedule)
+      );
+    }
+
+    const totalReceived = round2(paid + documentChargeAmount);
     const status =
       paid === 0
         ? "missed"
-        : paid < loan.dailyInstallment
-        ? "partial"
-        : "paid";
+        : loan.remainingBalance > 0 && paid < loan.dailyInstallment
+          ? "partial"
+          : "paid";
 
-    // Update loan remaining balance based on principal paid
-    loan.remainingBalance = Math.max(
-      0,
-      Math.round((loan.remainingBalance - totalPrincipalPaid) * 100) / 100
-    );
-    if (loan.remainingBalance === 0) {
-      loan.status = "completed";
-    }
+    // An employee always records under their own name
+    const collectorId =
+      auth.role === "employee"
+        ? auth.userId
+        : mongoose.Types.ObjectId.isValid(employeeId)
+          ? employeeId
+          : loan.assignedEmployeeId;
+
+    // Saved first: it fails if another payment changed this loan in the meantime,
+    // so nothing else is written for a payment that did not go through.
+    loan.markModified("remainingBalance");
     await loan.save();
+    await Promise.all(schedules.map((s) => s.save()));
 
-    const count = await Collection.countDocuments();
-    const receiptNumber = `RCP-${String(count + 1).padStart(6, "0")}`;
-
-    const collection = await Collection.create({
-      receiptNumber,
-      loanId: loan._id,
-      customerId: loan.customerId,
-      employeeId: employeeId || loan.assignedEmployeeId,
-      amountPaid: paid,
-      principalPaid: totalPrincipalPaid,
-      lateInterestPaid: totalLateInterestPaid,
-      documentChargeAmount,
-      totalReceived,
-      paymentMethod: paymentMethod || "cash",
-      status,
-      paymentAllocation,
-      installmentDates,
-      notes,
-    });
+    const collection = await createWithCode(
+      Collection,
+      "receiptNumber",
+      "RCP",
+      6,
+      {
+        loanId: loan._id,
+        customerId: loan.customerId,
+        employeeId: collectorId,
+        amountPaid: paid,
+        expectedPayment: loan.dailyInstallment,
+        principalPaid: totalPrincipalPaid,
+        lateInterestPaid: totalLateInterestPaid,
+        documentChargeAmount,
+        totalReceived,
+        balanceAfter: loan.remainingBalance,
+        paymentMethod: paymentMethod || "cash",
+        status,
+        paymentAllocation,
+        installmentDates,
+        notes,
+      }
+    );
 
     return NextResponse.json({ collection, loan, paymentAllocation }, { status: 201 });
   } catch (error) {
+    if (error instanceof mongoose.Error.VersionError) {
+      return NextResponse.json(
+        {
+          error:
+            "Another payment was saved for this loan at the same time. Please refresh and try again.",
+        },
+        { status: 409 }
+      );
+    }
     console.error("POST /api/collections error:", error);
     return NextResponse.json(
       { error: "Failed to record collection" },

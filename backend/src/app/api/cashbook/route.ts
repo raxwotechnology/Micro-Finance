@@ -3,6 +3,11 @@ import { connectDB } from "@/config/db";
 import { Collection } from "@/models/Collection";
 import { Expense } from "@/models/Expense";
 import { requireAdmin, authErrorResponse } from "@/utils/auth";
+import { slDayRange } from "@/utils/dates";
+import { round2 } from "@/utils/loanMath";
+
+/** Cash in hand before the first recorded transaction. */
+const STARTING_CASH = Number(process.env.CASHBOOK_STARTING_CASH ?? 50000);
 
 export async function GET(req: NextRequest) {
   if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
@@ -11,53 +16,64 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const date = searchParams.get("date");
 
-    const startDate = date ? new Date(date) : new Date();
-    startDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(startDate);
-    endDate.setHours(23, 59, 59, 999);
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return NextResponse.json(
+        { error: "date must be YYYY-MM-DD" },
+        { status: 400 }
+      );
+    }
+    const { start, end } = slDayRange(date || new Date());
 
     // Fetch cash collections (paymentMethod: "cash")
     const cashCollections = await Collection.find({
-      collectedAt: { $gte: startDate, $lte: endDate },
+      collectedAt: { $gte: start, $lt: end },
       paymentMethod: "cash",
       status: { $in: ["paid", "partial"] },
     });
 
     // Fetch cash expenses (exclude bank-paid expenses)
     const cashExpenses = await Expense.find({
-      date: { $gte: startDate, $lte: endDate },
+      date: { $gte: start, $lt: end },
       status: "approved",
       paymentMethod: { $ne: "bank" },
     });
 
-    const totalCashIn = cashCollections.reduce((sum, coll) => sum + coll.totalReceived, 0);
-    const totalCashOut = cashExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+    const totalCashIn = round2(
+      cashCollections.reduce((sum, coll) => sum + coll.totalReceived, 0)
+    );
+    const totalCashOut = round2(
+      cashExpenses.reduce((sum, exp) => sum + exp.amount, 0)
+    );
 
-    // Calculate opening balance (previous day's closing)
-    const previousDay = new Date(startDate);
-    previousDay.setDate(previousDay.getDate() - 1);
-    const previousDayStart = new Date(previousDay);
-    previousDayStart.setHours(0, 0, 0, 0);
-    const previousDayEnd = new Date(previousDay);
-    previousDayEnd.setHours(23, 59, 59, 999);
-
-    const previousCollections = await Collection.find({
-      collectedAt: { $gte: previousDayStart, $lte: previousDayEnd },
-      paymentMethod: "cash",
-      status: { $in: ["paid", "partial"] },
-    });
-
-    const previousExpenses = await Expense.find({
-      date: { $gte: previousDayStart, $lte: previousDayEnd },
-      status: "approved",
-      paymentMethod: { $ne: "bank" },
-    });
-
-    const previousCashIn = previousCollections.reduce((sum, coll) => sum + coll.totalReceived, 0);
-    const previousCashOut = previousExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-    const openingBalance = 50000 + previousCashIn - previousCashOut; // Base opening balance
-
-    const closingBalance = openingBalance + totalCashIn - totalCashOut;
+    // Opening balance = starting cash + every cash movement before this day
+    const [cashInBefore, cashOutBefore] = await Promise.all([
+      Collection.aggregate([
+        {
+          $match: {
+            collectedAt: { $lt: start },
+            paymentMethod: "cash",
+            status: { $in: ["paid", "partial"] },
+          },
+        },
+        { $group: { _id: null, total: { $sum: "$totalReceived" } } },
+      ]),
+      Expense.aggregate([
+        {
+          $match: {
+            date: { $lt: start },
+            status: "approved",
+            paymentMethod: { $ne: "bank" },
+          },
+        },
+        { $group: { _id: null, total: { $sum: "$amount" } } },
+      ]),
+    ]);
+    const openingBalance = round2(
+      STARTING_CASH +
+        (cashInBefore[0]?.total || 0) -
+        (cashOutBefore[0]?.total || 0)
+    );
+    const closingBalance = round2(openingBalance + totalCashIn - totalCashOut);
 
     const entries = [
       { description: "Opening Balance", cashIn: openingBalance, cashOut: 0 },

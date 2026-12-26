@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
 import { User } from "@/models/User";
 import { hashPassword, requireAuth, authErrorResponse } from "@/utils/auth";
+import { createWithCode, escapeRegex } from "@/utils/codes";
 
 export async function GET(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     if (accountStatus) filter.accountStatus = accountStatus;
     if (verificationStatus) filter.verificationStatus = verificationStatus;
     if (q) {
-      const regex = new RegExp(q, "i");
+      const regex = new RegExp(escapeRegex(q), "i");
       filter.$or = [
         { customerId: regex },
         { fullName: regex },
@@ -102,12 +102,8 @@ export async function POST(req: NextRequest) {
       userId = user._id;
     }
 
-    const count = await Customer.countDocuments();
-    const customerId = `CUST-${String(count + 1).padStart(4, "0")}`;
-
-    const customer = await Customer.create({
+    const customer = await createWithCode(Customer, "customerId", "CUST", 4, {
       ...body,
-      customerId,
       userId,
       monthlyIncome: Number(body.monthlyIncome) || 0,
       otherIncome: Number(body.otherIncome) || 0,
@@ -132,7 +128,13 @@ export async function PATCH(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
   try {
     const body = await req.json();
-    const { id, newPassword, ...updates } = body;
+    // The code and the linked login must not change through this form
+    const { id, newPassword, _id, customerId, userId, password, ...updates } =
+      body;
+    void _id;
+    void customerId;
+    void userId;
+    void password;
 
     if (!id) {
       return NextResponse.json(
@@ -142,9 +144,55 @@ export async function PATCH(req: NextRequest) {
     }
 
     await connectDB();
-    const customer = await Customer.findByIdAndUpdate(id, updates, {
-      new: true,
-    }).populate("assignedEmployeeId", "name email");
+    const existing = await Customer.findById(id);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Customer not found" },
+        { status: 404 }
+      );
+    }
+
+    const wantedPassword =
+      typeof newPassword === "string" ? newPassword.trim() : "";
+    const email = String(updates.email ?? existing.email ?? "")
+      .trim()
+      .toLowerCase();
+    if (updates.assignedEmployeeId === "") updates.assignedEmployeeId = null;
+
+    // Only this customer's own login may be changed, never another account
+    // that happens to use the same email
+    let login = existing.userId
+      ? await User.findOne({ _id: existing.userId, role: "customer" })
+      : null;
+    if (!login && email) {
+      login = await User.findOne({ email, role: "customer" });
+      const otherCustomer =
+        login &&
+        (await Customer.exists({ userId: login._id, _id: { $ne: existing._id } }));
+      if (otherCustomer) login = null;
+    }
+    if (email && (wantedPassword || (login && login.email !== email))) {
+      const emailOwner = await User.findOne({ email });
+      if (emailOwner && String(emailOwner._id) !== String(login?._id)) {
+        return NextResponse.json(
+          { error: "This email is already used by another account" },
+          { status: 409 }
+        );
+      }
+    }
+    if (wantedPassword && !login && !email) {
+      return NextResponse.json(
+        { error: "Add an email for this customer before setting a password" },
+        { status: 400 }
+      );
+    }
+
+    const loginUserId = login?._id;
+    const customer = await Customer.findByIdAndUpdate(
+      id,
+      { ...updates, ...(loginUserId ? { userId: loginUserId } : {}) },
+      { new: true }
+    ).populate("assignedEmployeeId", "name email");
 
     if (!customer) {
       return NextResponse.json(
@@ -153,12 +201,20 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    if (newPassword && typeof newPassword === "string" && newPassword.trim().length > 0) {
-      const hashedPassword = await bcrypt.hash(newPassword.trim(), 10);
-      await User.findOneAndUpdate(
-        { $or: [{ customerId: customer._id }, ...(customer.email ? [{ email: customer.email }] : [])] },
-        { password: hashedPassword }
-      );
+    if (login) {
+      if (email) login.email = email;
+      if (wantedPassword) login.password = await hashPassword(wantedPassword);
+      await login.save();
+    } else if (wantedPassword) {
+      const user = await User.create({
+        name: customer.fullName,
+        email,
+        phone: customer.phone,
+        password: await hashPassword(wantedPassword),
+        role: "customer",
+        isActive: true,
+      });
+      await Customer.updateOne({ _id: customer._id }, { userId: user._id });
     }
 
     return NextResponse.json({ customer });

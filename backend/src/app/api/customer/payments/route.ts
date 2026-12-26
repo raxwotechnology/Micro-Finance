@@ -4,6 +4,9 @@ import { Collection } from "@/models/Collection";
 import { Customer } from "@/models/Customer";
 import { Loan } from "@/models/Loan";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { slDateKey } from "@/utils/dates";
+import { DISBURSED_LOAN_STATUSES } from "@/utils/loanLedger";
+import { installmentPartOf, round2, splitCapitalAndInterest } from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req, ["admin", "employee", "customer"]);
@@ -46,33 +49,29 @@ export async function GET(req: NextRequest) {
     }
 
     // Get customer's loans for loan summary
-    const loans = await Loan.find({ customerId: customer._id });
-    const totalBorrowed = loans.reduce((sum, l) => sum + l.principalAmount, 0);
+    const loans = await Loan.find({
+      customerId: customer._id,
+      status: { $in: DISBURSED_LOAN_STATUSES },
+    });
+    const totalBorrowed = loans.reduce((sum, l) => sum + (l.approvedAmount || l.principalAmount), 0);
 
     // Get all payments for customer
     const payments = await Collection.find({ customerId: customer._id })
       .sort({ collectedAt: -1 })
-      .populate("loanId", "loanId principalAmount approvedAmount dailyInterestRate dailyInstallment remainingBalance totalPayable")
+      .populate("loanId", "loanId principalAmount approvedAmount dailyInterestRate totalInterestAmount dailyInstallment remainingBalance totalPayable")
       .populate("employeeId", "name employeeId")
       .lean();
 
     const paymentHistory = payments.map((p) => {
       const loan = p.loanId as any;
-      const loanPrincipal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
-      const dailyRate = Number(loan?.dailyInterestRate || 0);
-      const dailyInst = Number(loan?.dailyInstallment || 0);
-      const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
-      const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
-      const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
-
-      const instPaid = Number(p.principalPaid || Math.max(0, (p.amountPaid || 0) - (p.lateInterestPaid || 0)));
-      const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
-      const normalInterestPaid = Math.max(0, Math.round((instPaid - capitalPaid) * 100) / 100);
+      const loanPrincipal = Number(loan?.approvedAmount || loan?.principalAmount || 0);
+      const { capital: capitalPaid, interest: normalInterestPaid } =
+        splitCapitalAndInterest(loan, installmentPartOf(p));
 
       return {
         id: p.receiptNumber,
         receiptNumber: p.receiptNumber,
-        date: p.collectedAt ? new Date(p.collectedAt).toISOString().split('T')[0] : "-",
+        date: p.collectedAt ? slDateKey(p.collectedAt) : "-",
         amount: p.totalReceived,
         amountPaid: p.amountPaid,
         totalReceived: p.totalReceived,
@@ -99,13 +98,20 @@ export async function GET(req: NextRequest) {
     });
 
     const totalPayments = paymentHistory.length;
-    const totalPaid = payments.reduce((sum, p) => sum + p.totalReceived, 0);
+    const totalPaid = round2(
+      payments.reduce((sum, p) => sum + p.totalReceived, 0)
+    );
     const lastPayment = paymentHistory.length > 0 ? paymentHistory[0] : null;
+
+    const outstanding = round2(
+      loans.reduce((sum, l) => sum + (l.remainingBalance || 0), 0)
+    );
 
     const stats = {
       totalPayments,
       totalPaid,
       totalBorrowed,
+      outstanding,
       lastPayment,
       paymentHistory,
     };

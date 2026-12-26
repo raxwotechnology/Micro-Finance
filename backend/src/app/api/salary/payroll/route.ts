@@ -3,9 +3,35 @@ import mongoose from "mongoose";
 import { connectDB } from "@/config/db";
 import { Expense } from "@/models/Expense";
 import { User } from "@/models/User";
-import { BankAccount } from "@/models/BankAccount";
-import { Transaction } from "@/models/Transaction";
 import { requireAdmin, authErrorResponse } from "@/utils/auth";
+import { debitBankAccount } from "@/utils/bank";
+import { slDateKey } from "@/utils/dates";
+import { round2 } from "@/utils/loanMath";
+import { payrollMonthFilter } from "@/utils/payroll";
+
+/** Older payroll records keep their figures only inside the description text. */
+function breakdownFromDescription(expense: {
+  description?: string;
+  category: string;
+  amount: number;
+}) {
+  const read = (key: string) => {
+    const match = new RegExp(`\\b${key}=(-?[\\d.]+)`).exec(expense.description || "");
+    return match ? Number(match[1]) || 0 : 0;
+  };
+  const breakdown = {
+    basic: read("basic"),
+    commission: read("commission"),
+    allowances: read("allowances"),
+    bonus: read("bonus"),
+    deductions: read("deductions"),
+  };
+  if (Object.values(breakdown).every((value) => value === 0)) {
+    if (expense.category === "commission") breakdown.commission = expense.amount;
+    else breakdown.basic = expense.amount;
+  }
+  return breakdown;
+}
 
 export async function GET(req: NextRequest) {
   if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
@@ -20,17 +46,29 @@ export async function GET(req: NextRequest) {
     };
     if (status) filter.status = status;
     if (month) {
-      const startDate = new Date(`${month}-01T00:00:00.000Z`);
-      const endDate = new Date(startDate);
-      endDate.setMonth(endDate.getMonth() + 1);
-      filter.date = { $gte: startDate, $lt: endDate };
+      const inMonth = payrollMonthFilter(month);
+      if (!inMonth) {
+        return NextResponse.json(
+          { error: "month must be YYYY-MM" },
+          { status: 400 }
+        );
+      }
+      Object.assign(filter, inMonth);
     }
 
     const expenses = await Expense.find(filter)
       .populate("employeeId", "name email phone basicSalary bankAccount")
-      .sort({ date: -1 });
+      .sort({ date: -1 })
+      .lean();
 
-    return NextResponse.json({ payrolls: expenses });
+    const payrolls = expenses.map((expense) => ({
+      ...expense,
+      payrollMonth: expense.payrollMonth || slDateKey(expense.date).slice(0, 7),
+      payrollBreakdown:
+        expense.payrollBreakdown || breakdownFromDescription(expense),
+    }));
+
+    return NextResponse.json({ payrolls });
   } catch (error) {
     console.error("GET /api/salary/payroll error:", error);
     return NextResponse.json(
@@ -80,12 +118,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Employee not found" }, { status: 404 });
     }
 
+    const numericAmount = round2(Number(amount));
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return NextResponse.json(
+        { error: "Net salary must be greater than 0" },
+        { status: 400 }
+      );
+    }
+    const payrollBreakdown = {
+      basic: round2(Number(basic) || 0),
+      commission: round2(Number(commission) || 0),
+      allowances: round2(Number(allowances) || 0),
+      bonus: round2(Number(bonus) || 0),
+      deductions: round2(Number(deductions) || 0),
+    };
+
     const payrollMonth =
       month && year
         ? `${year}-${String(month).padStart(2, "0")}`
         : paymentDate
           ? String(paymentDate).slice(0, 7)
-          : new Date().toISOString().slice(0, 7);
+          : slDateKey(new Date()).slice(0, 7);
 
     const expenseCategory = category === "commission" ? "commission" : "salary";
     const descriptionParts = [
@@ -101,40 +154,32 @@ export async function POST(req: NextRequest) {
     ].filter(Boolean);
 
     const isApproved = status !== "pending";
-    const isBankTransfer =
-      paymentMethod === "bank-transfer" || paymentMethod === "bank_transfer" || paymentMethod === "bank";
-    const numericAmount = Number(amount);
+    // Accepts "bank", "bank_transfer", "bank-transfer" and "Bank Transfer"
+    const isBankTransfer = /^bank([\s_-]*transfer)?$/i.test(
+      String(paymentMethod).trim()
+    );
+    const reference = referenceNumber || `PAY-${Date.now()}`;
 
-    if (isApproved && isBankTransfer && bankAccountId) {
-      const bankAccount = await BankAccount.findById(bankAccountId);
-      if (!bankAccount) {
+    if (isApproved && isBankTransfer) {
+      if (!bankAccountId) {
         return NextResponse.json(
-          { error: "Selected bank account not found" },
-          { status: 404 }
-        );
-      }
-      if (bankAccount.currentBalance < numericAmount) {
-        return NextResponse.json(
-          {
-            error: `Insufficient balance in ${bankAccount.accountName} (Available: Rs. ${bankAccount.currentBalance.toLocaleString()})`,
-          },
+          { error: "Please select the bank account this salary is paid from" },
           { status: 400 }
         );
       }
-      bankAccount.currentBalance =
-        Math.round((bankAccount.currentBalance - numericAmount) * 100) / 100;
-      await bankAccount.save();
-
-      await Transaction.create({
-        transactionId: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        bankAccountId: bankAccount._id,
-        type: "salary_payment",
+      const debit = await debitBankAccount({
+        bankAccountId,
         amount: numericAmount,
+        type: "salary_payment",
         description: `Salary Payment - ${employee.name} (${payrollMonth})`,
-        reference: referenceNumber || `PAY-${Date.now()}`,
-        balanceAfter: bankAccount.currentBalance,
-        status: "posted",
+        reference,
       });
+      if (debit.error) {
+        return NextResponse.json(
+          { error: debit.error },
+          { status: debit.status }
+        );
+      }
     }
 
     const expense = await Expense.create({
@@ -146,8 +191,9 @@ export async function POST(req: NextRequest) {
       status: isApproved ? "approved" : "pending",
       paymentMethod: isBankTransfer ? "bank" : "cash",
       bankAccountId: isBankTransfer && bankAccountId ? bankAccountId : undefined,
-      reference: referenceNumber || `PAY-${Date.now()}`,
+      reference,
       payrollMonth,
+      payrollBreakdown,
     });
 
     const populated = await Expense.findById(expense._id).populate(

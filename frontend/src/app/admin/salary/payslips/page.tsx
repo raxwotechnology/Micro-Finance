@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import jsPDF from "jspdf";
+import { round2 } from "@/lib/loanMath";
 
 const salaryBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -43,8 +44,56 @@ export default function PayslipsPage() {
   const [generatedTime, setGeneratedTime] = useState("");
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
-  const gross = (selectedEmployee?.basicSalary || 0) + (selectedEmployee?.commission || 0) + (selectedEmployee?.allowances || 0) + (selectedEmployee?.bonus || 0);
-  const net = Math.max(0, gross - (selectedEmployee?.deductions || 0) - (selectedEmployee?.epf || 0) - (selectedEmployee?.etf || 0));
+  // The slip shows what was really recorded in payroll for the month
+  const [payrolls, setPayrolls] = useState<any[]>([]);
+  const monthKey = `${selectedYear}-${String(months.indexOf(selectedMonth) + 1).padStart(2, "0")}`;
+
+  useEffect(() => {
+    let isCurrent = true;
+    fetch(`${apiUrl}/salary/payroll?month=${monthKey}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (isCurrent) setPayrolls(d.payrolls || []);
+      })
+      .catch(() => {
+        if (isCurrent) setPayrolls([]);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [apiUrl, monthKey]);
+
+  const records = payrolls.filter(
+    (p) => p.employeeId?._id === selectedEmployee?._id && p.status !== "rejected"
+  );
+  const sumOf = (key: string) =>
+    round2(records.reduce((sum, p) => sum + (p.payrollBreakdown?.[key] || 0), 0));
+  const hasPayroll = records.length > 0;
+  const slip = {
+    basicSalary: sumOf("basic"),
+    commission: sumOf("commission"),
+    allowances: sumOf("allowances"),
+    bonus: sumOf("bonus"),
+    deductions: sumOf("deductions"),
+    paymentMethod: records.some((p) => p.paymentMethod === "bank")
+      ? "Bank Transfer"
+      : hasPayroll
+        ? "Cash"
+        : "-",
+    bankName: selectedEmployee?.bankName || "-",
+    branch: selectedEmployee?.bankBranch || "-",
+    accountNumber: selectedEmployee?.bankAccount || "-",
+    paymentStatus: !hasPayroll
+      ? "Not Paid"
+      : records.every((p) => p.status === "approved")
+        ? "Paid"
+        : "Pending",
+  };
+  const gross = round2(
+    slip.basicSalary + slip.commission + slip.allowances + slip.bonus
+  );
+  const net = round2(records.reduce((sum, p) => sum + (p.amount || 0), 0));
+  const isPaid = slip.paymentStatus === "Paid";
 
   useEffect(() => {
     const now = new Date();
@@ -130,7 +179,7 @@ export default function PayslipsPage() {
     pdf.text('Employee ID', 25, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(selectedEmployee?.employeeId || selectedEmployee?.id || 'N/A', 70, y);
+    pdf.text(selectedEmployee?.employeeId || '-', 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -152,9 +201,9 @@ export default function PayslipsPage() {
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(148, 163, 184);
     pdf.text('Payment Status', 25, y);
-    pdf.setTextColor(16, 185, 129);
+    pdf.setTextColor(isPaid ? 16 : 217, isPaid ? 185 : 119, isPaid ? 129 : 6);
     pdf.setFont('helvetica', 'bold');
-    pdf.text('Paid', 70, y);
+    pdf.text(slip.paymentStatus, 70, y);
     y += 15;
 
     // Earnings Section
@@ -173,7 +222,7 @@ export default function PayslipsPage() {
     pdf.text('Basic Salary', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${(selectedEmployee?.basicSalary || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${slip.basicSalary.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -181,7 +230,7 @@ export default function PayslipsPage() {
     pdf.text('Commission', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${(selectedEmployee?.commission || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${slip.commission.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -189,7 +238,7 @@ export default function PayslipsPage() {
     pdf.text('Allowances (Transport / Fuel / Meal)', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${(selectedEmployee?.allowances || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${slip.allowances.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -197,7 +246,7 @@ export default function PayslipsPage() {
     pdf.text('Performance Bonus', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${(selectedEmployee?.bonus || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${slip.bonus.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 6;
 
     pdf.setFillColor(248, 250, 252);
@@ -228,24 +277,11 @@ export default function PayslipsPage() {
     pdf.text('No-pay Leave / Advance / Statutory', 20, y);
     pdf.setTextColor(220, 38, 38);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`- Rs. ${(selectedEmployee?.deductions || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`- Rs. ${slip.deductions.toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 6;
 
-    pdf.setFont('helvetica', 'normal');
-    pdf.setTextColor(71, 85, 105);
-    pdf.text('EPF (Employees\' Provident Fund - 8%)', 20, y);
-    pdf.setTextColor(220, 38, 38);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(`- Rs. ${(selectedEmployee?.epf || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
-    y += 6;
 
-    pdf.setFont('helvetica', 'normal');
-    pdf.setTextColor(71, 85, 105);
-    pdf.text('ETF (Employees\' Trust Fund - 3%)', 20, y);
-    pdf.setTextColor(220, 38, 38);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(`- Rs. ${(selectedEmployee?.etf || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
-    y += 15;
+    y += 9;
 
     // Net Salary Box
     pdf.setFillColor(236, 253, 245);
@@ -278,7 +314,7 @@ export default function PayslipsPage() {
     pdf.text('Payment Method', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(selectedEmployee?.paymentMethod || 'Bank Transfer', 70, y);
+    pdf.text(slip.paymentMethod, 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -286,7 +322,7 @@ export default function PayslipsPage() {
     pdf.text('Bank Name', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(selectedEmployee?.bankName || 'Commercial Bank', 70, y);
+    pdf.text(slip.bankName, 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -294,7 +330,7 @@ export default function PayslipsPage() {
     pdf.text('Branch', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(selectedEmployee?.branch || 'Bandarawela', 70, y);
+    pdf.text(slip.branch, 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -302,7 +338,7 @@ export default function PayslipsPage() {
     pdf.text('Account Number', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(selectedEmployee?.accountNumber || '10023456', 70, y);
+    pdf.text(slip.accountNumber, 70, y);
     y += 6;
 
     pdf.setFont('helvetica', 'normal');
@@ -310,7 +346,7 @@ export default function PayslipsPage() {
     pdf.text('Payment Status', 20, y);
     pdf.setTextColor(15, 23, 42);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(selectedEmployee?.paymentStatus || 'Paid', 70, y);
+    pdf.text(slip.paymentStatus, 70, y);
     y += 15;
 
     // Signatures
@@ -338,7 +374,7 @@ export default function PayslipsPage() {
     y += 4;
     pdf.text(`Generated on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}`, pageWidth / 2, y, { align: 'center' });
 
-    pdf.save(`Payslip_${selectedEmployee?.employeeId || selectedEmployee?.id || 'EMP'}_${selectedMonth}_${selectedYear}.pdf`);
+    pdf.save(`Payslip_${selectedEmployee?.employeeId || selectedEmployee?.name || 'EMP'}_${selectedMonth}_${selectedYear}.pdf`);
   };
   return (
     <DashboardShell
@@ -375,7 +411,7 @@ export default function PayslipsPage() {
                   <option>No employees found</option>
                 ) : employees.map((emp) => (
                   <option key={emp._id} value={emp._id}>
-                    {emp.employeeId || emp.id} · {emp.fullName || emp.name}
+                    {emp.fullName || emp.name}
                   </option>
                 ))}
               </select>
@@ -406,6 +442,12 @@ export default function PayslipsPage() {
           </div>
         </div>
 
+        {!hasPayroll && selectedEmployee && (
+          <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-semibold">
+            No salary has been recorded for {selectedEmployee.name} in {selectedMonth} {selectedYear}.
+          </div>
+        )}
+
         {/* Professional Salary Slip */}
         <div className="bg-white border-2 border-slate-300 rounded-lg shadow-lg p-8 text-sm">
           {/* Header */}
@@ -428,7 +470,7 @@ export default function PayslipsPage() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div>
                 <p className="text-xs text-slate-500">Employee ID</p>
-                <p className="font-semibold text-slate-900">{selectedEmployee?.employeeId || selectedEmployee?.id || 'N/A'}</p>
+                <p className="font-semibold text-slate-900">{selectedEmployee?.employeeId || '-'}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Employee Name</p>
@@ -440,7 +482,7 @@ export default function PayslipsPage() {
               </div>
               <div>
                 <p className="text-xs text-slate-500">Payment Status</p>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold">Paid</span>
+                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${isPaid ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{slip.paymentStatus}</span>
               </div>
             </div>
           </div>
@@ -452,19 +494,19 @@ export default function PayslipsPage() {
               <tbody>
                 <tr className="border-b border-slate-100">
                   <td className="py-2 text-slate-600">Basic Salary</td>
-                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.basicSalary || 0).toLocaleString()}</td>
+                  <td className="py-2 text-right font-semibold">Rs. {slip.basicSalary.toLocaleString()}</td>
                 </tr>
                 <tr className="border-b border-slate-100">
                   <td className="py-2 text-slate-600">Commission</td>
-                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.commission || 0).toLocaleString()}</td>
+                  <td className="py-2 text-right font-semibold">Rs. {slip.commission.toLocaleString()}</td>
                 </tr>
                 <tr className="border-b border-slate-100">
                   <td className="py-2 text-slate-600">Allowances (Transport / Fuel / Meal)</td>
-                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.allowances || 0).toLocaleString()}</td>
+                  <td className="py-2 text-right font-semibold">Rs. {slip.allowances.toLocaleString()}</td>
                 </tr>
                 <tr className="border-b border-slate-100">
                   <td className="py-2 text-slate-600">Performance Bonus</td>
-                  <td className="py-2 text-right font-semibold">Rs. {(selectedEmployee?.bonus || 0).toLocaleString()}</td>
+                  <td className="py-2 text-right font-semibold">Rs. {slip.bonus.toLocaleString()}</td>
                 </tr>
                 <tr className="border-b-2 border-slate-800 bg-slate-50">
                   <td className="py-2 font-bold text-slate-900">Total Earnings</td>
@@ -481,15 +523,7 @@ export default function PayslipsPage() {
               <tbody>
                 <tr className="border-b border-slate-100">
                   <td className="py-2 text-slate-600">No-pay Leave / Advance / Statutory</td>
-                  <td className="py-2 text-right font-semibold text-rose-600">- Rs. {(selectedEmployee?.deductions || 0).toLocaleString()}</td>
-                </tr>
-                <tr className="border-b border-slate-100">
-                  <td className="py-2 text-slate-600">EPF (Employees' Provident Fund - 8%)</td>
-                  <td className="py-2 text-right font-semibold text-rose-600">- Rs. {(selectedEmployee?.epf || 0).toLocaleString()}</td>
-                </tr>
-                <tr className="border-b border-slate-100">
-                  <td className="py-2 text-slate-600">ETF (Employees' Trust Fund - 3%)</td>
-                  <td className="py-2 text-right font-semibold text-rose-600">- Rs. {(selectedEmployee?.etf || 0).toLocaleString()}</td>
+                  <td className="py-2 text-right font-semibold text-rose-600">- Rs. {slip.deductions.toLocaleString()}</td>
                 </tr>
               </tbody>
             </table>
@@ -509,23 +543,23 @@ export default function PayslipsPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-xs text-slate-500">Payment Method</p>
-                <p className="font-semibold text-slate-900">{selectedEmployee?.paymentMethod || 'Bank Transfer'}</p>
+                <p className="font-semibold text-slate-900">{slip.paymentMethod}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Bank Name</p>
-                <p className="font-semibold text-slate-900">{selectedEmployee?.bankName || 'Commercial Bank'}</p>
+                <p className="font-semibold text-slate-900">{slip.bankName}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Branch</p>
-                <p className="font-semibold text-slate-900">{selectedEmployee?.branch || 'Bandarawela'}</p>
+                <p className="font-semibold text-slate-900">{slip.branch}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Account Number</p>
-                <p className="font-semibold text-slate-900">{selectedEmployee?.accountNumber || '10023456'}</p>
+                <p className="font-semibold text-slate-900">{slip.accountNumber}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Payment Status</p>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold">{selectedEmployee?.paymentStatus || 'Paid'}</span>
+                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${isPaid ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{slip.paymentStatus}</span>
               </div>
             </div>
           </div>
@@ -554,7 +588,8 @@ export default function PayslipsPage() {
           <button
             type="button"
             onClick={handleDownloadPDF}
-            className="px-6 py-3 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold flex items-center gap-2"
+            disabled={!hasPayroll}
+            className="px-6 py-3 rounded-xl bg-primary-green hover:bg-deep-green text-white font-semibold flex items-center gap-2 disabled:opacity-50"
           >
             <span>📄</span>
             Download PDF

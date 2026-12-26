@@ -183,8 +183,9 @@ function LoanSchedulePageContent() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {schedule.map((item) => {
-                  const overdueAmount = Math.max(0, item.amount - item.paidAmount);
-                  const totalOutstanding = item.totalOutstanding || (overdueAmount + (item.lateInterestAmount || 0));
+                  const lateInterest = item.lateInterestDue ?? 0;
+                  const totalOutstanding =
+                    Math.round(((item.unpaidAmount ?? 0) + lateInterest) * 100) / 100;
                   return (
                     <tr key={item._id}>
                       <td className="p-3 font-mono font-semibold">
@@ -215,8 +216,8 @@ function LoanSchedulePageContent() {
                             )}
                           </td>
                           <td className="p-3">
-                            {item.lateInterestAmount > 0 ? (
-                              <span className="font-semibold text-amber-600">Rs. {item.lateInterestAmount}</span>
+                            {lateInterest > 0 ? (
+                              <span className="font-semibold text-amber-600">Rs. {lateInterest}</span>
                             ) : (
                               <span className="text-slate-400">-</span>
                             )}

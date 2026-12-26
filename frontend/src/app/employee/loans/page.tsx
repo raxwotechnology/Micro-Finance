@@ -29,6 +29,7 @@ interface Loan {
   remainingBalance: number;
   status: string;
   dailyInterestRate: number;
+  isOverdue?: boolean;
   createdAt: string;
 }
 
@@ -101,15 +102,13 @@ export default function EmployeeMyLoansPage() {
   const filtered = useMemo(() => {
     const source = activeTab === "Repayment Schedule" ? loansWithSchedule : loans;
     return source.filter((l) => {
-      if (activeTab === "Active Loans" && l.status !== "active") return false;
-      if (activeTab === "Overdue Loans" && l.status !== "overdue") return false;
-      if (activeTab === "Completed Loans" && l.status !== "completed") return false;
+      if (activeTab === "Active Loans" && l.status !== "active" && l.status !== "overdue") return false;
+      if (activeTab === "Overdue Loans" && !l.isOverdue) return false;
+      if (activeTab === "Completed Loans" && l.status !== "completed" && l.status !== "settled") return false;
       if (activeTab === "Repayment Schedule") {
-        const today = new Date();
-        const hasUpcomingSchedule = ((l as any).schedule || []).some((s: any) => {
-          const dueDate = new Date(s.dueDate);
-          return dueDate >= today && s.status !== "paid" && s.status !== "partial";
-        });
+        const hasUpcomingSchedule = ((l as any).schedule || []).some(
+          (s: any) => (s.unpaidAmount ?? 0) > 0
+        );
         if (!hasUpcomingSchedule) return false;
       }
       if (
@@ -188,7 +187,7 @@ export default function EmployeeMyLoansPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((l) => {
-                  const rawStatus = l.status || "pending";
+                  const rawStatus = l.isOverdue ? "overdue" : l.status || "pending";
                   const status = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
                   return (
                     <tr key={l._id} className="hover:bg-slate-50/70">
@@ -219,8 +218,8 @@ export default function EmployeeMyLoansPage() {
                         <Link href={`/employee/loans/${l._id}`} className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
                           View
                         </Link>
-                        {l.status !== "completed" && (
-                          <Link href="/employee/collections" className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+                        {(l.status === "active" || l.status === "overdue") && (
+                          <Link href={`/employee/collections?loanId=${l._id}`} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
                             Collect
                           </Link>
                         )}

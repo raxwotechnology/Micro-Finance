@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { Search } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { toSLDate } from "@/lib/dates";
 
 const collectionBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -99,7 +100,7 @@ export default function CollectionSchedulePage() {
               loanId: p.loanId || "-",
               amount: Number(p.remainingAmount ?? p.totalOutstanding ?? 0),
               dueDate: p.dueDate
-                ? new Date(p.dueDate).toISOString().split("T")[0]
+                ? toSLDate(p.dueDate)
                 : "-",
               employee: "Unassigned",
               status: "Overdue",
@@ -131,7 +132,7 @@ export default function CollectionSchedulePage() {
       if (statusFilter !== "All" && row.status !== statusFilter) return false;
       if (employeeFilter !== "All" && row.employee !== employeeFilter) return false;
 
-      const today = new Date().toISOString().split("T")[0];
+      const today = toSLDate();
       if (tab === "Today's Due Payments") {
         return row.dueDate === today;
       }
@@ -143,9 +144,9 @@ export default function CollectionSchedulePage() {
   }, [rows, searchQuery, statusFilter, employeeFilter, tab]);
 
   const formatDueDate = (date: string) => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = toSLDate();
     if (date === today) return "Today";
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+    const yesterday = toSLDate(Date.now() - 86400000);
     if (date === yesterday) return "Yesterday";
     return date;
   };

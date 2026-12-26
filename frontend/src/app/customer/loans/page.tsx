@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { loanService, Loan } from "@/lib/services/loanService";
+import { loanPrincipal, round2 } from "@/lib/loanMath";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/customer", icon: "🏠" },
@@ -62,10 +63,10 @@ export default function CustomerMyLoansPage() {
     let result = displayLoans;
 
     // Apply tab filter
-    if (activeTab === "Active Loans") result = result.filter((l) => l.status === "active");
+    if (activeTab === "Active Loans") result = result.filter((l) => l.status === "active" || l.status === "overdue");
     if (activeTab === "Completed Loans") result = result.filter((l) => l.status === "completed" || l.status === "settled");
     if (activeTab === "Pending Loans") result = result.filter((l) => l.status === "pending" || l.status === "approved");
-    if (activeTab === "Overdue Loans") result = result.filter((l) => l.status === "overdue");
+    if (activeTab === "Overdue Loans") result = result.filter((l) => l.isOverdue);
 
     // Apply search filter
     if (searchQuery.trim()) {
@@ -81,11 +82,15 @@ export default function CustomerMyLoansPage() {
   }, [activeTab, displayLoans, searchQuery]);
 
   const summary = useMemo(() => {
+    // Applications that were not paid out are not money borrowed or owed
+    const paidOut = displayLoans.filter((l) =>
+      ["active", "overdue", "completed", "settled"].includes(l.status)
+    );
     return {
       total: displayLoans.length,
-      active: displayLoans.filter((l) => l.status === "active").length,
-      totalBorrowed: displayLoans.reduce((sum, l) => sum + l.principalAmount, 0),
-      outstanding: displayLoans.reduce((sum, l) => sum + l.remainingBalance, 0),
+      active: displayLoans.filter((l) => l.status === "active" || l.status === "overdue").length,
+      totalBorrowed: round2(paidOut.reduce((sum, l) => sum + loanPrincipal(l), 0)),
+      outstanding: round2(paidOut.reduce((sum, l) => sum + l.remainingBalance, 0)),
     };
   }, [displayLoans]);
 
@@ -196,7 +201,7 @@ export default function CustomerMyLoansPage() {
                           {l.loanId}
                         </Link>
                       </td>
-                      <td className="py-3 px-4 font-semibold">Rs. {(l.principalAmount ?? 0).toLocaleString()}</td>
+                      <td className="py-3 px-4 font-semibold">Rs. {loanPrincipal(l).toLocaleString()}</td>
                       <td className="py-3 px-4 font-bold">Rs. {(l.remainingBalance ?? 0).toLocaleString()}</td>
                       <td className="py-3 px-4 font-semibold capitalize">
                         <span className={`px-2 py-1 rounded-full text-xs ${

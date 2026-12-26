@@ -3,6 +3,8 @@ import { connectDB } from "@/config/db";
 import { Transaction } from "@/models/Transaction";
 import { BankAccount } from "@/models/BankAccount";
 import { requireAdmin, authErrorResponse } from "@/utils/auth";
+import { createWithCode } from "@/utils/codes";
+import { round2 } from "@/utils/loanMath";
 
 export async function GET(req: NextRequest) {
   if (!requireAdmin(req)) return authErrorResponse("Unauthorized. Admin access required.", 401);
@@ -45,55 +47,78 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const numericAmount = round2(Number(amount));
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return NextResponse.json(
+        { error: "Amount must be greater than 0" },
+        { status: 400 }
+      );
+    }
+
     await connectDB();
 
-    const bankAccount = await BankAccount.findById(bankAccountId);
-    if (!bankAccount) {
+    const isCredit = ["deposit", "transfer_in", "collection"].includes(type);
+    const isDebit = [
+      "withdrawal",
+      "transfer_out",
+      "loan_disbursement",
+      "expense",
+      "salary_payment",
+    ].includes(type);
+    if (!isCredit && !isDebit) {
+      return NextResponse.json(
+        { error: "Invalid transaction type" },
+        { status: 400 }
+      );
+    }
+
+    const account = await BankAccount.findById(bankAccountId);
+    if (!account) {
       return NextResponse.json(
         { error: "Bank account not found" },
         { status: 404 }
       );
     }
 
-    // Calculate balance after transaction
-    let balanceAfter = bankAccount.currentBalance;
-    if (type === "deposit" || type === "transfer_in" || type === "collection") {
-      balanceAfter += Number(amount);
-    } else if (
-      type === "withdrawal" ||
-      type === "transfer_out" ||
-      type === "loan_disbursement" ||
-      type === "expense" ||
-      type === "salary_payment"
-    ) {
-      balanceAfter -= Number(amount);
-    }
-
-    if (balanceAfter < 0) {
+    // Check and change the balance in one step, so that two entries at once
+    // cannot overwrite each other
+    const change = isCredit ? numericAmount : -numericAmount;
+    const updated = await BankAccount.findOneAndUpdate(
+      {
+        _id: bankAccountId,
+        ...(isDebit ? { currentBalance: { $gte: numericAmount } } : {}),
+      },
+      [
+        {
+          $set: {
+            currentBalance: { $round: [{ $add: ["$currentBalance", change] }, 2] },
+          },
+        },
+      ],
+      { new: true, updatePipeline: true }
+    );
+    if (!updated) {
       return NextResponse.json(
         { error: "Insufficient balance for this transaction" },
         { status: 400 }
       );
     }
 
-    // Generate transaction ID
-    const count = await Transaction.countDocuments();
-    const transactionId = `TXN-${String(count + 1).padStart(6, "0")}`;
-
-    const transaction = await Transaction.create({
-      transactionId,
-      bankAccountId,
-      type,
-      amount: Number(amount),
-      description,
-      reference,
-      balanceAfter,
-      status: "posted",
-    });
-
-    // Update bank account balance
-    bankAccount.currentBalance = balanceAfter;
-    await bankAccount.save();
+    const transaction = await createWithCode(
+      Transaction,
+      "transactionId",
+      "TXN",
+      6,
+      {
+        bankAccountId,
+        type,
+        amount: numericAmount,
+        description,
+        reference,
+        balanceAfter: updated.currentBalance,
+        status: "posted",
+      }
+    );
 
     return NextResponse.json({ transaction }, { status: 201 });
   } catch (error) {

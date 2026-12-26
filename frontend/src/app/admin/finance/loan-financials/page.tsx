@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import api from "@/lib/api";
+import { toSLMonth } from "@/lib/dates";
 
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -16,6 +17,7 @@ interface LoanFinancialsData {
     totalDisbursed: number;
     totalPrincipalRecovered: number;
     totalPrincipalPaid: number;
+    totalInterestPaid: number;
     totalLateInterestPaid: number;
     totalDocumentCharges: number;
     totalCollected: number;
@@ -28,7 +30,7 @@ export default function LoanFinancialsPage() {
   const [selectedMonth, setSelectedMonth] = useState("");
 
   useEffect(() => {
-    setSelectedMonth(new Date().toISOString().slice(0, 7));
+    setSelectedMonth(toSLMonth());
   }, []);
 
   useEffect(() => {
@@ -87,15 +89,15 @@ export default function LoanFinancialsPage() {
               <h3 className="text-sm font-bold text-deep-green mb-4">Disbursements & Recovery</h3>
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Total Disbursed</span>
+                  <span className="text-slate-600">Total Disbursed (all time)</span>
                   <span className="font-bold text-slate-900">Rs. {data.summary.totalDisbursed.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Principal Recovered</span>
+                  <span className="text-slate-600">Principal Recovered (all time)</span>
                   <span className="font-bold text-emerald-700">Rs. {data.summary.totalPrincipalRecovered.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Principal Paid (Collections)</span>
+                  <span className="text-slate-600">Principal Recovered (this month)</span>
                   <span className="font-bold text-emerald-700">Rs. {data.summary.totalPrincipalPaid.toLocaleString()}</span>
                 </div>
               </div>
@@ -104,6 +106,10 @@ export default function LoanFinancialsPage() {
             <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
               <h3 className="text-sm font-bold text-deep-green mb-4">Income Breakdown</h3>
               <div className="space-y-3 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Normal Interest</span>
+                  <span className="font-bold text-emerald-700">Rs. {data.summary.totalInterestPaid.toLocaleString()}</span>
+                </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">Late Interest Paid</span>
                   <span className="font-bold text-emerald-700">Rs. {data.summary.totalLateInterestPaid.toLocaleString()}</span>
@@ -122,12 +128,16 @@ export default function LoanFinancialsPage() {
             {/* Payment Breakdown Example */}
             <div className="md:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs max-w-xl text-xs space-y-3">
               <h2 className="text-base font-bold text-deep-green">
-                Payment Breakdown Example
+                Payment Breakdown
               </h2>
               <div className="divide-y divide-slate-100">
                 <div className="py-2.5 flex justify-between">
                   <span className="text-slate-600">Principal Repayment (Reduces Loan Receivable Asset)</span>
                   <span className="font-bold text-slate-900">Rs. {data.summary.totalPrincipalPaid.toLocaleString()}</span>
+                </div>
+                <div className="py-2.5 flex justify-between">
+                  <span className="text-slate-600">Normal Interest (Income)</span>
+                  <span className="font-bold text-emerald-700">Rs. {data.summary.totalInterestPaid.toLocaleString()}</span>
                 </div>
                 <div className="py-2.5 flex justify-between">
                   <span className="text-slate-600">Late Interest (Arrears Interest Income)</span>

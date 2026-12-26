@@ -11,6 +11,7 @@ export interface IRepaymentSchedule extends Document {
   overdueDays: number;
   lateInterestAmount: number;
   lateInterestPaid: number;
+  lateInterestWaived?: number;
   lastLateInterestCalculatedDate?: Date;
   gracePeriodApplied: boolean;
   totalOutstanding: number;
@@ -34,6 +35,7 @@ const RepaymentScheduleSchema = new Schema<IRepaymentSchedule>(
     overdueDays: { type: Number, default: 0 },
     lateInterestAmount: { type: Number, default: 0 },
     lateInterestPaid: { type: Number, default: 0 },
+    lateInterestWaived: { type: Number, default: 0 },
     lastLateInterestCalculatedDate: { type: Date },
     gracePeriodApplied: { type: Boolean, default: false },
     totalOutstanding: { type: Number, default: 0 },

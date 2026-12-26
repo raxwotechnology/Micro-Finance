@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   try {
     await connectDB();
 
-    const totalEmployees = await User.countDocuments({ role: "employee", isActive: true });
+    const totalEmployees = await User.countDocuments({ role: "employee" });
     const activeEmployees = await User.countDocuments({ role: "employee", isActive: true });
 
     const stats = {

@@ -20,6 +20,7 @@ export interface ReceiptData {
   todayPaid: number;
   loanAmount: number;
   totalPayable?: number;
+  nextInstallment?: number;
   installmentsLabel?: string;
   forwardBalance: number;
   paymentMethod?: string;

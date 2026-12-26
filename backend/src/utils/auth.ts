@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
@@ -8,10 +9,17 @@ function getJwtSecret(): string {
   if (secret) return secret;
   if (process.env.NODE_ENV === "production") {
     console.warn(
-      "SECURITY WARNING: JWT_SECRET environment variable is not set in production. Set JWT_SECRET in your hosting environment variables."
+      "SECURITY WARNING: JWT_SECRET is not set. Using a key derived from MONGODB_URI. Set JWT_SECRET in your hosting environment variables."
     );
   }
-  return "dev-secret-change-me";
+  // Never fall back to a key that is written in the source code: anyone who can
+  // read the code could then sign an admin token.
+  if (!process.env.MONGODB_URI) {
+    throw new Error("Set JWT_SECRET (or MONGODB_URI) before signing in users");
+  }
+  return createHash("sha256")
+    .update(`jwt:${process.env.MONGODB_URI}`)
+    .digest("hex");
 }
 
 export interface TokenPayload {

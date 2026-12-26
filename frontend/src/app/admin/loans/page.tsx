@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { getAuthHeaders } from "@/lib/api";
+import { loanPrincipal, round2 } from "@/lib/loanMath";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -27,7 +28,13 @@ interface LoanItem {
   customerId?: { _id?: string; fullName: string; customerId: string };
   loanProductId?: { name: string; durationDays: number };
   durationDays: number;
+  approvedAmount?: number;
+  disbursementDate?: string;
+  isOverdue?: boolean;
 }
+
+const OPEN_STATUSES = ["active", "overdue"];
+const CLOSED_STATUSES = ["completed", "settled"];
 
 function AdminLoansPageContent() {
   const searchParams = useSearchParams();
@@ -70,7 +77,15 @@ function AdminLoansPageContent() {
 
   const filteredLoans = displayLoans.filter((l) => {
     // Apply status filter
-    if (statusFilter !== "all" && l.status !== statusFilter) return false;
+    if (statusFilter === "active") {
+      if (!OPEN_STATUSES.includes(l.status)) return false;
+    } else if (statusFilter === "overdue") {
+      if (!l.isOverdue) return false;
+    } else if (statusFilter === "completed") {
+      if (!CLOSED_STATUSES.includes(l.status)) return false;
+    } else if (statusFilter !== "all" && l.status !== statusFilter) {
+      return false;
+    }
 
     // Apply search filter
     if (searchQuery.trim()) {
@@ -84,7 +99,10 @@ function AdminLoansPageContent() {
     return true;
   });
 
-  const activeLoans = displayLoans.filter((l) => l.status === "active");
+  // Money totals only count loans that were really paid out
+  const disbursedLoans = filteredLoans.filter(
+    (l) => OPEN_STATUSES.includes(l.status) || CLOSED_STATUSES.includes(l.status)
+  );
 
   return (
     <DashboardShell
@@ -104,6 +122,7 @@ function AdminLoansPageContent() {
         {[
           { label: "All Loans", value: "all" },
           { label: "Pending", value: "pending" },
+          { label: "Approved", value: "approved" },
           { label: "Active", value: "active" },
           { label: "Overdue", value: "overdue" },
           { label: "Completed", value: "completed" },
@@ -162,7 +181,7 @@ function AdminLoansPageContent() {
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
           <p className="text-xs font-medium text-slate-500">Total Principal</p>
           <p className="text-xl font-extrabold text-primary-green mt-1">
-            Rs. {filteredLoans.reduce((s, l) => s + l.principalAmount, 0).toLocaleString()}
+            Rs. {round2(disbursedLoans.reduce((s, l) => s + loanPrincipal(l), 0)).toLocaleString()}
           </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
@@ -170,16 +189,16 @@ function AdminLoansPageContent() {
             Outstanding Balance
           </p>
           <p className="text-xl font-extrabold text-amber-600 mt-1">
-            Rs. {filteredLoans.reduce((s, l) => s + l.remainingBalance, 0).toLocaleString()}
+            Rs. {round2(disbursedLoans.reduce((s, l) => s + l.remainingBalance, 0)).toLocaleString()}
           </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
           <p className="text-xs font-medium text-slate-500">Total Collected</p>
           <p className="text-xl font-extrabold text-emerald-600 mt-1">
-            Rs. {filteredLoans.reduce((s, l) => {
+            Rs. {round2(disbursedLoans.reduce((s, l) => {
               const totalPay = l.totalPayable || l.principalAmount;
               return s + (totalPay - l.remainingBalance);
-            }, 0).toLocaleString()}
+            }, 0)).toLocaleString()}
           </p>
         </div>
       </div>
@@ -211,7 +230,8 @@ function AdminLoansPageContent() {
           <tbody className="divide-y divide-slate-100">
             {filteredLoans.map((loan) => {
               const totalPay = loan.totalPayable || loan.principalAmount;
-              const paidAmt = Math.max(0, totalPay - loan.remainingBalance);
+              const paidAmt = round2(Math.max(0, totalPay - loan.remainingBalance));
+              const shownStatus = loan.isOverdue ? "overdue" : loan.status;
               return (
               <tr key={loan._id} className="hover:bg-slate-50/70">
                 <td className="p-3.5 font-mono font-semibold text-deep-green">
@@ -229,7 +249,7 @@ function AdminLoansPageContent() {
                   </p>
                 </td>
                 <td className="p-3.5 font-semibold">
-                  Rs. {loan.principalAmount.toLocaleString()}
+                  Rs. {loanPrincipal(loan).toLocaleString()}
                 </td>
                 <td className="p-3.5">{loan.durationDays} Days</td>
                 <td className="p-3.5">Rs. {loan.dailyInstallment}</td>
@@ -240,20 +260,20 @@ function AdminLoansPageContent() {
                   Rs. {loan.remainingBalance.toLocaleString()}
                 </td>
                 <td className="p-3.5 text-slate-500">
-                  {loan.createdAt
-                    ? new Date(loan.createdAt).toLocaleDateString()
+                  {loan.disbursementDate || loan.createdAt
+                    ? new Date(loan.disbursementDate || loan.createdAt!).toLocaleDateString()
                     : "-"}
                 </td>
                 <td className="p-3.5">
                   <span className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${
-                    loan.status === "active" ? "bg-emerald-100 text-emerald-700" :
-                    loan.status === "pending" ? "bg-amber-100 text-amber-700" :
-                    loan.status === "approved" ? "bg-sky-100 text-sky-700" :
-                    loan.status === "overdue" ? "bg-rose-100 text-rose-700" :
-                    loan.status === "completed" || loan.status === "settled" ? "bg-teal-100 text-teal-700" :
+                    shownStatus === "active" ? "bg-emerald-100 text-emerald-700" :
+                    shownStatus === "pending" ? "bg-amber-100 text-amber-700" :
+                    shownStatus === "approved" ? "bg-sky-100 text-sky-700" :
+                    shownStatus === "overdue" ? "bg-rose-100 text-rose-700" :
+                    shownStatus === "completed" || shownStatus === "settled" ? "bg-teal-100 text-teal-700" :
                     "bg-slate-100 text-slate-700"
                   }`}>
-                    {loan.status}
+                    {shownStatus}
                   </span>
                 </td>
                 <td className="p-3.5 text-right whitespace-nowrap space-x-1.5">
@@ -263,7 +283,7 @@ function AdminLoansPageContent() {
                   >
                     View
                   </Link>
-                  {loan.status === "pending" && (
+                  {(shownStatus === "approved" || loan.status === "pending") && (
                     <Link
                       href={`/admin/loans/disbursement?loanId=${loan._id}`}
                       className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-semibold"
@@ -271,7 +291,7 @@ function AdminLoansPageContent() {
                       Disburse
                     </Link>
                   )}
-                  {loan.status === "active" && (
+                  {OPEN_STATUSES.includes(loan.status) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -321,7 +341,7 @@ function AdminLoansPageContent() {
               </p>
               <p>
                 <strong>Original Principal:</strong> Rs.{" "}
-                {settlingLoan.principalAmount.toLocaleString()}
+                {loanPrincipal(settlingLoan).toLocaleString()}
               </p>
               <p>
                 <strong>Remaining Balance:</strong> Rs.{" "}
@@ -344,20 +364,18 @@ function AdminLoansPageContent() {
               <span>Final Settlement Amount:</span>
               <span>
                 Rs.{" "}
-                {Math.max(
-                  0,
-                  settlingLoan.remainingBalance - Number(discountAmount || 0)
-                ).toLocaleString()}
+                {round2(
+                  Math.max(0, settlingLoan.remainingBalance - Number(discountAmount || 0))
+                  ).toLocaleString()}
               </span>
             </div>
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
                 onClick={async () => {
-                  const finalAmt = Math.max(
-                    0,
-                    settlingLoan.remainingBalance - Number(discountAmount || 0)
-                  );
+                  const finalAmt = round2(
+                    Math.max(0, settlingLoan.remainingBalance - Number(discountAmount || 0))
+                    );
 
                   const response = await fetch(`${apiUrl}/loans/settle`, {
                     method: "POST",
@@ -380,7 +398,8 @@ function AdminLoansPageContent() {
                     setSettlingLoan(null);
                     await loadLoans();
                   } else {
-                    alert("Failed to settle loan. Please try again.");
+                    const error = await response.json().catch(() => ({}));
+                    alert(error.error || "Failed to settle loan. Please try again.");
                   }
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"

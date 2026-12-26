@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense, useRef } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { getAuthHeaders } from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -34,11 +35,11 @@ function DisbursementPageContent() {
 
   // Fetch pending loans on mount
   useEffect(() => {
-    setDisbursementDate(new Date().toISOString().split('T')[0]);
+    setDisbursementDate(toSLDate());
     async function fetchPendingLoans() {
       setLoadingLoans(true);
       try {
-        const response = await fetch(`${apiUrl}/loans?status=pending`, {
+        const response = await fetch(`${apiUrl}/loans?status=approved,pending`, {
           headers: getAuthHeaders(),
         });
         const data = await response.json();
@@ -50,7 +51,19 @@ function DisbursementPageContent() {
             amount: loan.approvedAmount || loan.principalAmount,
             status: loan.status,
           }));
+          // Approved loans first: they are the ones waiting to be paid out
+          formattedLoans.sort(
+            (a: any, b: any) =>
+              Number(b.status === "approved") - Number(a.status === "approved")
+          );
           setPendingLoans(formattedLoans);
+          const wanted = new URLSearchParams(window.location.search).get("loanId");
+          const match = formattedLoans.find((l: any) => l.id === wanted);
+          if (match) {
+            setSelectedLoan(match.id);
+            setDisbursementAmount(String(match.amount));
+            setSearchTerm(`${match.loanId} - ${match.customer}`);
+          }
         }
       } catch (error) {
         console.error("Failed to fetch pending loans:", error);
@@ -68,7 +81,7 @@ function DisbursementPageContent() {
   // Generate receipt number on load
   useEffect(() => {
     const today = new Date();
-    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, "");
+    const dateStr = toSLDate(today).replace(/-/g, "");
     const randomStr = Math.random().toString(36).substring(2, 6).toUpperCase();
     setReceiptNumber(`DISB-${dateStr}-${randomStr}`);
   }, []);
@@ -98,15 +111,14 @@ function DisbursementPageContent() {
 
   // Filter loans based on search term and pending status
   const filteredLoans = pendingLoans.filter(loan =>
-    loan.status === "pending" &&
-    (loan.loanId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    loan.customer.toLowerCase().includes(searchTerm.toLowerCase()))
+    loan.loanId.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    loan.customer.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const handleDisbursement = async () => {
     // Validation
     if (!selectedLoan) {
-      alert("Please select a pending loan");
+      alert("Please select a loan");
       return;
     }
     if (!disbursementDate) {
@@ -268,7 +280,7 @@ function DisbursementPageContent() {
           {/* Loan Selection */}
           <div className="relative" ref={dropdownRef}>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Select Pending Loan <span className="text-red-500">*</span>
+              Select Loan <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
@@ -282,14 +294,14 @@ function DisbursementPageContent() {
                 }
               }}
               onFocus={() => setShowDropdown(true)}
-              placeholder="Search pending loans by ID or customer name..."
+              placeholder="Search approved or pending loans by ID or customer name..."
               className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:border-primary-green focus:ring-2 focus:ring-light-green outline-none"
             />
             {showDropdown && (
               <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
                 {loadingLoans ? (
                   <div className="px-3.5 py-4 text-sm text-slate-500 text-center">
-                    Loading pending loans...
+                    Loading loans...
                   </div>
                 ) : filteredLoans.length > 0 ? (
                   filteredLoans.map((loan) => (
@@ -300,7 +312,15 @@ function DisbursementPageContent() {
                     >
                       <div className="flex items-center justify-between">
                         <div className="font-medium text-slate-900">{loan.loanId}</div>
-                        <span className="px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-700 rounded-full">Pending</span>
+                        <span
+                          className={`px-2 py-0.5 text-xs font-semibold rounded-full ${
+                            loan.status === "approved"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {loan.status === "approved" ? "Approved" : "Pending"}
+                        </span>
                       </div>
                       <div className="text-xs text-slate-500">{loan.customer}</div>
                       <div className="text-xs text-primary-green font-semibold">Rs. {loan.amount.toLocaleString()}</div>
@@ -308,7 +328,7 @@ function DisbursementPageContent() {
                   ))
                 ) : (
                   <div className="px-3.5 py-4 text-sm text-slate-500 text-center">
-                    No pending loans found
+                    No loans waiting for disbursement
                   </div>
                 )}
               </div>

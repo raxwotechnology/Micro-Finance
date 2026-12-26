@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { slDateKey, slMonthRange } from "@/utils/dates";
 
 export async function GET(req: NextRequest) {
   if (!requireAuth(req, ["admin", "employee"])) return authErrorResponse();
@@ -11,9 +12,7 @@ export async function GET(req: NextRequest) {
     const totalCustomers = await Customer.countDocuments({ isActive: true });
     const activeCustomers = await Customer.countDocuments({ isActive: true, accountStatus: "active" });
     
-    const thisMonth = new Date();
-    thisMonth.setDate(1);
-    thisMonth.setHours(0, 0, 0, 0);
+    const { start: thisMonth } = slMonthRange(slDateKey().slice(0, 7))!;
     
     const newThisMonth = await Customer.countDocuments({
       isActive: true,

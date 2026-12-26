@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { connectDB } from "@/config/db";
 import { Customer } from "@/models/Customer";
 import { Loan } from "@/models/Loan";
 import { Collection } from "@/models/Collection";
-import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { requireAuth } from "@/utils/auth";
+import { slDateKey } from "@/utils/dates";
+import { DISBURSED_LOAN_STATUSES, getArrearsByLoan } from "@/utils/loanLedger";
+import { round2 } from "@/utils/loanMath";
 
 export async function GET(
   req: NextRequest,
@@ -28,7 +31,7 @@ export async function GET(
       "name email phone"
     );
 
-    if (!customer) {
+    if (!customer && mongoose.Types.ObjectId.isValid(id)) {
       // If not found by customerId, try by _id
       customer = await Customer.findById(id).populate(
         "assignedEmployeeId",
@@ -55,35 +58,32 @@ export async function GET(
         ...(loanIds.length > 0 ? [{ loanId: { $in: loanIds } }] : []),
       ],
     })
-      .populate("loanId", "loanId dailyInstallment principalAmount approvedAmount dailyInterestRate remainingBalance totalPayable")
+      .populate("loanId", "loanId dailyInstallment principalAmount approvedAmount dailyInterestRate totalInterestAmount remainingBalance totalPayable")
       .populate("employeeId", "name")
       .sort({ collectedAt: -1 });
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
 
-    const overdueSchedules = await RepaymentSchedule.find({
-      loanId: { $in: loanIds },
-      status: { $in: ["pending", "partial", "missed"] },
-      dueDate: { $lt: today },
-    });
+    const arrears = [...(await getArrearsByLoan(loans)).values()];
+    const arrearsCount = arrears.reduce((sum, a) => sum + a.overdueCount, 0);
+    const arrearsAmount = round2(arrears.reduce((sum, a) => sum + a.totalArrears, 0));
 
-    const arrearsAmount = overdueSchedules.reduce((sum, s) => {
-      const remaining = Math.max(0, (s.amount || 0) - (s.paidAmount || 0));
-      return sum + remaining + (s.lateInterestAmount || 0) - (s.lateInterestPaid || 0);
-    }, 0);
-
-    const totalLoanAmount = loans.reduce((sum, l) => sum + l.principalAmount, 0);
-    const outstandingBalance = loans.reduce(
-      (sum, l) => sum + l.remainingBalance,
+    // Applications that were never paid out are not money the customer owes
+    const disbursedLoans = loans.filter((l) =>
+      (DISBURSED_LOAN_STATUSES as readonly string[]).includes(l.status)
+    );
+    const totalLoanAmount = disbursedLoans.reduce(
+      (sum, l) => sum + (l.approvedAmount || l.principalAmount),
       0
     );
-    const totalPaid = collections.reduce(
+    const outstandingBalance = round2(
+      disbursedLoans.reduce((sum, l) => sum + l.remainingBalance, 0)
+    );
+    const totalPaid = round2(collections.reduce(
       (sum, c) => sum + (c.totalReceived || c.amountPaid || 0),
       0
-    );
+    ));
     const lastPayment = collections[0];
     const lastPaymentDate = lastPayment?.collectedAt
-      ? new Date(lastPayment.collectedAt).toISOString().split("T")[0]
+      ? slDateKey(lastPayment.collectedAt)
       : "-";
     const lastPaymentAmount = lastPayment
       ? lastPayment.totalReceived || lastPayment.amountPaid || 0
@@ -95,13 +95,14 @@ export async function GET(
       collections,
       summary: {
         totalLoans: loans.length,
-        activeLoans: loans.filter((l) => l.status === "active").length,
+        activeLoans: loans.filter((l) => ["active", "overdue"].includes(l.status))
+          .length,
         totalLoanAmount,
         outstandingBalance,
         totalPaid,
         lastPaymentDate,
         lastPaymentAmount,
-        arrearsCount: overdueSchedules.length,
+        arrearsCount,
         arrearsAmount,
         totalArrears: arrearsAmount,
       },

@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/Button";
 import { downloadCsv } from "@/lib/exportCsv";
 import { PaymentReceiptView, type ReceiptData } from "@/components/PaymentReceiptView";
 import jsPDF from "jspdf";
+import { toSLDate } from "@/lib/dates";
+import { loanPrincipal, splitCapitalAndInterest } from "@/lib/loanMath";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
@@ -57,7 +59,7 @@ function TodaysCollectionsPageContent() {
   const [methodFilter, setMethodFilter] = useState("All");
   const [selectedDate, setSelectedDate] = useState("");
   useEffect(() => {
-    setSelectedDate(new Date().toISOString().split('T')[0]);
+    setSelectedDate(toSLDate());
   }, []);
   const [selectedReceipt, setSelectedReceipt] = useState<CollectionRow | null>(null);
   const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
@@ -114,16 +116,15 @@ function TodaysCollectionsPageContent() {
       Number(c.amountPaid) ||
       0;
 
-    const loanPrincipal = Number(c.loanId?.principalAmount || c.loanId?.approvedAmount || 0);
-    const dailyRate = Number(c.loanId?.dailyInterestRate || 0);
-    const dailyInst = Number(c.loanId?.dailyInstallment || 0);
-    const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
-    const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
-    const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
-    const instPaid = Number(c.principalPaid || Math.max(0, (c.amountPaid || 0) - (c.lateInterestPaid || 0)));
-    const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
-    const normalInterestPaid = Math.max(0, Math.round((instPaid - capitalPaid) * 100) / 100);
-    const paymentDate = collectedAt ? collectedAt.toISOString().split("T")[0] : "-";
+    const { capital: capitalPaid, interest: normalInterestPaid } =
+      splitCapitalAndInterest(
+        c.loanId,
+        Number(
+          c.principalPaid ||
+            Math.max(0, (c.amountPaid || 0) - (c.lateInterestPaid || 0))
+        )
+      );
+    const paymentDate = collectedAt ? toSLDate(collectedAt) : "-";
 
     return {
       paymentId: c.receiptNumber || c._id || "-",
@@ -153,9 +154,9 @@ function TodaysCollectionsPageContent() {
         diPaid: Number(c.lateInterestPaid || 0),
         docCharge: Number(c.documentChargeAmount || 0),
         todayPaid: Number(c.totalReceived ?? c.amountPaid ?? 0),
-        loanAmount: loanPrincipal,
-        totalPayable: Number(c.loanId?.totalPayable || loanPrincipal),
-        forwardBalance: Number(c.loanId?.remainingBalance || 0),
+        loanAmount: loanPrincipal(c.loanId),
+        totalPayable: Number(c.loanId?.totalPayable || loanPrincipal(c.loanId)),
+        forwardBalance: Number(c.balanceAfter ?? c.loanId?.remainingBalance ?? 0),
         paymentMethod: method,
       },
     };

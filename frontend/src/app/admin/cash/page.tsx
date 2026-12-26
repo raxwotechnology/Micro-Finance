@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { Button } from "@/components/ui/Button";
+import { toSLDate } from "@/lib/dates";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -30,7 +31,7 @@ export default function AdminCashPage() {
 
   // Initialize handoverDate to today's date on mount
   useEffect(() => {
-    setHandoverDate(new Date().toISOString().split('T')[0]);
+    setHandoverDate(toSLDate());
   }, []);
 
   async function loadHandovers() {
@@ -91,7 +92,7 @@ export default function AdminCashPage() {
         if (!h.handoverDate) return false;
         const d = new Date(h.handoverDate);
         if (isNaN(d.getTime())) return false;
-        const handoverDateStr = d.toISOString().split('T')[0];
+        const handoverDateStr = toSLDate(d);
         return handoverDateStr === handoverDate;
       })
       .map(h => h.employeeId?._id?.toString() || h.employeeId?.toString());

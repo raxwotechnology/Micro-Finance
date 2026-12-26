@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { getAuthHeaders } from "@/lib/api";
+import { round2 } from "@/lib/loanMath";
 
 const loanBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -24,7 +25,6 @@ interface PendingApp {
   durationDays: number;
   assignedEmployee: string;
   guarantor: string;
-  previousLoans: string;
 }
 
 export default function LoanApprovalsPage() {
@@ -33,7 +33,7 @@ export default function LoanApprovalsPage() {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [calcAmount, setCalcAmount] = useState(50000);
   const [calcDuration, setCalcDuration] = useState(60);
-  const [calcRate, setCalcRate] = useState(12);
+  const [calcRate, setCalcRate] = useState(10);
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [statusMsg, setStatusMsg] = useState("");
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
@@ -57,7 +57,6 @@ export default function LoanApprovalsPage() {
           durationDays: l.durationDays ?? 60,
           assignedEmployee: l.assignedEmployeeId?.name || "Unassigned",
           guarantor: l.guarantorName ? `${l.guarantorName}${l.guarantorNic ? ` (${l.guarantorNic})` : ""}` : "None",
-          previousLoans: "-",
         }));
         setApps(mapped);
       } catch {
@@ -69,8 +68,9 @@ export default function LoanApprovalsPage() {
     loadPending();
   }, [apiUrl]);
 
-  const interest = Math.round((calcAmount * calcRate) / 100);
-  const totalRepayment = calcAmount + interest;
+  // Same formula as the server: monthly rate x days / 30
+  const interest = round2((calcAmount * calcRate * calcDuration) / (100 * 30));
+  const totalRepayment = round2(calcAmount + interest);
   const dailyInstallment = (totalRepayment / calcDuration).toFixed(2);
 
   const handleApprove = async (app: PendingApp) => {
@@ -187,8 +187,8 @@ export default function LoanApprovalsPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
                   <div>
-                    <span className="text-slate-500">Previous Loans:</span>{" "}
-                    <strong className="text-slate-800">{app.previousLoans}</strong>
+                    <span className="text-slate-500">Duration:</span>{" "}
+                    <strong className="text-slate-800">{app.durationDays} Days</strong>
                   </div>
                   <div>
                     <span className="text-slate-500">Guarantor:</span>{" "}
@@ -277,7 +277,7 @@ export default function LoanApprovalsPage() {
             </div>
             <div>
               <label className="block font-semibold text-slate-600 mb-1">
-                Flat Interest Rate (%)
+                Flat Interest Rate (% per month)
               </label>
               <input
                 type="number"

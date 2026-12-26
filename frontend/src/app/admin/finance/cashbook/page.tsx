@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import api from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
 
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -34,7 +35,7 @@ export default function CashbookPage() {
   const [actualCount, setActualCount] = useState(0);
 
   useEffect(() => {
-    setSelectedDate(new Date().toISOString().split("T")[0]);
+    setSelectedDate(toSLDate());
   }, []);
 
   useEffect(() => {

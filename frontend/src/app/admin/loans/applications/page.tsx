@@ -72,6 +72,12 @@ export default function LoanApplicationsPage() {
         if (s) {
           setLoanForm((prev) => ({
             ...prev,
+            documentChargePercent:
+              s.documentChargeEnabled === false
+                ? "0"
+                : s.documentChargePercent !== undefined
+                  ? String(s.documentChargePercent)
+                  : prev.documentChargePercent,
             gracePeriodDays:
               s.gracePeriodDays !== undefined ? String(s.gracePeriodDays) : prev.gracePeriodDays,
             lateInterestRate:
@@ -97,12 +103,12 @@ export default function LoanApplicationsPage() {
   const calculateLoanDetails = () => {
     const principal = Number(loanForm.requestedAmount) || 0;
     const duration = Number(loanForm.loanDuration) || 60;
-    const monthlyRate = Number(loanForm.interestRate) || 10;
+    const monthlyRate = Number(loanForm.interestRate) || 0;
     const docChargePercent = Number(loanForm.documentChargePercent) || 0;
     
     // Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
     const durationInMonths = duration / 30;
-    const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths);
+    const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths * 100) / 100;
     const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
     const dailyInstallment = Math.round((totalPayable / duration) * 100) / 100;
     const docChargeAmount = Math.round(((principal * docChargePercent) / 100) * 100) / 100;
@@ -182,7 +188,7 @@ export default function LoanApplicationsPage() {
           principalAmount: Number(loanForm.requestedAmount),
           notes: `${loanForm.loanPurpose} | ${loanForm.professionalNotes}`,
           durationDays: Number(loanForm.loanDuration),
-          monthlyInterestRate: Number(loanForm.interestRate) || 10,
+          monthlyInterestRate: Number(loanForm.interestRate),
           documentChargePercent: Number(loanForm.documentChargePercent),
           gracePeriodDays: Number(loanForm.gracePeriodDays),
           lateInterestRate: Number(loanForm.lateInterestRate),
@@ -266,7 +272,6 @@ export default function LoanApplicationsPage() {
                   loanDuration: "60",
                   repaymentFrequency: "Daily",
                   interestRate: "10",
-                  documentChargePercent: "1",
                   loanPurpose: "",
                   professionalNotes: "",
                 }));
@@ -444,8 +449,6 @@ export default function LoanApplicationsPage() {
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                       >
                         <option value="Daily">Daily</option>
-                        <option value="Weekly">Weekly</option>
-                        <option value="Monthly">Monthly</option>
                       </select>
                     </div>
                     <div>

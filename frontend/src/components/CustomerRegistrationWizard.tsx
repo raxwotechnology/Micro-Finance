@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { toSLDate } from "@/lib/dates";
 
 interface Props {
   onSuccess: () => void;
@@ -48,7 +49,7 @@ export function CustomerRegistrationWizard({ onSuccess }: Props) {
     email: "",
     nationality: "Sri Lankan",
     occupation: "",
-    registrationDate: new Date().toISOString().split("T")[0],
+    registrationDate: toSLDate(),
 
     // Step 2: Address & Contact
     address: "",
@@ -69,7 +70,7 @@ export function CustomerRegistrationWizard({ onSuccess }: Props) {
     businessStartDate: "",
     dailyIncome: "",
     businessStatus: "Active",
-    shopVerificationDate: new Date().toISOString().split("T")[0],
+    shopVerificationDate: toSLDate(),
     shopVerifiedBy: "",
 
     // Step 4: Financial & Guarantor
@@ -84,7 +85,7 @@ export function CustomerRegistrationWizard({ onSuccess }: Props) {
 
     // Step 5: Assignment & Documents
     collectionOfficer: "",
-    assignedDate: new Date().toISOString().split("T")[0],
+    assignedDate: toSLDate(),
     locationArea: "",
     adminRemarks: "",
     nicFrontUrl: "",

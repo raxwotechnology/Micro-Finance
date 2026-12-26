@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { toSLDate } from "@/lib/dates";
 
 interface Props {
   onSuccess: () => void;
@@ -34,8 +35,8 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
     approvedAmount: "",
     loanPurpose: "Business Development",
     durationDays: "60",
-    loanStartDate: new Date().toISOString().split("T")[0],
-    firstPaymentDate: new Date().toISOString().split("T")[0],
+    loanStartDate: toSLDate(),
+    firstPaymentDate: toSLDate(),
     repaymentFrequency: "Daily",
     interestType: "Flat",
     monthlyInterestRate: "10",
@@ -89,6 +90,12 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
         if (s) {
           setForm((prev) => ({
             ...prev,
+            documentChargePercent:
+              s.documentChargeEnabled === false
+                ? "0"
+                : s.documentChargePercent !== undefined
+                  ? String(s.documentChargePercent)
+                  : prev.documentChargePercent,
             gracePeriodDays:
               s.gracePeriodDays !== undefined ? String(s.gracePeriodDays) : prev.gracePeriodDays,
             lateInterestRate:
@@ -138,7 +145,7 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
       ...prev,
       loanProductId: pid,
       durationDays: prod ? String(prod.durationDays) : prev.durationDays,
-      monthlyInterestRate: prod ? String(prod.dailyInterestRate * 30) : prev.monthlyInterestRate,
+      monthlyInterestRate: prod ? String(Math.round(prod.dailyInterestRate * 30 * 100) / 100) : prev.monthlyInterestRate,
       documentChargePercent:
         prod && prod.documentChargePercent !== undefined
           ? String(prod.documentChargePercent)
@@ -167,6 +174,11 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
           lateInterestCalculationType: form.lateInterestCalculationType,
           lateInterestCalculationBase: form.lateInterestCalculationBase,
           compoundingMethod: form.compoundingMethod,
+          guarantorName: form.guarantorName || undefined,
+          guarantorNic: form.guarantorNic || undefined,
+          guarantorPhone: form.guarantorPhone || undefined,
+          guarantorAddress: form.guarantorAddress || undefined,
+          guarantorRelationship: form.guarantorRelationship || undefined,
           notes: `${form.loanPurpose} | ${form.assessmentRemarks} | ${form.notes}`,
         }),
       });
@@ -234,12 +246,12 @@ export function NewLoanApplicationWizard({ onSuccess, onCancel }: Props) {
   const calculateLoanDetails = () => {
     const principal = Number(form.principalAmount) || 0;
     const duration = Number(form.durationDays) || 60;
-    const monthlyRate = Number(form.monthlyInterestRate) || 10;
+    const monthlyRate = Number(form.monthlyInterestRate) || 0;
     const docChargePercent = Number(form.documentChargePercent) || 0;
     
     // Interest = Loan Amount × (Interest Rate / 100) × (Duration / 30)
     const durationInMonths = duration / 30;
-    const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths);
+    const totalInterest = Math.round(principal * (monthlyRate / 100) * durationInMonths * 100) / 100;
     const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
     const dailyInstallment = Math.round((totalPayable / duration) * 100) / 100;
     const docChargeAmount = Math.round(((principal * docChargePercent) / 100) * 100) / 100;

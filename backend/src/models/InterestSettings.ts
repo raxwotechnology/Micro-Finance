@@ -21,6 +21,9 @@ export interface IInterestSettings extends Document {
   arrearsStartAfterDays: number;
   lateInterestFrequency: "daily" | "per_missed_installment";
   maxPenaltyAmount: number;
+  // Document charge defaults for new loans
+  documentChargeEnabled?: boolean;
+  documentChargePercent?: number;
   // General Settings
   dailyCollectionEnabled?: boolean;
   partialPaymentsEnabled?: boolean;
@@ -80,6 +83,9 @@ const InterestSettingsSchema = new Schema<IInterestSettings>(
       default: "daily",
     },
     maxPenaltyAmount: { type: Number, default: 5000 },
+    // Document charge defaults for new loans
+    documentChargeEnabled: { type: Boolean, default: true },
+    documentChargePercent: { type: Number, default: 1 },
     // General Settings
     dailyCollectionEnabled: { type: Boolean, default: true },
     partialPaymentsEnabled: { type: Boolean, default: true },

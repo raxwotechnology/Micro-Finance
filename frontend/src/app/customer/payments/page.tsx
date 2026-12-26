@@ -281,7 +281,7 @@ export default function CustomerPaymentHistoryPage() {
     pdf.text('Outstanding / ඉතිරි', 20, y);
     pdf.setTextColor(220, 38, 38);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`Rs. ${(paymentData?.totalBorrowed - paymentData?.totalPaid || 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
+    pdf.text(`Rs. ${(paymentData?.outstanding ?? 0).toLocaleString()}`, pageWidth - 20, y, { align: 'right' });
     y += 5;
 
     pdf.setFont('helvetica', 'normal');

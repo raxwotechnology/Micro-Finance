@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { round2 } from "@/lib/loanMath";
 
 const adminBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/admin", icon: "🏠" },
@@ -14,14 +15,22 @@ const adminBottomNav: BottomNavItem[] = [
 
 export default function DocumentChargesPage() {
   const [enabled, setEnabled] = useState(true);
-  const [percentage, setPercentage] = useState("10");
-  const [timing, setTiming] = useState("first_payment");
+  const [percentage, setPercentage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
+    fetch(`${apiUrl}/interest-settings`)
+      .then((r) => r.json())
+      .then((d) => {
+        setEnabled(d.settings?.documentChargeEnabled !== false);
+        setPercentage(String(d.settings?.documentChargePercent ?? 1));
+      })
+      .catch(() => setError("Failed to load the current settings."));
     fetch(`${apiUrl}/collections`)
       .then((r) => r.json())
       .then((d) => {
@@ -33,10 +42,41 @@ export default function DocumentChargesPage() {
       .catch(() => {});
   }, []);
 
-  const totalDocIncome = history.reduce(
-    (sum, c) => sum + (c.documentChargeAmount || 0),
-    0
+  const totalDocIncome = round2(
+    history.reduce((sum, c) => sum + (c.documentChargeAmount || 0), 0)
   );
+
+  async function saveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSaved(false);
+    setError("");
+    const percent = Number(percentage);
+    if (percentage.trim() === "" || !(percent >= 0 && percent <= 100)) {
+      setError("Enter a percentage between 0 and 100.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch(`${apiUrl}/interest-settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentChargeEnabled: enabled,
+          documentChargePercent: percent,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Failed to save settings.");
+        return;
+      }
+      setSaved(true);
+    } catch {
+      setError("Network error while saving.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <DashboardShell
@@ -56,10 +96,7 @@ export default function DocumentChargesPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Settings Card */}
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSaved(true);
-          }}
+          onSubmit={saveSettings}
           className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"
         >
           <h2 className="text-base font-bold text-slate-900">
@@ -68,7 +105,12 @@ export default function DocumentChargesPage() {
 
           {saved && (
             <div className="p-2.5 rounded-xl bg-light-green text-deep-green text-xs font-semibold">
-              ✓ Settings updated
+              ✓ Settings saved. New loans will use them.
+            </div>
+          )}
+          {error && (
+            <div className="p-2.5 rounded-xl bg-red-50 text-red-700 text-xs font-semibold">
+              {error}
             </div>
           )}
 
@@ -89,6 +131,8 @@ export default function DocumentChargesPage() {
             <input
               type="number"
               step="0.1"
+              min="0"
+              max="100"
               value={percentage}
               onChange={(e) => setPercentage(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
@@ -99,21 +143,17 @@ export default function DocumentChargesPage() {
             <label className="block text-xs font-medium text-slate-700 mb-1">
               Deduction Timing
             </label>
-            <select
-              value={timing}
-              onChange={(e) => setTiming(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-            >
-              <option value="first_payment">On First Payment</option>
-              <option value="disbursement">On Loan Disbursement</option>
-            </select>
+            <p className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm">
+              On First Payment
+            </p>
           </div>
 
           <button
             type="submit"
+            disabled={saving}
             className="w-full py-2.5 rounded-xl bg-primary-green hover:bg-deep-green text-white text-xs font-semibold"
           >
-            Save Settings
+            {saving ? "Saving..." : "Save Settings"}
           </button>
         </form>
 
@@ -134,7 +174,7 @@ export default function DocumentChargesPage() {
                 <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <th className="p-3">Receipt #</th>
                   <th className="p-3">Customer</th>
-                  <th className="p-3">Daily Paid</th>
+                  <th className="p-3">Installment Paid</th>
                   <th className="p-3">Doc Charge</th>
                   <th className="p-3">Total Received</th>
                 </tr>

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
+import { toSLDate, toSLMonth } from "@/lib/dates";
 
 const salaryBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -19,6 +20,9 @@ export default function SalaryPaymentsPage() {
   const [amount, setAmount] = useState(0);
   const [paymentDate, setPaymentDate] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("Bank Transfer");
+  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
+  const [bankAccountId, setBankAccountId] = useState("");
+  const [payrollMonth, setPayrollMonth] = useState("");
   const [reference, setReference] = useState("");
   const [paid, setPaid] = useState(false);
   const [lastPayment, setLastPayment] = useState<any>(null);
@@ -27,12 +31,14 @@ export default function SalaryPaymentsPage() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
 
   useEffect(() => {
-    setPaymentDate(new Date().toISOString().split("T")[0]);
+    setPaymentDate(toSLDate());
+    setPayrollMonth(toSLMonth());
     async function load() {
       try {
-        const [empRes, payRes] = await Promise.all([
+        const [empRes, payRes, bankRes] = await Promise.all([
           fetch(`${apiUrl}/employees`),
           fetch(`${apiUrl}/salary/payroll`),
+          fetch(`${apiUrl}/bank-accounts?status=active`),
         ]);
         const empData = await empRes.json();
         const payData = await payRes.json();
@@ -42,6 +48,9 @@ export default function SalaryPaymentsPage() {
           setAmount(Number(empData.employees[0].basicSalary) || 0);
         }
         setRecent(payData.payrolls || []);
+        const bankData = await bankRes.json();
+        setBankAccounts(bankData.bankAccounts || []);
+        setBankAccountId(bankData.bankAccounts?.[0]?._id || "");
       } catch (error) {
         console.error(error);
       }
@@ -64,6 +73,11 @@ export default function SalaryPaymentsPage() {
       toast.error("Enter a valid payment amount");
       return;
     }
+    const isBank = paymentMethod === "Bank Transfer";
+    if (isBank && !bankAccountId) {
+      toast.error("Select the bank account this salary is paid from");
+      return;
+    }
     setLoading(true);
     try {
       const response = await fetch(`${apiUrl}/salary/payroll`, {
@@ -73,7 +87,10 @@ export default function SalaryPaymentsPage() {
           employeeId,
           amount,
           basic: amount,
-          paymentMethod,
+          paymentMethod: isBank ? "bank" : "cash",
+          bankAccountId: isBank ? bankAccountId : undefined,
+          year: Number(payrollMonth.slice(0, 4)),
+          month: Number(payrollMonth.slice(5, 7)),
           paymentDate,
           referenceNumber: reference || undefined,
           status: "approved",
@@ -198,6 +215,34 @@ export default function SalaryPaymentsPage() {
               <option>Cash</option>
             </select>
           </div>
+          <div>
+            <label className="block font-semibold text-slate-600 mb-1">Salary Month</label>
+            <input
+              type="month"
+              value={payrollMonth}
+              onChange={(e) => setPayrollMonth(e.target.value)}
+              required
+              className="w-full px-3 py-2 rounded-xl border border-slate-200"
+            />
+          </div>
+          {paymentMethod === "Bank Transfer" && (
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Pay From Account</label>
+              <select
+                value={bankAccountId}
+                onChange={(e) => setBankAccountId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">Select a bank account</option>
+                {bankAccounts.map((acc) => (
+                  <option key={acc._id} value={acc._id}>
+                    {acc.accountName} ({acc.accountNumber}) - Rs.{" "}
+                    {Number(acc.currentBalance || 0).toLocaleString()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="sm:col-span-2">
             <label className="block font-semibold text-slate-600 mb-1">
               Transaction Reference

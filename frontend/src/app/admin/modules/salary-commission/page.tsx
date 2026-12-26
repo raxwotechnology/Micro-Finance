@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import api from "@/lib/api";
+import { toSLMonth } from "@/lib/dates";
 
 const salaryBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -23,7 +24,7 @@ export default function SalaryCommissionHubPage() {
 
   useEffect(() => {
     async function fetchSalaryStats() {
-      const month = new Date().toISOString().slice(0, 7);
+      const month = toSLMonth();
       const response = await api.get<{ stats: any }>(`/salary/stats?month=${month}`);
       if (response.data) {
         setStats(response.data.stats);

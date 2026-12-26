@@ -32,19 +32,19 @@ export default function LoanCalculationRulesPage() {
         <div className="space-y-3">
           <div className="flex justify-between py-2 border-b border-slate-100">
             <span className="text-slate-600">Payment Allocation Order</span>
-            <span className="font-bold text-deep-green">Charges → Penalties → Interest → Principal</span>
+            <span className="font-bold text-deep-green">Late Interest (oldest first) → Installments (oldest first)</span>
           </div>
           <div className="flex justify-between py-2 border-b border-slate-100">
             <span className="text-slate-600">Installment Rounding</span>
-            <span className="font-semibold">Nearest Rupee (Final installment adjusted)</span>
+            <span className="font-semibold">Nearest cent (Final installment adjusted)</span>
           </div>
           <div className="flex justify-between py-2 border-b border-slate-100">
             <span className="text-slate-600">First Installment Handling</span>
-            <span className="font-semibold">Includes Document Charge (posted separately)</span>
+            <span className="font-semibold">Document Charge added on top of the first payment</span>
           </div>
           <div className="flex justify-between py-2">
             <span className="text-slate-600">Early Settlement Calculation</span>
-            <span className="font-semibold">Outstanding Principal + Accrued Interest − Approved Waivers</span>
+            <span className="font-semibold">Remaining Balance − Approved Discount</span>
           </div>
         </div>
       </div>

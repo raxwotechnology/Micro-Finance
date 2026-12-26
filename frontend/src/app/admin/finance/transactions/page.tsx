@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import api from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
 
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -60,7 +61,7 @@ export default function TransactionsPage() {
   };
 
   const formatDate = (date: string) => {
-    return new Date(date).toISOString().split("T")[0];
+    return toSLDate(date);
   };
 
   return (

@@ -3,39 +3,41 @@ import { connectDB } from "@/config/db";
 import { Collection } from "@/models/Collection";
 import { Loan } from "@/models/Loan";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
+import { slDateKey } from "@/utils/dates";
+import { canViewLoan, resolveLoanId } from "@/utils/loanLedger";
+import { installmentPartOf, splitCapitalAndInterest } from "@/utils/loanMath";
 
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!requireAuth(req, ["admin", "employee", "customer"])) return authErrorResponse();
+  const auth = requireAuth(req, ["admin", "employee", "customer"]);
+  if (!auth) return authErrorResponse();
   try {
     await connectDB();
     const { id } = await context.params;
 
-    const [loan, payments] = await Promise.all([
-      Loan.findById(id).lean(),
-      Collection.find({ loanId: id })
-        .sort({ collectedAt: -1 })
-        .populate("employeeId", "name employeeId")
-        .lean(),
-    ]);
+    const loanId = await resolveLoanId(id);
+    const loan = loanId ? await Loan.findById(loanId).lean() : null;
+    if (!loan) {
+      return NextResponse.json({ error: "Loan not found" }, { status: 404 });
+    }
+    if (!(await canViewLoan(auth, loan))) {
+      return authErrorResponse("Unauthorized access", 403);
+    }
 
-    const loanPrincipal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
-    const dailyRate = Number(loan?.dailyInterestRate || 0);
-    const dailyInst = Number(loan?.dailyInstallment || 0);
-    const interestPerDay = Math.round(loanPrincipal * (dailyRate / 100) * 100) / 100;
-    const capitalPerDay = Math.max(0, Math.round((dailyInst - interestPerDay) * 100) / 100);
-    const capitalRatio = dailyInst > 0 ? capitalPerDay / dailyInst : 1;
+    const payments = await Collection.find({ loanId: loan._id })
+      .sort({ collectedAt: -1 })
+      .populate("employeeId", "name employeeId")
+      .lean();
 
     const paymentHistory = payments.map((p) => {
-      const instPaid = Number(p.principalPaid || Math.max(0, (p.amountPaid || 0) - (p.lateInterestPaid || 0)));
-      const capitalPaid = Math.round(instPaid * capitalRatio * 100) / 100;
-      const normalInterestPaid = Math.max(0, Math.round((instPaid - capitalPaid) * 100) / 100);
+      const { capital: capitalPaid, interest: normalInterestPaid } =
+        splitCapitalAndInterest(loan, installmentPartOf(p));
       return {
         id: p.receiptNumber,
         receiptNumber: p.receiptNumber,
-        date: p.collectedAt ? new Date(p.collectedAt).toISOString().split('T')[0] : "-",
+        date: p.collectedAt ? slDateKey(p.collectedAt) : "-",
         amount: p.totalReceived,
         amountPaid: p.amountPaid,
         totalReceived: p.totalReceived,

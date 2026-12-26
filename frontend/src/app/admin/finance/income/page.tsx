@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import api from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
+import { splitCapitalAndInterest } from "@/lib/loanMath";
 
 const financeBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -26,6 +28,7 @@ interface Collection {
     remainingBalance: number;
     principalAmount?: number;
     approvedAmount?: number;
+    totalInterestAmount?: number;
     dailyInterestRate?: number;
   };
   employeeId?: {
@@ -66,7 +69,7 @@ export default function IncomeManagementPage() {
   };
 
   const formatDate = (date: string) => {
-    return new Date(date).toISOString().split("T")[0];
+    return toSLDate(date);
   };
 
   const getNormalInterest = (collection: Collection): number => {
@@ -81,25 +84,7 @@ export default function IncomeManagementPage() {
         ? Number(collection.principalPaid)
         : Math.max(0, amountPaid - latePaid);
 
-    const loan = collection.loanId;
-    const principal = Number(loan?.principalAmount || loan?.approvedAmount || 0);
-    const dailyRate = Number(loan?.dailyInterestRate || 0);
-    const dailyInstallment = Number(loan?.dailyInstallment || 0);
-
-    if (installmentPaid <= 0 || dailyInstallment <= 0 || dailyRate <= 0 || principal <= 0) {
-      return 0;
-    }
-
-    const interestPerDay = Math.round(principal * (dailyRate / 100) * 100) / 100;
-    if (interestPerDay <= 0) return 0;
-
-    const capitalPerDay = Math.max(
-      0,
-      Math.round((dailyInstallment - interestPerDay) * 100) / 100
-    );
-    const capitalRatio = capitalPerDay / dailyInstallment;
-    const paidCapital = Math.round(installmentPaid * capitalRatio * 100) / 100;
-    return Math.max(0, Math.round((installmentPaid - paidCapital) * 100) / 100);
+    return splitCapitalAndInterest(collection.loanId, installmentPaid).interest;
   };
 
   const getIncomeBreakdown = (collection: Collection) => {

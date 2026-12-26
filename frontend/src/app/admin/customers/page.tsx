@@ -20,6 +20,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { downloadCsv } from "@/lib/exportCsv";
 import { customerService, type Customer } from "@/lib/services/customerService";
 import { employeeService, type Employee } from "@/lib/services/employeeService";
+import { toSLDate } from "@/lib/dates";
 
 const customerBottomNav: BottomNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -63,7 +64,7 @@ const mapCustomerToRow = (customer: Customer): CustomerRow => {
   const parsedDate = customer.createdAt ? new Date(customer.createdAt) : null;
   const registeredDate =
     parsedDate && !isNaN(parsedDate.getTime())
-      ? parsedDate.toISOString().split("T")[0]
+      ? toSLDate(parsedDate)
       : "-";
 
   return {

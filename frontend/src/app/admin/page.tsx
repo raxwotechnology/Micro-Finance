@@ -19,6 +19,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { AdminAnalyticsCharts } from "@/components/charts/AdminAnalyticsCharts";
 import api from "@/lib/api";
+import { toSLDate } from "@/lib/dates";
 
 const emptySubscribe = () => () => {};
 
@@ -31,7 +32,7 @@ export default function AdminDashboardPage() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
 
   useEffect(() => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = toSLDate();
     setFromDate(today);
     setToDate(today);
   }, []);

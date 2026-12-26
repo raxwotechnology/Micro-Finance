@@ -29,9 +29,11 @@ export interface Loan {
   arrearsInterestRate: number;
   documentChargePercent: number;
   dailyInstallment: number;
+  totalInterestAmount?: number;
   totalPayable: number;
   remainingBalance: number;
   documentChargePaid: boolean;
+  isOverdue?: boolean;
   status: "pending" | "approved" | "rejected" | "active" | "overdue" | "completed" | "settled" | "cancelled";
   notes?: string;
   createdAt: string;
