@@ -57,6 +57,7 @@ interface LoanOption {
   loanAmount: number;
   principalAmount: number;
   totalPayable: number;
+  dailyInstallment: number;
   paidInstallments: number;
   totalInstallments: number;
   forwardBalance: number;
@@ -206,13 +207,20 @@ function EmployeeCollectPaymentContent() {
           // Transform API data to LoanOption format
           const transformedLoans: LoanOption[] = loansWithSchedule.map((l: any) => {
             const dailyInstallment = l.dailyInstallment || 0;
-            const paidSchedules = (l.schedule || []).filter((s: any) => s.status === "paid" || s.status === "partial");
-            const paidCount = paidSchedules.length;
-
-            // Calculate capital/interest based on loan settings
-            // Interest per day = principalAmount * (dailyInterestRate / 100)
-            // Capital per day = dailyInstallment - interest per day
+            const paidSchedules = (l.schedule || []).filter((s: any) => s.status === "paid");
             const principalAmount = l.principalAmount || l.approvedAmount || 0;
+            const totalPayable = l.totalPayable || principalAmount;
+            const remainingBalance = l.remainingBalance ?? totalPayable;
+            const totalInstallments = l.durationDays || 60;
+            const totalPaidSoFar = Math.max(0, totalPayable - remainingBalance);
+            const paidFromAmount =
+              dailyInstallment > 0
+                ? Math.floor((totalPaidSoFar + 0.01) / dailyInstallment)
+                : 0;
+            const paidCount = Math.min(
+              totalInstallments,
+              Math.max(paidSchedules.length, paidFromAmount)
+            );
             const dailyInterestRate = l.dailyInterestRate || 0;
             const interestPerDay = Math.round((principalAmount * (dailyInterestRate / 100)) * 100) / 100;
             const capitalPerDay = Math.max(0, Math.round((dailyInstallment - interestPerDay) * 100) / 100);
@@ -226,9 +234,10 @@ function EmployeeCollectPaymentContent() {
               customerPhone: l.customerId?.phone || "Unknown",
               loanAmount: principalAmount,
               principalAmount,
-              totalPayable: l.totalPayable || principalAmount,
+              totalPayable,
+              dailyInstallment,
               paidInstallments: paidCount,
-              totalInstallments: l.durationDays || 60,
+              totalInstallments,
               forwardBalance: l.remainingBalance || 0,
               capitalPerDay,
               interestPerDay,
@@ -586,8 +595,6 @@ function EmployeeCollectPaymentContent() {
         throw new Error(data.error || "Failed to save payment");
       }
 
-      const newPaidCount =
-        selectedLoan.paidInstallments + selectedDates.length;
       const newBalance =
         data.loan?.remainingBalance !== undefined
           ? data.loan.remainingBalance
@@ -596,6 +603,15 @@ function EmployeeCollectPaymentContent() {
               Math.round((selectedLoan.forwardBalance - totals.basePayment) * 100) /
                 100
             );
+      const totalPaidAfter = Math.max(0, selectedLoan.totalPayable - newBalance);
+      const paidFromBalance =
+        selectedLoan.dailyInstallment > 0
+          ? Math.floor((totalPaidAfter + 0.01) / selectedLoan.dailyInstallment)
+          : 0;
+      const newPaidCount = Math.min(
+        selectedLoan.totalInstallments,
+        Math.max(selectedLoan.paidInstallments + selectedDates.length, paidFromBalance)
+      );
 
       const totalArrearsBefore = arrearsSummary.totalArrearsDue;
       const totalDueToday = Math.round((totalArrearsBefore + totals.docCharge) * 100) / 100;
