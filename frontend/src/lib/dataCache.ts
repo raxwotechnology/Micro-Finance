@@ -15,6 +15,8 @@ const STORAGE_PREFIX = "lael-cache:";
 const KEEP_MS = 30 * 60 * 1000;
 /** An answer younger than this is not asked for again. */
 const FRESH_MS = 30 * 1000;
+/** Wait before the one automatic retry after a lost signal or a server error. */
+const RETRY_MS = 1500;
 
 interface CacheEntry {
   data?: any;
@@ -113,6 +115,20 @@ function getEntry(url: string): CacheEntry {
   return entry;
 }
 
+/** One GET request, tried a second time when the signal or the server fails. */
+async function getWithRetry(url: string, isOld: () => boolean): Promise<Response> {
+  const get = () =>
+    fetch(`${API_URL}${url}`, { headers: getAuthHeaders(), cache: "no-store" });
+  try {
+    const response = await get();
+    if (response.status < 500 || isOld()) return response;
+  } catch (error) {
+    if (isOld()) throw error;
+  }
+  await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+  return get();
+}
+
 /** Asks the server again. Returns false when the answer could not be loaded. */
 function refresh(url: string): Promise<boolean> {
   const running = inFlight.get(url);
@@ -123,10 +139,7 @@ function refresh(url: string): Promise<boolean> {
 
   const request: Promise<boolean> = (async () => {
     try {
-      const response = await fetch(`${API_URL}${url}`, {
-        headers: getAuthHeaders(),
-        cache: "no-store",
-      });
+      const response = await getWithRetry(url, () => startedIn !== generation);
       const text = await response.text();
       if (startedIn !== generation) return false;
       const data = JSON.parse(text);

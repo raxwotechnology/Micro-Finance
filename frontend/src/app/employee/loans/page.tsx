@@ -52,7 +52,7 @@ export default function EmployeeMyLoansPage() {
     const employeeId = user.id || user._id || user.userId;
     setLoansUrl(
       user.role === "admin" || !employeeId
-        ? "/loans?include=schedule"
+        ? "/loans" // every loan with its schedule would be too big an answer
         : employeeLoansUrl(employeeId)
     );
   }, [router]);
@@ -71,9 +71,9 @@ export default function EmployeeMyLoansPage() {
       if (activeTab === "Overdue Loans" && !l.isOverdue) return false;
       if (activeTab === "Completed Loans" && l.status !== "completed" && l.status !== "settled") return false;
       if (activeTab === "Repayment Schedule") {
-        const hasUpcomingSchedule = ((l as any).schedule || []).some(
-          (s: any) => (s.unpaidAmount ?? 0) > 0
-        );
+        const hasUpcomingSchedule = l.schedule
+          ? l.schedule.some((s: any) => (s.unpaidAmount ?? 0) > 0)
+          : ["active", "overdue"].includes(l.status) && l.remainingBalance > 0;
         if (!hasUpcomingSchedule) return false;
       }
       if (

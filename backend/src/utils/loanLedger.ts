@@ -103,6 +103,11 @@ export function describeInstallment<T extends object>(
   };
 }
 
+export type ScheduleSummary = Pick<
+  IRepaymentSchedule,
+  "installmentNumber" | "dueDate" | "amount" | "paidAmount" | "status"
+> & { unpaidAmount: number; lateInterestDue: number; isPastDue: boolean };
+
 /**
  * Schedules of many loans in one query, keyed by loan id. Closed loans only get
  * the installment due today, because nothing else on them is still to be paid.
@@ -110,7 +115,7 @@ export function describeInstallment<T extends object>(
 export async function getSchedulesByLoan(
   loans: Array<Partial<ILoan> & { _id: unknown }>
 ) {
-  const result = new Map<string, ReturnType<typeof describeInstallment>[]>();
+  const result = new Map<string, ScheduleSummary[]>();
   if (loans.length === 0) return result;
 
   const today = slDay();
@@ -147,12 +152,22 @@ export async function getSchedulesByLoan(
       { loan, policy: resolveLateInterestPolicy(loan, settings) },
     ])
   );
-  for (const { _id, loanId, ...row } of rows) {
-    void _id; // left out to keep the answer small on a phone connection
-    const key = String(loanId);
+  for (const row of rows) {
+    const key = String(row.loanId);
     const { loan, policy } = loanById.get(key)!;
     const list = result.get(key) || [];
-    list.push(describeInstallment(row, loan, policy, holidayCtx, today));
+    const due = describeInstallment(row, loan, policy, holidayCtx, today);
+    // Only what the lists use: the hosting refuses answers over 4.5 MB
+    list.push({
+      installmentNumber: row.installmentNumber,
+      dueDate: row.dueDate,
+      amount: row.amount,
+      paidAmount: row.paidAmount,
+      status: row.status,
+      unpaidAmount: due.unpaidAmount,
+      lateInterestDue: due.lateInterestDue,
+      isPastDue: due.isPastDue,
+    });
     result.set(key, list);
   }
   return result;
