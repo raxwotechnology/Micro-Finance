@@ -115,5 +115,9 @@ const LoanSchema = new Schema<ILoan>(
   { timestamps: true, optimisticConcurrency: true }
 );
 
+LoanSchema.index({ assignedEmployeeId: 1, createdAt: -1 });
+LoanSchema.index({ customerId: 1, createdAt: -1 });
+LoanSchema.index({ status: 1, createdAt: -1 });
+
 export const Loan: Model<ILoan> =
   mongoose.models.Loan || mongoose.model<ILoan>("Loan", LoanSchema);

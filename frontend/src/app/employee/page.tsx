@@ -9,7 +9,13 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { useAuth } from "@/lib/useAuth";
-import { getAuthHeaders } from "@/lib/api";
+import { DataStatus } from "@/components/DataStatus";
+import {
+  employeeCustomersUrl,
+  employeeLoansUrl,
+  employeeTodaysCollectionsUrl,
+  useCachedGet,
+} from "@/lib/dataCache";
 import { toSLDate } from "@/lib/dates";
 import { round2 } from "@/lib/loanMath";
 
@@ -46,7 +52,6 @@ const quickActions = [
 export default function EmployeeDashboardPage() {
   const { user: authUser, isAuthenticated, loading: authLoading } = useAuth("employee");
   const [checkedIn, setCheckedIn] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
 
   // Load check-in state from localStorage
@@ -90,6 +95,26 @@ export default function EmployeeDashboardPage() {
     time: string;
   }[]>([]);
 
+  const employeeId = isAuthenticated ? authUser?.id || authUser?._id : undefined;
+  const customersQuery = useCachedGet(
+    employeeId ? employeeCustomersUrl(employeeId) : null
+  );
+  const loansQuery = useCachedGet(employeeId ? employeeLoansUrl(employeeId) : null);
+  const todaysQuery = useCachedGet(
+    employeeId ? employeeTodaysCollectionsUrl(employeeId) : null
+  );
+  const recentQuery = useCachedGet(
+    employeeId ? `/collections?employeeId=${employeeId}&limit=5` : null
+  );
+  const queries = [customersQuery, loansQuery, todaysQuery, recentQuery];
+  // "-" stays until every figure is known, so that a failed request never looks like 0
+  const loading = queries.some((q) => q.data === undefined);
+  const loadError = queries.find((q) => q.error)?.error;
+
+  useEffect(() => {
+    if (loadError) toast.error("Failed to load dashboard data");
+  }, [loadError]);
+
   useEffect(() => {
     // Get current user from localStorage/sessionStorage
     const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
@@ -101,168 +126,115 @@ export default function EmployeeDashboardPage() {
         console.error("Error parsing user data:", e);
       }
     }
-    if (isAuthenticated) {
-      fetchDashboardData();
-    }
   }, [isAuthenticated]);
 
-  const fetchDashboardData = async () => {
-    setLoading(true);
-    try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
+  useEffect(() => {
+    if (
+      !customersQuery.data ||
+      !loansQuery.data ||
+      !todaysQuery.data ||
+      !recentQuery.data
+    ) {
+      return;
+    }
+    const customers = customersQuery.data.customers || [];
+    const loansWithSchedule = loansQuery.data.loans || [];
 
-      // Get employee ID from current user
-      const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
-      const user = userStr ? JSON.parse(userStr) : null;
-      const employeeId = user?.id || user?._id;
+    const today = toSLDate();
+    const todaysCollections = (todaysQuery.data.collections || []).filter((c: any) =>
+      c.collectedAt && toSLDate(c.collectedAt) === today
+    );
 
-      if (!employeeId) {
-        console.error("No employee ID found");
-        toast.error("User not authenticated");
-        setLoading(false);
-        return;
-      }
+    // Calculate overview data
+    const openLoans = loansWithSchedule.filter(
+      (l: any) => l.status === "active" || l.status === "overdue"
+    );
+    const activeLoans = openLoans.length;
+    const overdueLoans = openLoans.filter((l: any) => l.isOverdue);
+    const overdueCustomers = new Set(
+      overdueLoans.map((l: any) => l.customerId?._id)
+    ).size;
 
-      // Fetch customers assigned to employee
-      const customersRes = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`, {
-        headers: getAuthHeaders(),
-      });
-      const customersData = await customersRes.json();
-      const customers = customersRes.ok ? (customersData.customers || []) : [];
+    // Installments due today, whether already paid or not. A loan finished by
+    // today's payment still counts, so that the figures do not drop.
+    const dueToday: { loan: any; row: any }[] = loansWithSchedule
+      .map((l: any) => ({
+        loan: l,
+        row: (l.schedule || []).find(
+          (s: any) => toSLDate(s.dueDate) === today
+        ),
+      }))
+      .filter(({ row }: { row: any }) => row);
+    const pendingToday = dueToday.filter(({ row }) => (row.unpaidAmount ?? 0) > 0);
+    const todaysVisits = pendingToday.length;
 
-      // Fetch loans assigned to employee (all statuses to get overdue)
-      const loansRes = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}`, {
-        headers: getAuthHeaders(),
-      });
-      const loansData = await loansRes.json();
-      const loans = loansRes.ok ? (loansData.loans || []) : [];
+    const expected = round2(
+      dueToday.reduce((sum: number, { row }) => sum + (row.amount || 0), 0)
+    );
+    const collected = round2(
+      todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0)
+    );
+    const remaining = round2(
+      pendingToday.reduce((sum: number, { row }) => sum + row.unpaidAmount, 0)
+    );
+    const paidCount = todaysCollections.filter((c: any) => c.status !== "missed").length;
+    const pendingCount = pendingToday.length;
 
-      // Fetch schedules for all active loans to calculate overdue
-      const loansWithSchedule = await Promise.all(
-        loans.map(async (l: any) => {
-          try {
-            const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`, {
-              headers: getAuthHeaders(),
-            });
-            if (scheduleRes.ok) {
-              const scheduleData = await scheduleRes.json();
-              return { ...l, schedule: scheduleData.schedule || [] };
-            }
-            return { ...l, schedule: [] };
-          } catch {
-            return { ...l, schedule: [] };
-          }
-        })
-      );
-
-      // Fetch all collections for employee
-      const collectionsRes = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`, {
-        headers: getAuthHeaders(),
-      });
-      const collectionsData = await collectionsRes.json();
-      const collections = collectionsRes.ok ? (collectionsData.collections || []) : [];
-
-      const today = toSLDate();
-      const todaysCollections = collections.filter((c: any) =>
-        c.collectedAt && toSLDate(c.collectedAt) === today
-      );
-
-      // Calculate overview data
-      const openLoans = loansWithSchedule.filter(
-        (l: any) => l.status === "active" || l.status === "overdue"
-      );
-      const activeLoans = openLoans.length;
-      const overdueLoans = openLoans.filter((l: any) => l.isOverdue);
-      const overdueCustomers = new Set(
-        overdueLoans.map((l: any) => l.customerId?._id)
-      ).size;
-
-      // Installments due today, whether already paid or not. A loan finished by
-      // today's payment still counts, so that the figures do not drop.
-      const dueToday = loansWithSchedule
-        .map((l: any) => ({
-          loan: l,
-          row: (l.schedule || []).find(
-            (s: any) => toSLDate(s.dueDate) === today
-          ),
-        }))
-        .filter(({ row }) => row);
-      const pendingToday = dueToday.filter(({ row }) => (row.unpaidAmount ?? 0) > 0);
-      const todaysVisits = pendingToday.length;
-
-      const expected = round2(
-        dueToday.reduce((sum: number, { row }) => sum + (row.amount || 0), 0)
-      );
-      const collected = round2(
-        todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0)
-      );
-      const remaining = round2(
-        pendingToday.reduce((sum: number, { row }) => sum + row.unpaidAmount, 0)
-      );
-      const paidCount = todaysCollections.filter((c: any) => c.status !== "missed").length;
-      const pendingCount = pendingToday.length;
-
-      const tasks = dueToday.slice(0, 5).map(({ loan: l, row }) => {
-        const isPaid = (row.unpaidAmount ?? 0) === 0;
-        return {
-          customer: l.customerId?.fullName || "Unknown",
-          loanId: l.loanId || "Unknown",
-          amount: `Rs. ${Number(isPaid ? row.amount : row.unpaidAmount).toFixed(2)}`,
-          status: isPaid ? "Paid" : "Pending",
-          tone: (isPaid ? "emerald" : "amber") as BadgeTone,
-        };
-      });
-
-      const followups = overdueLoans.slice(0, 5).map((l: any) => ({
+    const tasks = dueToday.slice(0, 5).map(({ loan: l, row }) => {
+      const isPaid = (row.unpaidAmount ?? 0) === 0;
+      return {
         customer: l.customerId?.fullName || "Unknown",
         loanId: l.loanId || "Unknown",
-        type: "Overdue Payment",
-        daysOverdue: l.daysOverdue || 0,
-      }));
+        amount: `Rs. ${Number(isPaid ? row.amount : row.unpaidAmount).toFixed(2)}`,
+        status: isPaid ? "Paid" : "Pending",
+        tone: (isPaid ? "emerald" : "amber") as BadgeTone,
+      };
+    });
 
-      // Fetch recent activities (recent collections)
-      const recent = collections.slice(0, 5).map((c: any) => {
-        const time = c.collectedAt
-          ? new Date(c.collectedAt).toLocaleString("en-US", {
-              month: "short",
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "Unknown";
-        return {
-          customer: c.customerId?.fullName || "Unknown",
-          loanId: c.loanId?.loanId || "Unknown",
-          amount: c.amountPaid || 0,
-          status: c.status || "paid",
-          time,
-        };
-      });
+    const followups = overdueLoans.slice(0, 5).map((l: any) => ({
+      customer: l.customerId?.fullName || "Unknown",
+      loanId: l.loanId || "Unknown",
+      type: "Overdue Payment",
+      daysOverdue: l.daysOverdue || 0,
+    }));
 
-      setOverviewData({
-        assignedCustomers: customers.length,
-        activeLoans,
-        todaysVisits,
-        overdueCustomers,
-      });
+    // Fetch recent activities (recent collections)
+    const recent = (recentQuery.data.collections || []).slice(0, 5).map((c: any) => {
+      const time = c.collectedAt
+        ? new Date(c.collectedAt).toLocaleString("en-US", {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "Unknown";
+      return {
+        customer: c.customerId?.fullName || "Unknown",
+        loanId: c.loanId?.loanId || "Unknown",
+        amount: c.amountPaid || 0,
+        status: c.status || "paid",
+        time,
+      };
+    });
 
-      setTodaysTasks(tasks);
-      setCollectionSummary({
-        expected,
-        collected,
-        remaining,
-        paidCount,
-        pendingCount,
-      });
-      setPendingFollowups(followups);
-      setRecentActivities(recent);
-    } catch (error) {
-      console.error("Error fetching dashboard data:", error);
-      toast.error("Failed to load dashboard data");
-    } finally {
-      setLoading(false);
-    }
-  };
+    setOverviewData({
+      assignedCustomers: customers.length,
+      activeLoans,
+      todaysVisits,
+      overdueCustomers,
+    });
+
+    setTodaysTasks(tasks);
+    setCollectionSummary({
+      expected,
+      collected,
+      remaining,
+      paidCount,
+      pendingCount,
+    });
+    setPendingFollowups(followups);
+    setRecentActivities(recent);
+  }, [customersQuery.data, loansQuery.data, todaysQuery.data, recentQuery.data]);
 
   const toggleCheckIn = () => {
     setCheckedIn((prev) => {
@@ -307,6 +279,8 @@ export default function EmployeeDashboardPage() {
       homeHref="/employee"
       bottomNavItems={employeeBottomNav}
     >
+      <DataStatus queries={queries} />
+
       {/* Welcome Banner */}
       <section className="rounded-3xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-800 text-white p-6 mb-5 flex flex-wrap items-center justify-between gap-4 shadow-md shadow-emerald-950/10">
         <div>

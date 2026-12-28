@@ -26,6 +26,15 @@ import {
 } from "@/components/PaymentReceiptView";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { DataStatus } from "@/components/DataStatus";
+import { getAuthHeaders } from "@/lib/api";
+import {
+  employeeLoansUrl,
+  employeeTodaysCollectionsUrl,
+  invalidateCache,
+  useCachedGet,
+  useCurrentUserId,
+} from "@/lib/dataCache";
 import { toSLDate } from "@/lib/dates";
 import { loanPrincipal, round2, splitCapitalAndInterest } from "@/lib/loanMath";
 
@@ -86,6 +95,61 @@ const generateUpcomingDates = () => {
 
 const UPCOMING_DATES = generateUpcomingDates();
 
+// Transform API data to LoanOption format
+function toLoanOption(l: any): LoanOption {
+  const dailyInstallment = l.dailyInstallment || 0;
+  const paidSchedules = (l.schedule || []).filter((s: any) => s.status === "paid");
+  const principalAmount = loanPrincipal(l);
+  const totalPayable = l.totalPayable || principalAmount;
+  const remainingBalance = l.remainingBalance ?? totalPayable;
+  const totalInstallments = l.durationDays || 60;
+  const totalPaidSoFar = Math.max(0, totalPayable - remainingBalance);
+  const paidFromAmount =
+    dailyInstallment > 0
+      ? Math.floor((totalPaidSoFar + 0.01) / dailyInstallment)
+      : 0;
+  const paidCount = Math.min(
+    totalInstallments,
+    Math.max(paidSchedules.length, paidFromAmount)
+  );
+  const { capital: capitalPerDay, interest: interestPerDay } =
+    splitCapitalAndInterest(l, dailyInstallment);
+
+  return {
+    _id: l._id,
+    id: l.loanId,
+    docNo: l.loanId.replace("LN-", ""),
+    customerName: l.customerId?.fullName || "Unknown",
+    customerId: l.customerId?.customerId || "Unknown",
+    customerPhone: l.customerId?.phone || "Unknown",
+    loanAmount: principalAmount,
+    principalAmount,
+    totalInterestAmount: l.totalInterestAmount || 0,
+    totalPayable,
+    dailyInstallment,
+    paidInstallments: paidCount,
+    totalInstallments,
+    forwardBalance: l.remainingBalance || 0,
+    capitalPerDay,
+    interestPerDay,
+    diPerDay: 0,
+    isFirstPayment: !l.documentChargePaid,
+    documentChargePercent: l.documentChargePercent || 0,
+    schedule: l.schedule || [],
+  };
+}
+
+/** What a payment depends on. If this changed on the server, the screen is out of date. */
+function paymentKey(
+  loan: { remainingBalance: number; documentChargePaid: boolean },
+  schedule: any[]
+): string {
+  const unpaid = schedule
+    .filter((s) => s.status !== "paid")
+    .map((s) => [s.installmentNumber, toSLDate(s.dueDate), s.unpaidAmount, s.lateInterestDue]);
+  return JSON.stringify([loan.remainingBalance, !!loan.documentChargePaid, unpaid]);
+}
+
 // Check if current time is within allowed collection window (7:00 AM - 8:00 PM Sri Lanka Time)
 const isWithinCollectionWindow = (): boolean => {
   const now = new Date();
@@ -104,8 +168,17 @@ function EmployeeCollectPaymentContent() {
 
   const [activeTab, setActiveTab] = useState<CollectTab>("New Collection");
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [loans, setLoans] = useState<LoanOption[]>([]);
-  const [loansLoading, setLoansLoading] = useState(false);
+  const employeeId = useCurrentUserId();
+  const loansQuery = useCachedGet<{ loans: any[] }>(
+    employeeId ? employeeLoansUrl(employeeId) : null
+  );
+  const loans = useMemo<LoanOption[]>(
+    () =>
+      (loansQuery.data?.loans || [])
+        .filter((l) => l.status === "active" || l.status === "overdue")
+        .map(toLoanOption),
+    [loansQuery.data]
+  );
   const [selectedLoanId, setSelectedLoanId] = useState("");
   const [payDate, setPayDate] = useState("");
   const [showMoreDates, setShowMoreDates] = useState(false);
@@ -116,17 +189,42 @@ function EmployeeCollectPaymentContent() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [todaysCollections, setTodaysCollections] = useState<any[]>([]);
-  const [collectionsLoading, setCollectionsLoading] = useState(false);
-  const [collectionHistory, setCollectionHistory] = useState<any[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const todaysQuery = useCachedGet<{ collections: any[] }>(
+    employeeId && activeTab === "Today's Collections"
+      ? employeeTodaysCollectionsUrl(employeeId)
+      : null
+  );
+  const historyQuery = useCachedGet<{ collections: any[] }>(
+    employeeId &&
+      (activeTab === "Collection History" || activeTab === "Payment Receipts")
+      ? `/collections?employeeId=${employeeId}`
+      : null,
+    { persist: false } // grows every day, too big for the phone's storage
+  );
+  const todaysCollections = useMemo(
+    () => todaysQuery.data?.collections || [],
+    [todaysQuery.data]
+  );
+  const collectionHistory = useMemo(
+    () => historyQuery.data?.collections || [],
+    [historyQuery.data]
+  );
+  const collectionsLoading = todaysQuery.loading || loansQuery.loading;
+  const historyLoading = historyQuery.loading;
+  const openQueries =
+    activeTab === "New Collection"
+      ? [loansQuery]
+      : activeTab === "Today's Collections"
+        ? [loansQuery, todaysQuery]
+        : [historyQuery];
+  const loadError = openQueries.find((q) => q.error)?.error;
   const [savedReceipt, setSavedReceipt] = useState<ReceiptData | null>(null);
   const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
   const [customPayAmount, setCustomPayAmount] = useState<string>("");
   const [allowedTimeWindow, setAllowedTimeWindow] = useState(true);
 
   const selectedLoan = useMemo(
-    () => loans.find((l) => l._id === selectedLoanId) || loans[0],
+    () => loans.find((l) => l._id === selectedLoanId),
     [selectedLoanId, loans]
   );
 
@@ -164,185 +262,18 @@ function EmployeeCollectPaymentContent() {
   }, []);
 
   useEffect(() => {
-    const fetchLoans = async () => {
-      setLoansLoading(true);
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
-        const user = userStr ? JSON.parse(userStr) : null;
-        const employeeId = user?.id || user?._id;
+    if (loadError) toast.error("Failed to load collection data");
+  }, [loadError]);
 
-        if (!employeeId) {
-          console.error("No employee ID found");
-          return;
-        }
-
-        const response = await fetch(`${apiUrl}/loans?assignedEmployeeId=${employeeId}&status=active,overdue`);
-        const data = await response.json();
-
-        if (response.ok) {
-          const apiLoans = data.loans || [];
-
-          // Fetch schedule for each loan
-          const loansWithSchedule = await Promise.all(apiLoans.map(async (l: any) => {
-            try {
-              const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
-              if (scheduleRes.ok) {
-                const scheduleData = await scheduleRes.json();
-                return {
-                  ...l,
-                  schedule: scheduleData.schedule || []
-                };
-              }
-              return { ...l, schedule: [] };
-            } catch {
-              return { ...l, schedule: [] };
-            }
-          }));
-
-          // Transform API data to LoanOption format
-          const transformedLoans: LoanOption[] = loansWithSchedule.map((l: any) => {
-            const dailyInstallment = l.dailyInstallment || 0;
-            const paidSchedules = (l.schedule || []).filter((s: any) => s.status === "paid");
-            const principalAmount = loanPrincipal(l);
-            const totalPayable = l.totalPayable || principalAmount;
-            const remainingBalance = l.remainingBalance ?? totalPayable;
-            const totalInstallments = l.durationDays || 60;
-            const totalPaidSoFar = Math.max(0, totalPayable - remainingBalance);
-            const paidFromAmount =
-              dailyInstallment > 0
-                ? Math.floor((totalPaidSoFar + 0.01) / dailyInstallment)
-                : 0;
-            const paidCount = Math.min(
-              totalInstallments,
-              Math.max(paidSchedules.length, paidFromAmount)
-            );
-            const { capital: capitalPerDay, interest: interestPerDay } =
-              splitCapitalAndInterest(l, dailyInstallment);
-
-            return {
-              _id: l._id,
-              id: l.loanId,
-              docNo: l.loanId.replace("LN-", ""),
-              customerName: l.customerId?.fullName || "Unknown",
-              customerId: l.customerId?.customerId || "Unknown",
-              customerPhone: l.customerId?.phone || "Unknown",
-              loanAmount: principalAmount,
-              principalAmount,
-              totalInterestAmount: l.totalInterestAmount || 0,
-              totalPayable,
-              dailyInstallment,
-              paidInstallments: paidCount,
-              totalInstallments,
-              forwardBalance: l.remainingBalance || 0,
-              capitalPerDay,
-              interestPerDay,
-              diPerDay: 0,
-              isFirstPayment: !l.documentChargePaid,
-              documentChargePercent: l.documentChargePercent || 0,
-              schedule: l.schedule || [],
-            };
-          });
-
-          setLoans(transformedLoans);
-
-          // Preselect loan if URL parameter exists
-          if (urlLoanId) {
-            const matchingLoan = transformedLoans.find((l) => l._id === urlLoanId || l.id === urlLoanId);
-            if (matchingLoan) {
-              setSelectedLoanId(matchingLoan._id);
-            } else if (transformedLoans.length > 0) {
-              setSelectedLoanId(transformedLoans[0]._id);
-            }
-          } else if (transformedLoans.length > 0 && !selectedLoanId) {
-            setSelectedLoanId(transformedLoans[0]._id);
-          }
-        } else {
-          console.error("Failed to fetch loans:", data.error);
-          toast.error("Failed to load loans");
-        }
-      } catch (error) {
-        console.error("Error fetching loans:", error);
-        toast.error("Failed to load loans");
-      } finally {
-        setLoansLoading(false);
-      }
-    };
-
-    fetchLoans();
-  }, [savedReceipt, urlLoanId]);
-
+  // Choose the starting loan only once. If the chosen loan is closed or not in the
+  // list, another customer must never take its place without the collector noticing.
   useEffect(() => {
-    if (activeTab !== "Today's Collections") return;
-
-    const fetchCollections = async () => {
-      setCollectionsLoading(true);
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
-        const user = userStr ? JSON.parse(userStr) : null;
-        const employeeId = user?.id || user?._id;
-
-        if (!employeeId) {
-          console.error("No employee ID found");
-          return;
-        }
-
-        const response = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`);
-        const data = await response.json();
-
-        if (response.ok) {
-          setTodaysCollections(data.collections || []);
-        } else {
-          console.error("Failed to fetch collections:", data.error);
-          toast.error("Failed to load today's collections");
-        }
-      } catch (error) {
-        console.error("Error fetching collections:", error);
-        toast.error("Failed to load today's collections");
-      } finally {
-        setCollectionsLoading(false);
-      }
-    };
-
-    fetchCollections();
-  }, [activeTab, savedReceipt]);
-
-  useEffect(() => {
-    if (activeTab !== "Collection History" && activeTab !== "Payment Receipts") return;
-
-    const fetchHistory = async () => {
-      setHistoryLoading(true);
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
-        const user = userStr ? JSON.parse(userStr) : null;
-        const employeeId = user?.id || user?._id;
-
-        if (!employeeId) {
-          console.error("No employee ID found");
-          return;
-        }
-
-        const response = await fetch(`${apiUrl}/collections?employeeId=${employeeId}`);
-        const data = await response.json();
-
-        if (response.ok) {
-          setCollectionHistory(data.collections || []);
-        } else {
-          console.error("Failed to fetch collection history:", data.error);
-          toast.error("Failed to load collection history");
-        }
-      } catch (error) {
-        console.error("Error fetching collection history:", error);
-        toast.error("Failed to load collection history");
-      } finally {
-        setHistoryLoading(false);
-      }
-    };
-
-    fetchHistory();
-  }, [activeTab, savedReceipt]);
+    if (selectedLoanId || loans.length === 0) return;
+    const first = urlLoanId
+      ? loans.find((l) => l._id === urlLoanId || l.id === urlLoanId)
+      : loans[0];
+    if (first) setSelectedLoanId(first._id);
+  }, [loans, selectedLoanId, urlLoanId]);
 
   const todayCollectionsList = useMemo(() => {
     const today = toSLDate();
@@ -386,9 +317,20 @@ function EmployeeCollectPaymentContent() {
   }, [selectedLoan, payDate]);
 
   // Start with the oldest unpaid installment, because that is what a payment goes to
+  // A background update that changes nothing for this loan keeps the ticked dates.
+  const loanDatesKey = selectedLoan
+    ? `${selectedLoan._id}|${loanDates.join()}|${paymentKey(
+        {
+          remainingBalance: selectedLoan.forwardBalance,
+          documentChargePaid: !selectedLoan.isFirstPayment,
+        },
+        selectedLoan.schedule || []
+      )}`
+    : "";
   useEffect(() => {
     setSelectedDates(loanDates.slice(0, 1));
-  }, [loanDates]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loanDatesKey]);
 
   const visibleDates = showMoreDates ? loanDates : loanDates.slice(0, 1);
 
@@ -528,6 +470,10 @@ function EmployeeCollectPaymentContent() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedLoan) {
+      toast.error("Please select a loan first.");
+      return;
+    }
     if (totals.totalPayment <= 0) {
       toast.error("Please select an installment date or enter a payment amount.");
       return;
@@ -549,6 +495,34 @@ function EmployeeCollectPaymentContent() {
       if (!employeeId) {
         toast.error("User not authenticated");
         setSaving(false);
+        return;
+      }
+
+      // The screen may show saved data, so check this loan with the server first
+      const checkRes = await fetch(`${apiUrl}/loans/${selectedLoan._id}/schedule`, {
+        headers: getAuthHeaders(),
+        cache: "no-store",
+      });
+      const latest = await checkRes.json();
+      if (!checkRes.ok) {
+        throw new Error(latest.error || "Could not check the latest balance");
+      }
+      const shownKey = paymentKey(
+        {
+          remainingBalance: selectedLoan.forwardBalance,
+          documentChargePaid: !selectedLoan.isFirstPayment,
+        },
+        selectedLoan.schedule || []
+      );
+      if (
+        !["active", "overdue"].includes(latest.loan.status) ||
+        paymentKey(latest.loan, latest.schedule || []) !== shownKey
+      ) {
+        setCustomPayAmount("");
+        invalidateCache();
+        toast.error(
+          "Payment not saved: this loan's balance has changed. Check the new amount and save again."
+        );
         return;
       }
 
@@ -636,10 +610,13 @@ function EmployeeCollectPaymentContent() {
         remainingArrears,
         isPartialArrears,
       });
+      invalidateCache();
 
       toast.success("Payment saved successfully!");
     } catch (error) {
       console.error("Error saving payment:", error);
+      // The answer may be lost although the payment was saved, so load the real balance
+      invalidateCache();
       toast.error(error instanceof Error ? error.message : "Failed to save payment");
     } finally {
       setSaving(false);
@@ -931,6 +908,8 @@ function EmployeeCollectPaymentContent() {
         ))}
       </div>
 
+      <DataStatus queries={openQueries} />
+
       {/* 1. New Collection (Bilingual Multi-Installment Flow + Paid Details) */}
       {activeTab === "New Collection" && (
         <div className="max-w-2xl mx-auto">
@@ -987,6 +966,7 @@ function EmployeeCollectPaymentContent() {
                     setSavedReceipt(null);
                     setCustomPayAmount("");
                     setNotes("");
+                    if (!selectedLoan) setSelectedLoanId("");
                   }}
                 >
                   New Payment
@@ -1089,7 +1069,11 @@ function EmployeeCollectPaymentContent() {
                   )}
                   {!searchQuery && !selectedLoan && (
                     <div className="mt-2 text-xs text-slate-500">
-                      Loading loans...
+                      {loansQuery.loading
+                        ? "Loading loans..."
+                        : selectedLoanId || urlLoanId
+                          ? "This loan is not in your open loans. Search for another customer."
+                          : "No open loans found."}
                     </div>
                   )}
                 </div>

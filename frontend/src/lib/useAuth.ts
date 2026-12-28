@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { clearCache } from "@/lib/dataCache";
 
 export interface User {
   id: string;
@@ -51,6 +52,7 @@ export function useAuth(requiredRole?: "admin" | "employee" | "customer") {
   }, [router, requiredRole]);
 
   const logout = () => {
+    clearCache();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     sessionStorage.removeItem("token");

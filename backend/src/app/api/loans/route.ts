@@ -8,7 +8,11 @@ import { AuditLog } from "@/models/AuditLog";
 import mongoose from "mongoose";
 import { requireAuth } from "@/utils/auth";
 import { createWithCode } from "@/utils/codes";
-import { getArrearsByLoan, loadAssessedSchedules } from "@/utils/loanLedger";
+import {
+  getArrearsByLoan,
+  getSchedulesByLoan,
+  loadAssessedSchedules,
+} from "@/utils/loanLedger";
 import { slDay } from "@/utils/dates";
 import {
   computeLoanTerms,
@@ -32,6 +36,8 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status");
     const assignedEmployeeId = searchParams.get("assignedEmployeeId");
     const customerId = searchParams.get("customerId");
+    // One request for everything, instead of one more request per loan
+    const includeSchedule = searchParams.get("include") === "schedule";
 
     const filter: Record<string, unknown> = {};
     // "overdue" also covers active loans with installments past their due date
@@ -74,7 +80,10 @@ export async function GET(req: NextRequest) {
       .sort({ createdAt: -1 })
       .lean();
 
-    const arrears = await getArrearsByLoan(loans as any);
+    const [arrears, schedules] = await Promise.all([
+      getArrearsByLoan(loans as any),
+      includeSchedule ? getSchedulesByLoan(loans as any) : null,
+    ]);
     const withArrears = loans.map((loan) => {
       const row = arrears.get(String(loan._id));
       return {
@@ -85,6 +94,9 @@ export async function GET(req: NextRequest) {
         lateInterestDue: row?.lateInterestDue || 0,
         totalArrears: row?.totalArrears || 0,
         daysOverdue: row?.daysOverdue || 0,
+        ...(schedules
+          ? { schedule: schedules.get(String(loan._id)) || [] }
+          : {}),
       };
     });
 

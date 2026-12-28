@@ -69,6 +69,11 @@ const CollectionSchema = new Schema<ICollection>(
   { timestamps: true }
 );
 
+CollectionSchema.index({ employeeId: 1, collectedAt: -1 });
+CollectionSchema.index({ loanId: 1, collectedAt: -1 });
+CollectionSchema.index({ customerId: 1, collectedAt: -1 });
+CollectionSchema.index({ collectedAt: -1 });
+
 export const Collection: Model<ICollection> =
   mongoose.models.Collection ||
   mongoose.model<ICollection>("Collection", CollectionSchema);

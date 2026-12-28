@@ -5,7 +5,7 @@ import { Collection } from "@/models/Collection";
 import { Loan } from "@/models/Loan";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
 import { createWithCode } from "@/utils/codes";
-import { slDay } from "@/utils/dates";
+import { slDay, slDayRange } from "@/utils/dates";
 import { loadAssessedSchedules } from "@/utils/loanLedger";
 import { round2, unpaidInstallment, unpaidLateInterest } from "@/utils/loanMath";
 
@@ -40,11 +40,20 @@ export async function GET(req: NextRequest) {
       filter.employeeId = employeeId;
     }
 
+    // from=YYYY-MM-DD (Sri Lanka date) and limit keep the list short for screens
+    // that only need today's or the latest payments
+    const from = searchParams.get("from");
+    if (from && /^\d{4}-\d{2}-\d{2}$/.test(from) && !isNaN(Date.parse(from))) {
+      filter.collectedAt = { $gte: slDayRange(from).start };
+    }
+    const limit = Math.max(0, Math.floor(Number(searchParams.get("limit")) || 0));
+
     const collections = await Collection.find(filter)
       .populate("customerId", "customerId fullName phone nic")
       .populate("loanId", "loanId dailyInstallment remainingBalance principalAmount approvedAmount dailyInterestRate totalInterestAmount totalPayable")
       .populate("employeeId", "name")
-      .sort({ collectedAt: -1 });
+      .sort({ collectedAt: -1 })
+      .limit(limit);
 
     return NextResponse.json({ collections });
   } catch (error) {

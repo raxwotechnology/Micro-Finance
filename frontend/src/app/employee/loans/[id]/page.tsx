@@ -1,12 +1,14 @@
 "use client";
 
-import React, { Suspense, useState, useEffect } from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { DataStatus } from "@/components/DataStatus";
+import { useCachedGet } from "@/lib/dataCache";
 import { loanPrincipal, round2 } from "@/lib/loanMath";
 
 const employeeBottomNav: BottomNavItem[] = [
@@ -19,50 +21,15 @@ const employeeBottomNav: BottomNavItem[] = [
 function EmployeeLoanDetailsContent() {
   const params = useParams<{ id: string }>();
   const loanId = params.id;
-  const [loanData, setLoanData] = useState<any>(null);
-  const [scheduleData, setScheduleData] = useState<any>(null);
-  const [paymentsData, setPaymentsData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-
-  useEffect(() => {
-    async function fetchData() {
-      if (!loanId) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const [loanRes, scheduleRes, paymentsRes] = await Promise.all([
-          fetch(`${apiUrl}/loans/${loanId}`),
-          fetch(`${apiUrl}/loans/${loanId}/schedule`),
-          fetch(`${apiUrl}/loans/${loanId}/payments`),
-        ]);
-
-        const loanResult = await loanRes.json();
-        const scheduleResult = await scheduleRes.json();
-
-        if (loanRes.ok) {
-          setLoanData(loanResult);
-        } else {
-          setError(loanResult.error || "Failed to fetch loan details");
-        }
-
-        if (scheduleRes.ok) {
-          setScheduleData(scheduleResult);
-        }
-        if (paymentsRes.ok) {
-          setPaymentsData(await paymentsRes.json());
-        }
-      } catch (err) {
-        console.error("Error fetching loan data:", err);
-        setError("Failed to fetch loan data");
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, [loanId]);
+  const loanQuery = useCachedGet(loanId ? `/loans/${loanId}` : null);
+  const scheduleQuery = useCachedGet(loanId ? `/loans/${loanId}/schedule` : null);
+  const paymentsQuery = useCachedGet(loanId ? `/loans/${loanId}/payments` : null);
+  const queries = [loanQuery, scheduleQuery, paymentsQuery];
+  const loanData = loanQuery.data;
+  const scheduleData = scheduleQuery.data;
+  const paymentsData = paymentsQuery.data;
+  const loading = queries.some((q) => q.loading);
+  const error = loanQuery.error;
 
   if (loading) {
     return (
@@ -84,7 +51,7 @@ function EmployeeLoanDetailsContent() {
     );
   }
 
-  if (error || !loanData?.loan) {
+  if (!loanData?.loan) {
     return (
       <DashboardShell
         title="Error"
@@ -150,6 +117,8 @@ function EmployeeLoanDetailsContent() {
         { label: loan.loanId },
       ]}
     >
+      <DataStatus queries={queries} />
+
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">

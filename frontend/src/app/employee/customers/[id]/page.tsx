@@ -1,11 +1,13 @@
 "use client";
 
-import React, { Suspense, useState, useEffect } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Receipt, X } from "lucide-react";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { PaymentReceiptView, type ReceiptData } from "@/components/PaymentReceiptView";
+import { DataStatus } from "@/components/DataStatus";
+import { useCachedGet } from "@/lib/dataCache";
 import { toSLDate } from "@/lib/dates";
 import { loanPrincipal, splitCapitalAndInterest } from "@/lib/loanMath";
 
@@ -19,37 +21,10 @@ const employeeBottomNav: BottomNavItem[] = [
 function EmployeeCustomerProfileContent() {
   const params = useParams<{ id: string }>();
   const customerId = params.id;
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const profileQuery = useCachedGet(customerId ? `/customers/${customerId}` : null);
+  const { data, loading, error } = profileQuery;
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptData | null>(null);
   const [printFormat, setPrintFormat] = useState<"thermal" | "a4">("thermal");
-
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-
-  useEffect(() => {
-    async function fetchCustomer() {
-      if (!customerId) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await fetch(`${apiUrl}/customers/${customerId}`);
-        const result = await response.json();
-
-        if (response.ok) {
-          setData(result);
-        } else {
-          setError(result.error || "Failed to fetch customer data");
-        }
-      } catch (err) {
-        console.error("Error fetching customer:", err);
-        setError("Failed to fetch customer data");
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchCustomer();
-  }, [customerId]);
 
   if (loading) {
     return (
@@ -71,7 +46,7 @@ function EmployeeCustomerProfileContent() {
     );
   }
 
-  if (error || !data?.customer) {
+  if (!data?.customer) {
     return (
       <DashboardShell
         title="Error"
@@ -118,6 +93,8 @@ function EmployeeCustomerProfileContent() {
         { label: customer.customerId },
       ]}
     >
+      <DataStatus queries={[profileQuery]} />
+
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">

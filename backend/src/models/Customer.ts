@@ -171,6 +171,9 @@ const CustomerSchema = new Schema<ICustomer>(
   { timestamps: true }
 );
 
+CustomerSchema.index({ assignedEmployeeId: 1, createdAt: -1 });
+CustomerSchema.index({ userId: 1 });
+
 export const Customer: Model<ICustomer> =
   mongoose.models.Customer ||
   mongoose.model<ICustomer>("Customer", CustomerSchema);

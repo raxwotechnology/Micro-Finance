@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { toast } from "sonner";
+import { DataStatus } from "@/components/DataStatus";
+import { employeeLoansUrl, useCachedGet } from "@/lib/dataCache";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -37,71 +39,34 @@ export default function EmployeeMyLoansPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<LoanTab>("All My Loans");
   const [query, setQuery] = useState("");
-  const [loans, setLoans] = useState<Loan[]>([]);
-  const [loansWithSchedule, setLoansWithSchedule] = useState<(Loan & { schedule?: any[] })[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loansUrl, setLoansUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchLoans = async () => {
-      setLoading(true);
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
-        const user = userStr ? JSON.parse(userStr) : null;
-        const employeeId = user?.id || user?._id || user?.userId;
+    const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
+    const user = userStr ? JSON.parse(userStr) : null;
+    if (!user) {
+      toast.error("Please log in to view loans");
+      router.replace("/login");
+      return;
+    }
+    const employeeId = user.id || user._id || user.userId;
+    setLoansUrl(
+      user.role === "admin" || !employeeId
+        ? "/loans?include=schedule"
+        : employeeLoansUrl(employeeId)
+    );
+  }, [router]);
 
-        if (!user) {
-          toast.error("Please log in to view loans");
-          setLoading(false);
-          router.replace("/login");
-          return;
-        }
+  const loansQuery = useCachedGet<{ loans: (Loan & { schedule?: any[] })[] }>(loansUrl);
+  const { loading, error } = loansQuery;
+  const loans = useMemo(() => loansQuery.data?.loans || [], [loansQuery.data]);
 
-        const queryUrl =
-          user.role === "admin" || !employeeId
-            ? `${apiUrl}/loans`
-            : `${apiUrl}/loans?assignedEmployeeId=${employeeId}`;
-
-        const response = await fetch(queryUrl);
-        const data = await response.json();
-
-        if (response.ok) {
-          const apiLoans = data.loans || [];
-
-          // Fetch schedule for each loan
-          const loansWithScheduleData = await Promise.all(apiLoans.map(async (l: any) => {
-            try {
-              const scheduleRes = await fetch(`${apiUrl}/loans/${l._id}/schedule`);
-              if (scheduleRes.ok) {
-                const scheduleData = await scheduleRes.json();
-                return { ...l, schedule: scheduleData.schedule || [] };
-              }
-              return { ...l, schedule: [] };
-            } catch {
-              return { ...l, schedule: [] };
-            }
-          }));
-
-          setLoans(apiLoans);
-          setLoansWithSchedule(loansWithScheduleData);
-        } else {
-          console.error("Failed to fetch loans:", data.error);
-          toast.error("Failed to load loans");
-        }
-      } catch (error) {
-        console.error("Error fetching loans:", error);
-        toast.error("Failed to load loans");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchLoans();
-  }, []);
+  useEffect(() => {
+    if (error) toast.error("Failed to load loans");
+  }, [error]);
 
   const filtered = useMemo(() => {
-    const source = activeTab === "Repayment Schedule" ? loansWithSchedule : loans;
-    return source.filter((l) => {
+    return loans.filter((l) => {
       if (activeTab === "Active Loans" && l.status !== "active" && l.status !== "overdue") return false;
       if (activeTab === "Overdue Loans" && !l.isOverdue) return false;
       if (activeTab === "Completed Loans" && l.status !== "completed" && l.status !== "settled") return false;
@@ -120,7 +85,7 @@ export default function EmployeeMyLoansPage() {
       }
       return true;
     });
-  }, [activeTab, query, loans, loansWithSchedule]);
+  }, [activeTab, query, loans]);
 
   return (
     <DashboardShell
@@ -135,6 +100,8 @@ export default function EmployeeMyLoansPage() {
         { label: "My Loans" },
       ]}
     >
+      <DataStatus queries={[loansQuery]} />
+
       {/* 5 Sub-Navigation Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
         {(["All My Loans", "Active Loans", "Overdue Loans", "Repayment Schedule", "Completed Loans"] as const).map((tab) => (

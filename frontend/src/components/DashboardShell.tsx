@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { clearCache } from "@/lib/dataCache";
 
 export interface BottomNavItem {
   label: string;
@@ -49,6 +50,7 @@ export function DashboardShell({
   const [notifOpen, setNotifOpen] = useState(false);
 
   const handleLogout = () => {
+    clearCache();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     sessionStorage.removeItem("token");

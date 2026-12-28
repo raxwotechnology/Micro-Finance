@@ -6,15 +6,11 @@ import { requireAuth, authErrorResponse } from "@/utils/auth";
 import { getHolidayContext } from "@/utils/holidays";
 import {
   canViewLoan,
+  describeInstallment,
   getInterestSettings,
-  OPEN_LOAN_STATUSES,
   resolveLoanId,
 } from "@/utils/loanLedger";
-import {
-  assessInstallment,
-  resolveLateInterestPolicy,
-  round2,
-} from "@/utils/loanMath";
+import { resolveLateInterestPolicy } from "@/utils/loanMath";
 
 export async function GET(
   req: NextRequest,
@@ -50,25 +46,9 @@ export async function GET(
       getHolidayContext(),
     ]);
     const policy = resolveLateInterestPolicy(loan, settings);
-    const isOpen = (OPEN_LOAN_STATUSES as readonly string[]).includes(loan.status);
-
-    // What each installment owes today, so that every screen shows the same
-    // figures that the payment will really use
-    const schedule = rows.map((row) => {
-      if (!isOpen || row.status === "paid") {
-        return { ...row, unpaidAmount: 0, lateInterestDue: 0, isPastDue: false };
-      }
-      const due = assessInstallment(row as any, loan, policy, holidayCtx);
-      return {
-        ...row,
-        overdueDays: due.overdueDays,
-        lateInterestAmount: due.lateInterestTotal,
-        unpaidAmount: due.unpaid,
-        lateInterestDue: due.lateInterestDue,
-        totalOutstanding: round2(due.unpaid + due.lateInterestDue),
-        isPastDue: due.isPastDue,
-      };
-    });
+    const schedule = rows.map((row) =>
+      describeInstallment(row, loan, policy, holidayCtx)
+    );
 
     return NextResponse.json({ loan, schedule });
   } catch (error) {

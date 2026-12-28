@@ -35,6 +35,8 @@ const CashHandoverSchema = new Schema<ICashHandover>(
   { timestamps: true }
 );
 
+CashHandoverSchema.index({ employeeId: 1, handoverDate: -1 });
+
 export const CashHandover: Model<ICashHandover> =
   mongoose.models.CashHandover ||
   mongoose.model<ICashHandover>("CashHandover", CashHandoverSchema);

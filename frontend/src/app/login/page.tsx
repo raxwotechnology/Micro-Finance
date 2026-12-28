@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { clearCache } from "@/lib/dataCache";
 
 type RoleTab = "admin" | "employee" | "customer";
 
@@ -49,6 +50,7 @@ export default function LoginPage() {
         return;
       }
 
+      clearCache();
       if (rememberMe) {
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.user));

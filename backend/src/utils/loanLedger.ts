@@ -2,15 +2,19 @@ import mongoose from "mongoose";
 import { Loan, type ILoan } from "@/models/Loan";
 import { Customer } from "@/models/Customer";
 import { InterestSettings } from "@/models/InterestSettings";
-import { RepaymentSchedule } from "@/models/RepaymentSchedule";
-import { getHolidayContext } from "@/utils/holidays";
-import { slDay } from "@/utils/dates";
+import {
+  RepaymentSchedule,
+  type IRepaymentSchedule,
+} from "@/models/RepaymentSchedule";
+import { getHolidayContext, type HolidayContext } from "@/utils/holidays";
+import { addDays, slDay } from "@/utils/dates";
 import type { TokenPayload } from "@/utils/auth";
 import {
   applyAssessment,
   assessInstallment,
   resolveLateInterestPolicy,
   round2,
+  type LateInterestPolicy,
 } from "@/utils/loanMath";
 
 /** Loan statuses that have been paid out and still owe money. */
@@ -67,6 +71,91 @@ export async function loadAssessedSchedules(loan: ILoan) {
     );
   }
   return { schedules, policy, holidayCtx, today };
+}
+
+/**
+ * What one installment owes today, for display. Every screen uses this, so they
+ * all show the same figures that a payment will really use.
+ */
+export function describeInstallment<T extends object>(
+  row: T,
+  loan: Partial<ILoan>,
+  policy: LateInterestPolicy,
+  holidayCtx: HolidayContext,
+  today: Date = slDay()
+) {
+  const schedule = row as unknown as IRepaymentSchedule;
+  const isOpen = (OPEN_LOAN_STATUSES as readonly string[]).includes(
+    String(loan.status)
+  );
+  if (!isOpen || schedule.status === "paid") {
+    return { ...row, unpaidAmount: 0, lateInterestDue: 0, isPastDue: false };
+  }
+  const due = assessInstallment(schedule, loan, policy, holidayCtx, today);
+  return {
+    ...row,
+    overdueDays: due.overdueDays,
+    lateInterestAmount: due.lateInterestTotal,
+    unpaidAmount: due.unpaid,
+    lateInterestDue: due.lateInterestDue,
+    totalOutstanding: round2(due.unpaid + due.lateInterestDue),
+    isPastDue: due.isPastDue,
+  };
+}
+
+/**
+ * Schedules of many loans in one query, keyed by loan id. Closed loans only get
+ * the installment due today, because nothing else on them is still to be paid.
+ */
+export async function getSchedulesByLoan(
+  loans: Array<Partial<ILoan> & { _id: unknown }>
+) {
+  const result = new Map<string, ReturnType<typeof describeInstallment>[]>();
+  if (loans.length === 0) return result;
+
+  const today = slDay();
+  const openIds: string[] = [];
+  const closedIds: string[] = [];
+  for (const loan of loans) {
+    const isOpen = (OPEN_LOAN_STATUSES as readonly string[]).includes(
+      String(loan.status)
+    );
+    (isOpen ? openIds : closedIds).push(String(loan._id));
+  }
+  const [settings, holidayCtx, rows] = await Promise.all([
+    getInterestSettings(),
+    getHolidayContext(),
+    RepaymentSchedule.find({
+      $or: [
+        { loanId: { $in: openIds } },
+        {
+          loanId: { $in: closedIds },
+          dueDate: { $gte: today, $lt: addDays(today, 1) },
+        },
+      ],
+    })
+      .select(
+        "loanId installmentNumber dueDate amount paidAmount status overdueDays lateInterestAmount lateInterestPaid lateInterestWaived"
+      )
+      .sort({ loanId: 1, installmentNumber: 1 })
+      .lean(),
+  ]);
+
+  const loanById = new Map(
+    loans.map((loan) => [
+      String(loan._id),
+      { loan, policy: resolveLateInterestPolicy(loan, settings) },
+    ])
+  );
+  for (const { _id, loanId, ...row } of rows) {
+    void _id; // left out to keep the answer small on a phone connection
+    const key = String(loanId);
+    const { loan, policy } = loanById.get(key)!;
+    const list = result.get(key) || [];
+    list.push(describeInstallment(row, loan, policy, holidayCtx, today));
+    result.set(key, list);
+  }
+  return result;
 }
 
 export interface LoanArrears {

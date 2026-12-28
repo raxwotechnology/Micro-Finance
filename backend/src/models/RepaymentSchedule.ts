@@ -43,6 +43,9 @@ const RepaymentScheduleSchema = new Schema<IRepaymentSchedule>(
   { timestamps: true }
 );
 
+RepaymentScheduleSchema.index({ loanId: 1, installmentNumber: 1 });
+RepaymentScheduleSchema.index({ dueDate: 1 });
+
 export const RepaymentSchedule: Model<IRepaymentSchedule> =
   mongoose.models.RepaymentSchedule ||
   mongoose.model<IRepaymentSchedule>(

@@ -4,7 +4,13 @@ import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import { DashboardShell, BottomNavItem } from "@/components/DashboardShell";
 import { toast } from "sonner";
-import { getAuthHeaders } from "@/lib/api";
+import { DataStatus } from "@/components/DataStatus";
+import {
+  employeeCustomersUrl,
+  employeeLoansUrl,
+  useCachedGet,
+  useCurrentUserId,
+} from "@/lib/dataCache";
 
 const employeeBottomNav: BottomNavItem[] = [
   { label: "Home", href: "/employee", icon: "🏠" },
@@ -30,78 +36,39 @@ interface Customer {
 export default function EmployeeMyCustomersPage() {
   const [activeTab, setActiveTab] = useState<TabFilter>("All My Customers");
   const [query, setQuery] = useState("");
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [customerLoanStatus, setCustomerLoanStatus] = useState<Record<string, "Active" | "Overdue" | "Inactive">>({});
-  const [loading, setLoading] = useState(false);
+  const employeeId = useCurrentUserId();
+  const customersQuery = useCachedGet<{ customers: Customer[] }>(
+    employeeId ? employeeCustomersUrl(employeeId) : null
+  );
+  const loansQuery = useCachedGet<{ loans: any[] }>(
+    employeeId ? employeeLoansUrl(employeeId) : null
+  );
+  const loading = customersQuery.loading || loansQuery.loading;
+  const customers = useMemo(
+    () => customersQuery.data?.customers || [],
+    [customersQuery.data]
+  );
+  const loadError = customersQuery.error;
 
   useEffect(() => {
-    const fetchCustomers = async () => {
-      setLoading(true);
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
-        const userStr = localStorage.getItem("user") || sessionStorage.getItem("user");
-        const user = userStr ? JSON.parse(userStr) : null;
-        const employeeId = user?.id || user?._id;
+    if (loadError) toast.error("Failed to load customers");
+  }, [loadError]);
 
-        if (!employeeId) {
-          console.error("No employee ID found");
-          toast.error("User not authenticated");
-          setLoading(false);
-          return;
-        }
-
-        const response = await fetch(`${apiUrl}/customers?assignedEmployeeId=${employeeId}`, {
-          headers: getAuthHeaders(),
-        });
-        const data = await response.json();
-
-        if (response.ok) {
-          const customersList = data.customers || [];
-          setCustomers(customersList);
-
-          // Fetch loan status for each customer
-          const loanStatusMap: Record<string, "Active" | "Overdue" | "Inactive"> = {};
-          await Promise.all(
-            customersList.map(async (c: Customer) => {
-              try {
-                const loansRes = await fetch(`${apiUrl}/loans?customerId=${c._id}`, {
-                  headers: getAuthHeaders(),
-                });
-                if (!loansRes.ok) {
-                  loanStatusMap[c._id] = c.accountStatus === "active" ? "Active" : "Inactive";
-                  return;
-                }
-                const loansData = await loansRes.json();
-                const loans = loansData.loans || [];
-
-                if (loans.some((l: any) => l.isOverdue)) {
-                  loanStatusMap[c._id] = "Overdue";
-                } else if (loans.some((l: any) => l.status === "active")) {
-                  loanStatusMap[c._id] = "Active";
-                } else {
-                  loanStatusMap[c._id] = "Inactive";
-                }
-              } catch {
-                loanStatusMap[c._id] = c.accountStatus === "active" ? "Active" : "Inactive";
-              }
-            })
-          );
-
-          setCustomerLoanStatus(loanStatusMap);
-        } else {
-          console.error("Failed to fetch customers:", data.error);
-          toast.error("Failed to load customers");
-        }
-      } catch (error) {
-        console.error("Error fetching customers:", error);
-        toast.error("Failed to load customers");
-      } finally {
-        setLoading(false);
+  const customerLoanStatus = useMemo(() => {
+    const statusMap: Record<string, "Active" | "Overdue" | "Inactive"> = {};
+    // Without the loans the list falls back to the account status
+    if (!loansQuery.data) return statusMap;
+    for (const c of customers) statusMap[c._id] = "Inactive";
+    for (const loan of loansQuery.data.loans || []) {
+      const id = loan.customerId?._id;
+      if (!id || !statusMap[id]) continue;
+      if (loan.isOverdue) statusMap[id] = "Overdue";
+      else if (loan.status === "active" && statusMap[id] !== "Overdue") {
+        statusMap[id] = "Active";
       }
-    };
-
-    fetchCustomers();
-  }, []);
+    }
+    return statusMap;
+  }, [customers, loansQuery.data]);
 
   const filtered = useMemo(() => {
     return customers.filter((c) => {
@@ -135,6 +102,8 @@ export default function EmployeeMyCustomersPage() {
         { label: "My Customers" },
       ]}
     >
+      <DataStatus queries={[customersQuery, loansQuery]} />
+
       {/* 4 Sub-Navigation Buttons */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {(["All My Customers", "Active Customers", "Overdue Customers", "Inactive Customers"] as const).map((tab) => (
