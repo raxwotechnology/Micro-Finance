@@ -42,16 +42,19 @@ export function splitIntoInstallments(total: number, count: number): number[] {
   return amounts;
 }
 
-/** Daily due dates after `startDate`, skipping holidays when the rule is on. */
+/** Daily due dates starting from `startDate` (when `includeStartDate` is true) or the day after, skipping holidays when the rule is on. */
 export function buildDueDates(
   startDate: Date | string,
   count: number,
-  holidayCtx: HolidayContext
+  holidayCtx: HolidayContext,
+  includeStartDate = false
 ): Date[] {
   const dates: Date[] = [];
   let cursor = slDay(startDate);
   for (let i = 0; i < count; i++) {
-    cursor = addDays(cursor, 1);
+    if (i > 0 || !includeStartDate) {
+      cursor = addDays(cursor, 1);
+    }
     if (holidayCtx.autoShiftSchedulesOnDisburse) {
       cursor = nextWorkingDay(cursor, holidayCtx);
     }

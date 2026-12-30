@@ -157,9 +157,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // One installment per day after the disbursement date, skipping holidays if enabled
+    // One installment per day starting on the disbursement date, skipping holidays if enabled
     const holidayCtx = await getHolidayContext();
-    const dueDates = buildDueDates(disbursedOn, loan.durationDays, holidayCtx);
+    const dueDates = buildDueDates(disbursedOn, loan.durationDays, holidayCtx, true);
     const schedule = splitIntoInstallments(
       loan.totalPayable,
       loan.durationDays

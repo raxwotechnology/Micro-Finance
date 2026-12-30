@@ -155,8 +155,13 @@ export default function EmployeeDashboardPage() {
       overdueLoans.map((l: any) => l.customerId?._id)
     ).size;
 
-    // Installments due today, whether already paid or not. A loan finished by
-    // today's payment still counts, so that the figures do not drop.
+    // Installments due today or past-due (arrears + late interest)
+    const dueUpToTodayRows = (l: any) =>
+      (l.schedule || []).filter((s: any) => toSLDate(s.dueDate) <= today);
+
+    const rowOutstanding = (s: any) =>
+      round2((s.unpaidAmount ?? 0) + (s.lateInterestDue ?? 0));
+
     const dueToday: { loan: any; row: any }[] = loansWithSchedule
       .map((l: any) => ({
         loan: l,
@@ -165,20 +170,40 @@ export default function EmployeeDashboardPage() {
         ),
       }))
       .filter(({ row }: { row: any }) => row);
-    const pendingToday = dueToday.filter(({ row }) => (row.unpaidAmount ?? 0) > 0);
-    const todaysVisits = pendingToday.length;
 
-    const expected = round2(
-      dueToday.reduce((sum: number, { row }) => sum + (row.amount || 0), 0)
+    const pendingLoans = openLoans.filter((l: any) =>
+      dueUpToTodayRows(l).some((s: any) => rowOutstanding(s) > 0)
+    );
+    const todaysVisits = pendingLoans.length;
+
+    const validTodaysCollections = todaysCollections.filter(
+      (c: any) => c.status !== "missed" && c.status !== "reversed"
     );
     const collected = round2(
-      todaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0)
+      validTodaysCollections.reduce((sum: number, c: any) => sum + (c.amountPaid || 0), 0)
     );
     const remaining = round2(
-      pendingToday.reduce((sum: number, { row }) => sum + row.unpaidAmount, 0)
+      openLoans.reduce(
+        (sum: number, l: any) =>
+          sum +
+          dueUpToTodayRows(l).reduce(
+            (sSum: number, s: any) => sSum + rowOutstanding(s),
+            0
+          ),
+        0
+      )
     );
-    const paidCount = todaysCollections.filter((c: any) => c.status !== "missed").length;
-    const pendingCount = pendingToday.length;
+    const expected = round2(collected + remaining);
+    const paidCount = new Set(
+      validTodaysCollections
+        .map((c: any) => c.customerId?._id || c.customerId)
+        .filter(Boolean)
+    ).size;
+    const pendingCount = new Set(
+      pendingLoans
+        .map((l: any) => l.customerId?._id || l.customerId)
+        .filter(Boolean)
+    ).size;
 
     const tasks = dueToday.slice(0, 5).map(({ loan: l, row }) => {
       const isPaid = (row.unpaidAmount ?? 0) === 0;
@@ -413,7 +438,7 @@ export default function EmployeeDashboardPage() {
             Today&apos;s Collection Summary
           </h3>
           <div className="flex justify-between">
-            <span className="text-slate-500">Expected Collection</span>
+            <span className="text-slate-500">Expected Collection (incl. Arrears &amp; DI)</span>
             <span className="font-bold tabular-nums">
               {loading ? "-" : `Rs. ${collectionSummary.expected.toLocaleString()}`}
             </span>
@@ -425,7 +450,7 @@ export default function EmployeeDashboardPage() {
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Remaining</span>
+            <span className="text-slate-500">Remaining (Daily Outstanding)</span>
             <span className="font-bold text-rose-600 tabular-nums">
               {loading ? "-" : `Rs. ${collectionSummary.remaining.toLocaleString()}`}
             </span>

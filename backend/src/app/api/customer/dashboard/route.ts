@@ -6,7 +6,7 @@ import { RepaymentSchedule } from "@/models/RepaymentSchedule";
 import { Customer } from "@/models/Customer";
 import { requireAuth, authErrorResponse } from "@/utils/auth";
 import { slDateKey, slDay } from "@/utils/dates";
-import { DISBURSED_LOAN_STATUSES, OPEN_LOAN_STATUSES } from "@/utils/loanLedger";
+import { DISBURSED_LOAN_STATUSES, OPEN_LOAN_STATUSES, getSchedulesByLoan } from "@/utils/loanLedger";
 import {
   installmentPartOf,
   round2,
@@ -75,20 +75,32 @@ export async function GET(req: NextRequest) {
       disbursedLoans.reduce((sum, l) => sum + (l.totalPayable - l.remainingBalance), 0)
     );
 
-    // Next installments from the real repayment schedule
-    const openInstallments = await RepaymentSchedule.find({
-      loanId: { $in: activeLoans.map((l) => l._id) },
-      status: { $in: ["pending", "partial", "missed"] },
-    })
-      .sort({ dueDate: 1, installmentNumber: 1 })
-      .limit(5)
-      .lean();
-    const nextInstallment = openInstallments[0]
-      ? unpaidInstallment(openInstallments[0])
-      : 0;
-    const nextPaymentDate = openInstallments[0]
-      ? slDateKey(openInstallments[0].dueDate)
+    // Assessed schedules for active loans (includes overdue + today's due + late interest)
+    const todayKey = slDateKey();
+    const schedulesByLoan = await getSchedulesByLoan(activeLoans);
+    const allOpenSchedules = activeLoans
+      .flatMap((l) => schedulesByLoan.get(String(l._id)) || [])
+      .filter((s) => s.status !== "paid" && (s.unpaidAmount > 0 || s.lateInterestDue > 0))
+      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+
+    const dueUpToToday = allOpenSchedules.filter(
+      (s) => slDateKey(s.dueDate) <= todayKey
+    );
+    const nextInstallment =
+      dueUpToToday.length > 0
+        ? round2(
+            dueUpToToday.reduce(
+              (sum, s) => sum + (s.unpaidAmount || 0) + (s.lateInterestDue || 0),
+              0
+            )
+          )
+        : allOpenSchedules[0]
+          ? round2((allOpenSchedules[0].unpaidAmount || 0) + (allOpenSchedules[0].lateInterestDue || 0))
+          : 0;
+    const nextPaymentDate = allOpenSchedules[0]
+      ? slDateKey(allOpenSchedules[0].dueDate)
       : "-";
+    const openInstallments = allOpenSchedules.slice(0, 5);
 
     // Get recent payments
     const recentPayments = await Collection.find({ customerId: customer._id })
@@ -121,7 +133,7 @@ export async function GET(req: NextRequest) {
     const upcomingPayments = openInstallments.map((s, idx) => ({
       no: idx + 1,
       dueDate: slDateKey(s.dueDate),
-      amount: `Rs. ${unpaidInstallment(s).toLocaleString()}`,
+      amount: `Rs. ${round2((s.unpaidAmount || 0) + (s.lateInterestDue || 0)).toLocaleString()}`,
       status: slDay(s.dueDate) < today ? "Overdue" : "Pending",
     }));
 

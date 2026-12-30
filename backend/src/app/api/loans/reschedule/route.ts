@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     const previousInstallment = loan.dailyInstallment;
     const count = open.length + days;
     const amounts = splitIntoInstallments(loan.remainingBalance, count);
-    const dueDates = buildDueDates(slDay(), count, holidayCtx);
+    const dueDates = buildDueDates(slDay(), count, holidayCtx, true);
 
     loan.dailyInstallment = amounts[0];
     loan.durationDays = loan.durationDays + days;
