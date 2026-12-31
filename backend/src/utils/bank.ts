@@ -1,10 +1,6 @@
 import { BankAccount } from "@/models/BankAccount";
 import { Transaction, type TransactionType } from "@/models/Transaction";
 
-/**
- * Takes money out of a bank account and records the transaction. The balance check
- * and the update are one step, so two payments at once cannot overdraw the account.
- */
 export async function debitBankAccount(options: {
   bankAccountId: string;
   amount: number;

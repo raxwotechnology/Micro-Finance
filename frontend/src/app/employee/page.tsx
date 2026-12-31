@@ -67,12 +67,16 @@ export default function EmployeeDashboardPage() {
     todaysVisits: 0,
     overdueCustomers: 0,
   });
+  const [taskFilter, setTaskFilter] = useState<"all" | "pending" | "collected">("all");
   const [todaysTasks, setTodaysTasks] = useState<{
     customer: string;
     loanId: string;
-    amount: string;
+    subtitle: string;
     status: string;
     tone: BadgeTone;
+    isPaid: boolean;
+    isPartialToday: boolean;
+    isCollectedToday: boolean;
   }[]>([]);
   const [collectionSummary, setCollectionSummary] = useState({
     expected: 0,
@@ -205,16 +209,87 @@ export default function EmployeeDashboardPage() {
         .filter(Boolean)
     ).size;
 
-    const tasks = dueToday.slice(0, 5).map(({ loan: l, row }) => {
-      const isPaid = (row.unpaidAmount ?? 0) === 0;
-      return {
-        customer: l.customerId?.fullName || "Unknown",
-        loanId: l.loanId || "Unknown",
-        amount: `Rs. ${Number(isPaid ? row.amount : row.unpaidAmount).toFixed(2)}`,
-        status: isPaid ? "Paid" : "Pending",
-        tone: (isPaid ? "emerald" : "amber") as BadgeTone,
-      };
-    });
+    const paidTodayByLoanId = new Map<string, number>();
+    for (const c of validTodaysCollections) {
+      const key = String(c.loanId?._id || c.loanId || "");
+      if (!key) continue;
+      paidTodayByLoanId.set(
+        key,
+        round2((paidTodayByLoanId.get(key) || 0) + (c.amountPaid || 0))
+      );
+    }
+
+    const dueTodayByLoanId = new Map<string, any>();
+    for (const { loan: l, row } of dueToday) {
+      dueTodayByLoanId.set(String(l._id || l.loanId), row);
+    }
+
+    const taskLoanMap = new Map<string, any>();
+    for (const l of pendingLoans) {
+      taskLoanMap.set(String(l._id || l.loanId), l);
+    }
+    for (const { loan: l } of dueToday) {
+      const key = String(l._id || l.loanId);
+      if (!taskLoanMap.has(key)) taskLoanMap.set(key, l);
+    }
+    for (const l of loansWithSchedule) {
+      const key = String(l._id || l.loanId);
+      if (paidTodayByLoanId.has(key) && !taskLoanMap.has(key)) {
+        taskLoanMap.set(key, l);
+      }
+    }
+
+    const formatMoney = (val: number) =>
+      `Rs. ${val.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+
+    const tasks = Array.from(taskLoanMap.values())
+      .map((l: any) => {
+        const key = String(l._id || l.loanId);
+        const loanRemaining = round2(
+          dueUpToTodayRows(l).reduce(
+            (sSum: number, s: any) => sSum + rowOutstanding(s),
+            0
+          )
+        );
+        const paidTodayAmount = paidTodayByLoanId.get(key) || 0;
+        const todayRow = dueTodayByLoanId.get(key);
+        const isPaid = loanRemaining <= 0;
+        const isPartialToday = !isPaid && paidTodayAmount > 0;
+        const isCollectedToday = isPaid || paidTodayAmount > 0;
+
+        let subtitle = `Due: ${formatMoney(loanRemaining)}`;
+        let status = "Pending";
+        let tone: BadgeTone = "amber";
+
+        if (isPaid) {
+          const paidDisplay =
+            paidTodayAmount > 0
+              ? paidTodayAmount
+              : Number(todayRow?.amount || l.dailyInstallment || 0);
+          subtitle = `Paid Today: ${formatMoney(paidDisplay)}`;
+          status = "Collected";
+          tone = "emerald";
+        } else if (isPartialToday) {
+          subtitle = `Paid Today: ${formatMoney(paidTodayAmount)} · Remaining Due: ${formatMoney(loanRemaining)}`;
+          status = "Partial Today";
+          tone = "sky";
+        }
+
+        return {
+          customer: l.customerId?.fullName || "Unknown",
+          loanId: l.loanId || "Unknown",
+          subtitle,
+          status,
+          tone,
+          isPaid,
+          isPartialToday,
+          isCollectedToday,
+        };
+      })
+      .sort((a, b) => Number(a.isPaid) - Number(b.isPaid));
 
     const followups = overdueLoans.slice(0, 5).map((l: any) => ({
       customer: l.customerId?.fullName || "Unknown",
@@ -475,51 +550,116 @@ export default function EmployeeDashboardPage() {
         </div>
 
         <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h3 className="text-base font-bold text-slate-900">
               Today&apos;s Collection Tasks
             </h3>
-            <ButtonLink
-              href="/employee/collections"
-              variant="ghost"
-              size="xs"
-              rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-            >
-              Open Collector
-            </ButtonLink>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setTaskFilter("all")}
+                  className={`px-2.5 py-1 rounded-lg transition ${
+                    taskFilter === "all"
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  All ({todaysTasks.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTaskFilter("pending")}
+                  className={`px-2.5 py-1 rounded-lg transition ${
+                    taskFilter === "pending"
+                      ? "bg-white text-amber-700 shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Pending ({todaysTasks.filter((t) => !t.isPaid).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTaskFilter("collected")}
+                  className={`px-2.5 py-1 rounded-lg transition ${
+                    taskFilter === "collected"
+                      ? "bg-white text-emerald-700 shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Collected ({todaysTasks.filter((t) => t.isCollectedToday).length})
+                </button>
+              </div>
+              <ButtonLink
+                href="/employee/collections"
+                variant="ghost"
+                size="xs"
+                rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+              >
+                Open Collector
+              </ButtonLink>
+            </div>
           </div>
-          <div className="divide-y divide-slate-100 text-xs">
+          <div className="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto pr-1">
             {loading ? (
               <div className="py-3 text-center text-slate-500">Loading tasks...</div>
-            ) : todaysTasks.length === 0 ? (
-              <div className="py-3 text-center text-slate-500">No tasks for today</div>
             ) : (
-              todaysTasks.map((t) => (
-                <div
-                  key={t.loanId}
-                  className="py-3 flex flex-wrap items-center justify-between gap-2"
-                >
-                  <div>
-                    <p className="font-bold text-slate-900">
-                      {t.customer} –{" "}
-                      <span className="text-emerald-700 tabular-nums">
-                        {t.loanId}
-                      </span>
-                    </p>
-                    <p className="text-slate-500 tabular-nums">Due: {t.amount}</p>
+              (() => {
+                const visibleTasks = todaysTasks.filter((t) => {
+                  if (taskFilter === "pending") return !t.isPaid;
+                  if (taskFilter === "collected") return t.isCollectedToday;
+                  return true;
+                });
+                if (visibleTasks.length === 0) {
+                  return (
+                    <div className="py-3 text-center text-slate-500">
+                      No tasks found
+                    </div>
+                  );
+                }
+                return visibleTasks.map((t) => (
+                  <div
+                    key={t.loanId}
+                    className={`py-3 flex flex-wrap items-center justify-between gap-2 transition-colors ${
+                      t.isPaid
+                        ? "bg-emerald-50/70 border-l-4 border-emerald-500 px-3 rounded-xl my-1"
+                        : t.isPartialToday
+                        ? "bg-sky-50/70 border-l-4 border-sky-500 px-3 rounded-xl my-1"
+                        : ""
+                    }`}
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">
+                        {t.customer} –{" "}
+                        <span className="text-emerald-700 tabular-nums">
+                          {t.loanId}
+                        </span>
+                      </p>
+                      <p
+                        className={`tabular-nums ${
+                          t.isPaid
+                            ? "text-emerald-700 font-semibold"
+                            : t.isPartialToday
+                            ? "text-sky-700 font-semibold"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {t.subtitle}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={t.tone}>{t.status}</Badge>
+                      <ButtonLink
+                        href="/employee/collections"
+                        variant={t.isPaid ? "secondary" : "soft"}
+                        size="xs"
+                      >
+                        {t.isPaid ? "Collect More" : "Collect"}
+                      </ButtonLink>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge tone={t.tone}>{t.status}</Badge>
-                    <ButtonLink
-                      href="/employee/collections"
-                      variant="soft"
-                      size="xs"
-                    >
-                      Collect
-                    </ButtonLink>
-                  </div>
-                </div>
-              ))
+                ));
+              })()
             )}
           </div>
         </div>
