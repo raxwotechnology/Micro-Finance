@@ -257,21 +257,23 @@ export default function EmployeeDashboardPage() {
         const paidTodayAmount = paidTodayByLoanId.get(key) || 0;
         const todayRow = dueTodayByLoanId.get(key);
         const isPaid = loanRemaining <= 0;
-        const isPartialToday = !isPaid && paidTodayAmount > 0;
-        const isCollectedToday = isPaid || paidTodayAmount > 0;
+        const isCollectedToday = paidTodayAmount > 0;
+        const isPartialToday = !isPaid && isCollectedToday;
+        const isAdvancePaid = isPaid && !isCollectedToday;
 
         let subtitle = `Due: ${formatMoney(loanRemaining)}`;
         let status = "Pending";
         let tone: BadgeTone = "amber";
 
-        if (isPaid) {
-          const paidDisplay =
-            paidTodayAmount > 0
-              ? paidTodayAmount
-              : Number(todayRow?.amount || l.dailyInstallment || 0);
-          subtitle = `Paid Today: ${formatMoney(paidDisplay)}`;
+        if (isPaid && isCollectedToday) {
+          subtitle = `Paid Today: ${formatMoney(paidTodayAmount)}`;
           status = "Collected";
           tone = "emerald";
+        } else if (isAdvancePaid) {
+          const coveredAmount = Number(todayRow?.amount || l.dailyInstallment || 0);
+          subtitle = `Already Paid Earlier (${formatMoney(coveredAmount)})`;
+          status = "Advance Paid";
+          tone = "slate";
         } else if (isPartialToday) {
           subtitle = `Paid Today: ${formatMoney(paidTodayAmount)} · Remaining Due: ${formatMoney(loanRemaining)}`;
           status = "Partial Today";
@@ -289,7 +291,11 @@ export default function EmployeeDashboardPage() {
           isCollectedToday,
         };
       })
-      .sort((a, b) => Number(a.isPaid) - Number(b.isPaid));
+      .sort((a, b) => {
+        const rank = (t: typeof a) =>
+          !t.isPaid ? 0 : t.isCollectedToday ? 1 : 2;
+        return rank(a) - rank(b);
+      });
 
     const followups = overdueLoans.slice(0, 5).map((l: any) => ({
       customer: l.customerId?.fullName || "Unknown",
@@ -621,10 +627,12 @@ export default function EmployeeDashboardPage() {
                   <div
                     key={t.loanId}
                     className={`py-3 flex flex-wrap items-center justify-between gap-2 transition-colors ${
-                      t.isPaid
+                      t.isPaid && t.isCollectedToday
                         ? "bg-emerald-50/70 border-l-4 border-emerald-500 px-3 rounded-xl my-1"
                         : t.isPartialToday
                         ? "bg-sky-50/70 border-l-4 border-sky-500 px-3 rounded-xl my-1"
+                        : t.isPaid
+                        ? "bg-slate-50/80 border-l-4 border-slate-300 px-3 rounded-xl my-1"
                         : ""
                     }`}
                   >
@@ -637,7 +645,7 @@ export default function EmployeeDashboardPage() {
                       </p>
                       <p
                         className={`tabular-nums ${
-                          t.isPaid
+                          t.isPaid && t.isCollectedToday
                             ? "text-emerald-700 font-semibold"
                             : t.isPartialToday
                             ? "text-sky-700 font-semibold"
